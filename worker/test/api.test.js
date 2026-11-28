@@ -108,6 +108,9 @@ test('Main scenario: pack, order, packed, delivered', async () => {
     ['bank_delivered', -1000, 'Nancy'],
   ]);
   assert.equal(h.body.total, 800);
+  const descriptions = h.body.rows.map((x) => x.description);
+  assert.ok(descriptions.includes('Trees packed into custom box for Smith (order #1)'));
+  assert.ok(descriptions.includes('2 bank boxes delivered to Smith (order #1)'));
 });
 
 test('Double-tapped Save on packing counts once', async () => {

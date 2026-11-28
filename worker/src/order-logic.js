@@ -18,7 +18,7 @@ export const STATUS_LABELS = {
   delivered: 'Delivered',
 };
 
-const PART_LABELS = { tote: 'custom totes', bank: 'bank boxes' };
+const PART_LABELS = { tote: 'custom box trees', bank: 'bank box trees' };
 
 function partIsOut(part, status) {
   if (part === 'tote') return status === 'packed' || status === 'delivered';
@@ -51,7 +51,7 @@ export function currentEffect(rows) {
 }
 
 // Returns the ledger rows needed to move from the current effect to the desired one.
-export function planAdjustments(current, desired, { fromStatus, toStatus, customer, orderId }) {
+export function planAdjustments(current, desired, { fromStatus, toStatus, customer, orderId, lines = [] }) {
   const keys = new Set([...current.keys(), ...desired.keys()]);
   const rows = [];
   for (const k of [...keys].sort()) {
@@ -62,22 +62,25 @@ export function planAdjustments(current, desired, { fromStatus, toStatus, custom
       variety_id: Number(varietyId),
       part,
       quantity,
-      ...describe(part, quantity, { fromStatus, toStatus, customer, orderId }),
+      ...describe(part, quantity, { fromStatus, toStatus, customer, orderId, varietyId: Number(varietyId), lines }),
     });
   }
   return rows;
 }
 
-function describe(part, quantity, { fromStatus, toStatus, customer, orderId }) {
+function describe(part, quantity, { fromStatus, toStatus, customer, orderId, varietyId, lines }) {
   const who = `${customer} (order #${orderId})`;
   const statusChanged = fromStatus !== toStatus;
   const wasOut = partIsOut(part, fromStatus);
   const nowOut = partIsOut(part, toStatus);
 
   if (statusChanged && !wasOut && nowOut && quantity < 0) {
-    return part === 'tote'
-      ? { kind: 'totes_packed', description: `Custom totes packed for ${who}` }
-      : { kind: 'bank_delivered', description: `Bank boxes delivered to ${who}` };
+    if (part === 'tote') {
+      return { kind: 'totes_packed', description: `Trees packed into custom box for ${who}` };
+    }
+    const boxes = lines.filter((l) => l.kind === 'bank' && l.variety_id === varietyId).reduce((s, l) => s + (l.boxes || 0), 0);
+    const boxText = boxes ? `${boxes} bank box${boxes === 1 ? '' : 'es'}` : 'Bank boxes';
+    return { kind: 'bank_delivered', description: `${boxText} delivered to ${who}` };
   }
   if (statusChanged && wasOut && !nowOut) {
     return {
@@ -94,12 +97,12 @@ function describe(part, quantity, { fromStatus, toStatus, customer, orderId }) {
 
 // Short human summary of an order's contents, e.g. "Totes: 200 McDonald · Bank: 2 × 500 York"
 export function summarizeLines(lines, varietyName) {
-  const totes = lines.filter((l) => l.kind === 'tote').map((l) => `${l.trees} ${varietyName(l.variety_id)}`);
+  const totes = lines.filter((l) => l.kind === 'tote').map((l) => `${l.trees} ${varietyName(l.variety_id)} trees`);
   const banks = lines
     .filter((l) => l.kind === 'bank')
-    .map((l) => `${l.boxes} × ${l.box_size} ${varietyName(l.variety_id)}`);
+    .map((l) => `${l.boxes} box${l.boxes === 1 ? '' : 'es'} of ${l.box_size} ${varietyName(l.variety_id)}`);
   const parts = [];
-  if (totes.length) parts.push(`Totes: ${totes.join(', ')}`);
-  if (banks.length) parts.push(`Bank: ${banks.join(', ')}`);
+  if (totes.length) parts.push(`Custom box: ${totes.join(', ')}`);
+  if (banks.length) parts.push(`Bank boxes: ${banks.join(', ')}`);
   return parts.join(' · ') || 'Empty';
 }

@@ -14,11 +14,13 @@ function statusEffect(lines, from, to) {
     const items = lines.filter((l) => l.kind === kind);
     if (!items.length) continue;
     const trees = items.reduce((s, l) => s + l.trees, 0);
-    const what = kind === 'tote' ? 'custom tote trees' : 'bank box trees';
-    const list = items.map((l) => `${fmt(l.trees)} ${session.variety(l.variety_id)?.name}`).join(', ');
+    const what = kind === 'tote' ? 'custom box trees' : 'bank box trees';
+    const list = items
+      .map((l) => (kind === 'bank' ? `${l.boxes} ${session.variety(l.variety_id)?.name} box${l.boxes === 1 ? '' : 'es'} = ${fmt(l.trees)} trees` : `${fmt(l.trees)} ${session.variety(l.variety_id)?.name} trees`))
+      .join(', ');
     if (!isOut(kind, from) && isOut(kind, to)) out.push(`Takes ${fmt(trees)} ${what} out of the yard (${list}).`);
     else if (isOut(kind, from) && !isOut(kind, to)) out.push(`Returns ${fmt(trees)} ${what} to the yard (${list}).`);
-    else if (kind === 'bank' && !isOut(kind, to)) out.push(`Bank boxes (${list}) stay in the yard until the order is Delivered.`);
+    else if (kind === 'bank' && !isOut(kind, to)) out.push(`Bank boxes (${list}) stay in yard inventory until the order is Delivered.`);
   }
   return out.length ? out : ['No change to yard inventory.'];
 }
@@ -57,8 +59,8 @@ export async function orderView(idParam) {
     const lines = [];
     for (const t of form.totes) {
       if (!t.variety_id && !t.trees) continue;
-      if (!t.variety_id) throw new Error('Choose a variety for every custom tote line.');
-      if (!(Number(t.trees) > 0)) throw new Error('Enter the number of trees for every custom tote line.');
+      if (!t.variety_id) throw new Error('Choose a variety for every custom box line.');
+      if (!(Number(t.trees) > 0)) throw new Error('Enter the number of trees for every custom box line.');
       lines.push({ kind: 'tote', variety_id: t.variety_id, trees: Number(t.trees) });
     }
     for (const b of form.banks) {
@@ -200,15 +202,15 @@ export async function orderView(idParam) {
       field('Customer name', h('input', { type: 'text', required: true, value: form.customer_name, maxLength: 120, oninput: (e) => { form.customer_name = e.target.value; markDirty(); } })),
       field('Pickup date (optional)', h('input', { type: 'date', value: form.pickup_date, oninput: (e) => { form.pickup_date = e.target.value; markDirty(); } })),
 
-      h('h3', {}, 'Custom totes'),
-      h('p', { class: 'muted small' }, 'Taken out of yard inventory when the order is marked Packed.'),
+      h('h3', {}, 'Custom box'),
+      h('p', { class: 'muted small' }, 'Trees packed into a custom box for this order. Enter the number of trees. They come out of yard inventory when the order is marked Packed.'),
       form.totes.map(toteRow),
-      h('button', { class: 'btn small', onclick: () => { form.totes.push({ variety_id: null, trees: '' }); draw(); } }, '+ Add custom tote line'),
+      h('button', { class: 'btn small', onclick: () => { form.totes.push({ variety_id: null, trees: '' }); draw(); } }, '+ Add another variety'),
 
       h('h3', {}, 'Bank boxes'),
-      h('p', { class: 'muted small' }, 'Stay in yard inventory until the order is marked Delivered.'),
+      h('p', { class: 'muted small' }, 'Standard boxes already in the yard. Enter the number of boxes. They stay in yard inventory until the order is marked Delivered.'),
       form.banks.map(bankRow),
-      h('button', { class: 'btn small', onclick: () => { form.banks.push({ variety_id: null, boxes: '', box_size: null }); draw(); } }, '+ Add bank box line'),
+      h('button', { class: 'btn small', onclick: () => { form.banks.push({ variety_id: null, boxes: '', box_size: null }); draw(); } }, '+ Add another variety'),
 
       field('Notes (optional)', h('textarea', { rows: 2, maxLength: 1000, value: form.notes, oninput: (e) => { form.notes = e.target.value; markDirty(); } })),
       order && order.status !== 'not_packed' &&
@@ -229,8 +231,8 @@ export async function orderView(idParam) {
         const items = order.lines.filter((l) => l.kind === kind);
         if (!items.length) return null;
         return [
-          h('h3', {}, kind === 'tote' ? 'Custom totes' : 'Bank boxes'),
-          h('ul', { class: 'plain' }, items.map((l) => h('li', {}, chip(session.variety(l.variety_id)), kind === 'tote' ? ` ${fmt(l.trees)} trees` : ` ${l.boxes} × ${fmt(l.box_size)} = ${fmt(l.trees)} trees`))),
+          h('h3', {}, kind === 'tote' ? 'Custom box' : 'Bank boxes'),
+          h('ul', { class: 'plain' }, items.map((l) => h('li', {}, chip(session.variety(l.variety_id)), kind === 'tote' ? ` ${fmt(l.trees)} trees` : ` ${l.boxes} box${l.boxes === 1 ? '' : 'es'} × ${fmt(l.box_size)} = ${fmt(l.trees)} trees`))),
         ];
       }),
       order.notes && h('p', { class: 'muted' }, order.notes),
@@ -260,7 +262,7 @@ export async function orderView(idParam) {
 
   function historyPanel() {
     const items = [
-      ...data.ledger.map((l) => ({ at: l.created_at, who: l.employee_name, node: [chip(session.variety(l.variety_id)), h('strong', { class: l.quantity < 0 ? 'neg' : 'pos' }, ` ${signed(l.quantity)} `), l.description] })),
+      ...data.ledger.map((l) => ({ at: l.created_at, who: l.employee_name, node: [chip(session.variety(l.variety_id)), h('strong', { class: l.quantity < 0 ? 'neg' : 'pos' }, ` ${signed(l.quantity)} trees `), l.description] })),
       ...data.changes.map((c) => ({ at: c.created_at, who: c.employee_name, node: [c.description] })),
     ].sort((a, b) => (a.at < b.at ? 1 : -1));
     if (!items.length) return null;

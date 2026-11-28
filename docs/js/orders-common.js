@@ -19,15 +19,15 @@ export function linesSummary(lines) {
     return h(
       'span',
       { class: 'sum-part' },
-      h('b', {}, kind === 'tote' ? 'Totes: ' : 'Bank: '),
+      h('b', {}, kind === 'tote' ? 'Custom box: ' : 'Bank boxes: '),
       items.map((l, i) => [i ? ', ' : '', dot(session.variety(l.variety_id)), text(l)]),
     );
   };
   return h(
     'span',
     { class: 'summary-line' },
-    part('tote', (l) => `${fmt(l.trees)} ${session.variety(l.variety_id)?.name}`),
-    part('bank', (l) => `${l.boxes} box${l.boxes === 1 ? '' : 'es'} ${session.variety(l.variety_id)?.name}`),
+    part('tote', (l) => `${fmt(l.trees)} ${session.variety(l.variety_id)?.name} trees`),
+    part('bank', (l) => `${l.boxes} ${session.variety(l.variety_id)?.name} box${l.boxes === 1 ? '' : 'es'} (${fmt(l.trees)} trees)`),
     !lines.length && h('span', { class: 'muted' }, 'No contents yet'),
   );
 }

@@ -26,14 +26,14 @@ function readLines(rawLines, varieties) {
     const variety = varieties.get(Number(raw.variety_id));
     if (!variety) throw new HttpError(400, 'Please choose a variety for every line.');
     if (raw.kind === 'tote') {
-      return { kind: 'tote', variety_id: variety.id, boxes: null, box_size: null, trees: wholeNumber(raw.trees, `${variety.name} tote trees`) };
+      return { kind: 'tote', variety_id: variety.id, boxes: null, box_size: null, trees: wholeNumber(raw.trees, `${variety.name} custom box trees`) };
     }
     if (raw.kind === 'bank') {
       const boxes = wholeNumber(raw.boxes, `${variety.name} bank boxes`, { max: 1_000 });
       const boxSize = raw.box_size ? wholeNumber(raw.box_size, `${variety.name} box size`, { max: 10_000 }) : variety.standard_box_size;
       return { kind: 'bank', variety_id: variety.id, boxes, box_size: boxSize, trees: boxes * boxSize };
     }
-    throw new HttpError(400, 'Each line must be custom totes or bank boxes.');
+    throw new HttpError(400, 'Each line must be a custom box or bank boxes.');
   });
 }
 
@@ -152,6 +152,7 @@ export async function updateOrder(request, env, employee, params) {
     toStatus: status,
     customer,
     orderId: id,
+    lines: newLines,
   });
 
   // What changed, in plain words, for the order's history.

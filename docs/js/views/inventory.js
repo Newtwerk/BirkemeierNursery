@@ -29,7 +29,7 @@ export async function inventoryView() {
       'p',
       { class: 'muted small' },
       '“In the yard” counts every tree physically here, including bank boxes waiting for pickup. ',
-      'Custom totes are taken out when an order is marked Packed; bank boxes when it is marked Delivered.',
+      'Trees for a custom box are taken out when its order is marked Packed. Bank boxes are taken out when their order is marked Delivered.',
     ),
   );
 }
@@ -58,8 +58,8 @@ function card(r) {
       h(
         'dl',
         { class: 'inv-detail' },
-        r.reserved_bank > 0 && [h('dt', {}, 'In bank boxes for orders'), h('dd', {}, fmt(r.reserved_bank))],
-        r.totes_to_pack > 0 && [h('dt', {}, 'Custom totes still to pack'), h('dd', {}, fmt(r.totes_to_pack))],
+        r.reserved_bank > 0 && [h('dt', {}, 'Trees in bank boxes for orders'), h('dd', {}, fmt(r.reserved_bank))],
+        r.totes_to_pack > 0 && [h('dt', {}, 'Trees still to pack into custom boxes'), h('dd', {}, fmt(r.totes_to_pack))],
         h('dt', {}, 'Not promised'),
         h('dd', { class: available < 0 ? 'neg' : '' }, fmt(available)),
       ),

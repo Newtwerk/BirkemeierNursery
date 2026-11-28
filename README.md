@@ -12,12 +12,12 @@ Phones in the packing shed, a computer in the office, one shared set of records.
   then Save. The Save button shows the total (for example `4 × 500 = 2,000 trees`). The screen
   remembers each person's last variety, box size and box count. "Custom" is for odd amounts.
 - **Inventory** (everyone): trees physically in the yard per variety, full standard boxes plus
-  leftover trees, and how many are promised to orders (bank boxes waiting for pickup and custom
-  totes not packed yet).
+  leftover trees, and how many are promised to orders (trees in bank boxes waiting for pickup, and trees not yet packed into custom
+  boxes).
 - **Customer Orders** (Nancy, Tyler; others can view): an order has a customer name, an optional
-  pickup date, custom tote lines (variety + trees) and bank box lines (variety + boxes). Status
+  pickup date, custom box lines (variety + number of trees) and bank box lines (variety + number of boxes). Status
   goes Not Packed → Packed → Delivered.
-  - **Packed** takes the custom tote trees out of yard inventory.
+  - **Packed** takes the trees packed into the custom box out of yard inventory.
   - **Delivered** takes the bank box trees out of yard inventory.
   - Moving an order back, or changing its contents after packing, adjusts the inventory by
     exactly the difference and records it. Double taps and two people saving at once cannot
@@ -32,7 +32,7 @@ Phones in the packing shed, a computer in the office, one shared set of records.
 ### Why inventory is always explainable
 
 Inventory is never stored as a number that gets overwritten. Every change is a row in the
-`inventory_ledger` table (packing, totes packed, bank boxes delivered, corrections,
+`inventory_ledger` table (packing, custom boxes packed, bank boxes delivered, corrections,
 adjustments), and the trees in the yard are the sum of those rows. Rows are only ever added.
 Packing entries and bank box lines store the box size they were recorded with, so changing a
 variety's standard size never changes past records.
@@ -89,4 +89,4 @@ Not built yet, on purpose. The order data is ready for it: orders have a `source
 (`manual` today), and the server's order creation accepts a plain list of
 `{ kind, variety_id, trees | boxes }` lines. A scanner would read the photo or PDF, match names
 to the variety list, show the result as an editable draft for a person to approve, and only then
-create the order through the same code. Staff would still split trees between totes and bank boxes.
+create the order through the same code. Staff would still split trees between custom boxes and bank boxes.
