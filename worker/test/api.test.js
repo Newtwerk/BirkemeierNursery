@@ -104,6 +104,7 @@ test('Main scenario: pack, order, packed, delivered', async () => {
   const kinds = h.body.rows.map((x) => [x.kind, x.quantity, x.employee_name]).reverse();
   assert.deepEqual(kinds, [
     ['packed', 2000, 'Trent'],
+    ['box_opened', 0, 'Nancy'],
     ['totes_packed', -200, 'Nancy'],
     ['bank_delivered', -1000, 'Nancy'],
   ]);
@@ -196,7 +197,7 @@ test('Changing an order after it was packed adjusts inventory with a record', as
   await call('Nancy', 'PUT', `/api/orders/${o.body.id}`, { version: 3, status: 'not_packed' });
   assert.equal((await yard('Yamhill')).in_yard, 1000);
   const detail = await call('Nancy', 'GET', `/api/orders/${o.body.id}`);
-  assert.deepEqual(detail.body.ledger.map((l) => l.quantity).reverse(), [-200, -100, 300]);
+  assert.deepEqual(detail.body.ledger.filter((l) => l.kind !== 'box_opened').map((l) => l.quantity).reverse(), [-200, -100, 300]);
   assert.ok(detail.body.changes.some((c) => c.description.includes('Contents changed')));
   // Now it can be deleted.
   const del = await call('Nancy', 'DELETE', `/api/orders/${o.body.id}`, { version: 4 });
@@ -308,4 +309,36 @@ test('Bank boxes are counted by their real size', async () => {
   });
   assert.equal(adj.status, 200);
   assert.deepEqual(await boxesOf('Theta'), { 500: 4 });
+});
+
+test('Opening bank boxes for custom boxes', async () => {
+  const boxesOf = async (name) =>
+    Object.fromEntries((await yard(name)).bank_boxes.map((b) => [b.box_size, b.boxes]));
+  // Two sizes of Newbie (added by the permissions test) in the yard.
+  const v = (await (await fetch(`${BASE}/api/bootstrap`)).json()).varieties.find((x) => x.name === 'Newbie').id;
+  ids.Newbie = v;
+  await call('Tyler', 'POST', '/api/packing', { request_id: rid(), variety_id: v, box_size: 500, boxes: 2 });
+  await call('Tyler', 'POST', '/api/packing', { request_id: rid(), variety_id: v, box_size: 400, boxes: 2 });
+  const order = async (trees) =>
+    (await call('Nancy', 'POST', '/api/orders', { request_id: rid(), customer_name: 'C', lines: [{ kind: 'tote', variety_id: v, trees }] })).body.id;
+
+  // 300 trees, person says a 400 box was opened: 100 left in it.
+  const a = await order(300);
+  await call('Nancy', 'PUT', `/api/orders/${a}`, { version: 1, status: 'packed', open_box_sizes: { [v]: 400 } });
+  assert.deepEqual(await boxesOf('Newbie'), { 500: 2, 400: 1 });
+  // 50 more: comes out of the opened box, nothing new opened.
+  const b = await order(50);
+  await call('Nancy', 'PUT', `/api/orders/${b}`, { version: 1, status: 'packed' });
+  assert.deepEqual(await boxesOf('Newbie'), { 500: 2, 400: 1 });
+  // 100 more: 50 left in the open box, so one more box opens; nothing chosen, standard size (600 for Newbie) not present, so the largest (500).
+  const c = await order(100);
+  await call('Nancy', 'PUT', `/api/orders/${c}`, { version: 1, status: 'packed' });
+  assert.deepEqual(await boxesOf('Newbie'), { 500: 1, 400: 1 });
+  assert.equal((await yard('Newbie')).in_yard, 1800 - 450);
+  const h = await call('Nancy', 'GET', `/api/history?order_id=${a}`);
+  assert.ok(h.body.rows.some((r) => r.kind === 'box_opened' && r.description.startsWith('Opened 1 bank box of 400')));
+  // Moving an order back does not double-count or break box numbers.
+  await call('Nancy', 'PUT', `/api/orders/${c}`, { version: 2, status: 'not_packed' });
+  assert.equal((await yard('Newbie')).in_yard, 1800 - 350);
+  assert.deepEqual(await boxesOf('Newbie'), { 500: 1, 400: 1 });
 });

@@ -127,7 +127,7 @@ export async function updateOrder(request, env, employee, params) {
     env.DB.prepare('SELECT * FROM orders WHERE id = ? AND deleted_at IS NULL').bind(id),
     env.DB.prepare('SELECT * FROM order_lines WHERE order_id = ? ORDER BY id').bind(id),
     env.DB.prepare(
-      'SELECT variety_id, part, box_size, SUM(quantity) AS quantity FROM inventory_ledger WHERE order_id = ? GROUP BY variety_id, part, box_size',
+      'SELECT variety_id, part, box_size, SUM(quantity) AS quantity FROM inventory_ledger WHERE order_id = ? AND part IS NOT NULL GROUP BY variety_id, part, box_size',
     ).bind(id),
   ]);
   const order = orderRes.results[0];
@@ -153,6 +153,10 @@ export async function updateOrder(request, env, employee, params) {
     customer,
     orderId: id,
   });
+
+  // Custom box trees are taken out of bank boxes. When an order needs more trees than
+  // are left in already-opened boxes, record which bank boxes were opened.
+  const openings = await planBoxOpenings(env, adjustments, body.open_box_sizes || {}, varieties, customer, id);
 
   // What changed, in plain words, for the order's history.
   const changeNotes = [];
@@ -186,6 +190,14 @@ export async function updateOrder(request, env, employee, params) {
         ).bind(id, l.kind, l.variety_id, l.boxes, l.box_size, l.trees, id, token),
       );
     }
+  }
+  for (const o of openings) {
+    statements.push(
+      env.DB.prepare(
+        `INSERT INTO inventory_ledger (employee_id, variety_id, quantity, kind, description, order_id, box_size, boxes)
+         SELECT ?, ?, 0, 'box_opened', ?, ?, ?, ? WHERE ${guard}`,
+      ).bind(employee.id, o.variety_id, o.description, id, o.box_size, -o.boxes, id, token),
+    );
   }
   for (const a of adjustments) {
     statements.push(
@@ -233,6 +245,45 @@ export async function deleteOrder(request, env, employee, params) {
   ]);
   if (results[0].meta.changes !== 1) throw staleError();
   return json({ ok: true });
+}
+
+// For each variety whose custom box trees are leaving the yard, works out how many
+// bank boxes have to be opened. chosenSizes: { varietyId: boxSize } picked by the person
+// when the variety has bank boxes of more than one size; otherwise the only size in the
+// yard is used (or the standard size first, then the largest).
+async function planBoxOpenings(env, adjustments, chosenSizes, varieties, customer, orderId) {
+  const openings = [];
+  for (const a of adjustments) {
+    if (a.part !== 'tote' || a.quantity >= 0) continue;
+    const [trees, boxes] = await env.DB.batch([
+      env.DB.prepare('SELECT COALESCE(SUM(quantity), 0) AS n FROM inventory_ledger WHERE variety_id = ?').bind(a.variety_id),
+      env.DB.prepare(
+        `SELECT box_size, SUM(boxes) AS n FROM inventory_ledger WHERE variety_id = ? AND boxes IS NOT NULL
+          GROUP BY box_size HAVING SUM(boxes) > 0`,
+      ).bind(a.variety_id),
+    ]);
+    const inBoxes = boxes.results.reduce((s, b) => s + b.n * b.box_size, 0);
+    let short = -a.quantity - (trees.results[0].n - inBoxes);
+    if (short <= 0) continue;
+    const variety = varieties.get(a.variety_id);
+    const chosen = Number(chosenSizes[a.variety_id]) || null;
+    const order = [...boxes.results].sort((x, y) => {
+      const rank = (b) => (b.box_size === chosen ? 0 : b.box_size === variety.standard_box_size ? 1 : 2);
+      return rank(x) - rank(y) || y.box_size - x.box_size;
+    });
+    for (const b of order) {
+      if (short <= 0) break;
+      const count = Math.min(b.n, Math.ceil(short / b.box_size));
+      short -= count * b.box_size;
+      openings.push({
+        variety_id: a.variety_id,
+        box_size: b.box_size,
+        boxes: count,
+        description: `Opened ${count} bank box${count === 1 ? '' : 'es'} of ${b.box_size} for custom box for ${customer} (order #${orderId})`,
+      });
+    }
+  }
+  return openings;
 }
 
 function staleError() {

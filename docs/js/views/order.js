@@ -107,12 +107,53 @@ export async function orderView(idParam) {
     }
   }
 
+  // When custom box trees leave the yard and the opened bank box doesn't have enough
+  // left, a new bank box gets opened. Only if that variety has bank boxes of more than
+  // one size in the yard, ask which size was brought to the shed.
+  async function boxSizeQuestions(to) {
+    if (isOut('tote', order.status) || !isOut('tote', to)) return [];
+    const totes = new Map();
+    for (const l of order.lines.filter((x) => x.kind === 'tote')) totes.set(l.variety_id, (totes.get(l.variety_id) || 0) + l.trees);
+    if (!totes.size) return [];
+    const { inventory } = await api.inventory();
+    const questions = [];
+    for (const [varietyId, trees] of totes) {
+      const inv = inventory.find((r) => r.variety_id === varietyId);
+      if (!inv) continue;
+      const sizes = inv.bank_boxes.filter((b) => b.boxes > 0);
+      const left = inv.in_yard - sizes.reduce((s, b) => s + b.boxes * b.box_size, 0);
+      if (trees <= left || sizes.length < 2) continue;
+      const v = session.variety(varietyId);
+      const select = h(
+        'select',
+        { required: true },
+        h('option', { value: '' }, 'Choose box size…'),
+        sizes.map((b) => h('option', { value: b.box_size, selected: b.box_size === v.standard_box_size }, `${fmt(b.box_size)} trees (${b.boxes} in yard)`)),
+      );
+      questions.push({ varietyId, select, node: field(`Which size ${v.name} bank box was opened for the custom box?`, select) });
+    }
+    return questions;
+  }
+
   async function changeStatus(to) {
+    let questions = [];
+    try {
+      questions = await boxSizeQuestions(to);
+    } catch (err) {
+      return toast(err.message, 'error');
+    }
     const ok = await openDialog({
       title: `Mark ${order.customer_name} as ${STATUS[to].label}?`,
-      body: h('ul', { class: 'effects' }, statusEffect(order.lines, order.status, to).map((t) => h('li', {}, t))),
+      body: [h('ul', { class: 'effects' }, statusEffect(order.lines, order.status, to).map((t) => h('li', {}, t))), questions.map((q) => q.node)],
       confirmLabel: `Mark ${STATUS[to].label}`,
-      onConfirm: () => api.updateOrder(order.id, { version: order.version, status: to }),
+      onConfirm: () => {
+        const open_box_sizes = {};
+        for (const q of questions) {
+          if (!q.select.value) throw new Error('Choose which bank box size was opened.');
+          open_box_sizes[q.varietyId] = Number(q.select.value);
+        }
+        return api.updateOrder(order.id, { version: order.version, status: to, open_box_sizes });
+      },
     });
     if (ok) toast(`Marked ${STATUS[to].label}`);
     render();
@@ -262,7 +303,7 @@ export async function orderView(idParam) {
 
   function historyPanel() {
     const items = [
-      ...data.ledger.map((l) => ({ at: l.created_at, who: l.employee_name, node: [chip(session.variety(l.variety_id)), h('strong', { class: l.quantity < 0 ? 'neg' : 'pos' }, ` ${signed(l.quantity)} trees `), l.description] })),
+      ...data.ledger.map((l) => ({ at: l.created_at, who: l.employee_name, node: [chip(session.variety(l.variety_id)), h('strong', { class: l.quantity < 0 ? 'neg' : 'pos' }, l.quantity ? ` ${signed(l.quantity)} trees ` : ' Box opened '), l.description] })),
       ...data.changes.map((c) => ({ at: c.created_at, who: c.employee_name, node: [c.description] })),
     ].sort((a, b) => (a.at < b.at ? 1 : -1));
     if (!items.length) return null;

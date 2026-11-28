@@ -84,7 +84,7 @@ function row(r) {
       'div',
       { class: 'hist-main' },
       chip(session.variety(r.variety_id)),
-      h('strong', { class: 'qty ' + (r.quantity < 0 ? 'neg' : 'pos') }, `${signed(r.quantity)} trees`),
+      h('strong', { class: 'qty ' + (r.quantity < 0 ? 'neg' : 'pos') }, r.quantity ? `${signed(r.quantity)} trees` : 'Box opened'),
       h('span', {}, r.description),
     ),
     h(
