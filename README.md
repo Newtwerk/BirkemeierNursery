@@ -33,7 +33,9 @@ Phones in the packing shed, a computer in the office, one shared set of records.
 
 Inventory is never stored as a number that gets overwritten. Every change is a row in the
 `inventory_ledger` table (packing, custom boxes packed, bank boxes delivered, corrections,
-adjustments), and the trees in the yard are the sum of those rows. Rows are only ever added.
+adjustments), and the trees in the yard are the sum of those rows. Everyday fixes add a new row
+instead of changing an old one. Only an administrator can delete rows (one packing entry or
+adjustment, or "Clear history"); a short note of every deletion is kept under "Other changes".
 Packing entries and bank box lines store the box size they were recorded with, so changing a
 variety's standard size never changes past records.
 
@@ -43,12 +45,13 @@ variety's standard size never changes past records.
 |---|---|---|---|---|
 | Trent, Loren, Rich | ✓ | ✓ | view only | |
 | Nancy | | | ✓ | |
-| Tyler (administrator) | ✓ | ✓ | ✓ | ✓ |
+| Tyler (administrator, password) | ✓ | ✓ | ✓ | ✓ + delete or clear history |
 
 The Worker checks these permissions on every request, so hiding a button is never the only protection.
 
-> **Security note.** As chosen, signing in is by tapping a name, with no password. The
-> permissions above stop mistakes, but anyone who finds the website address could pick any name
+> **Security note.** Administrators sign in with a password (a Cloudflare secret, see SETUP.md).
+> Everyone else signs in by tapping their name, with no password. The permissions above stop
+> mistakes, but anyone who finds the website address could pick a packer's or Nancy's name
 > and change records. If that ever becomes a concern, the sign-in check lives in one function
 > (`worker/src/auth.js`) so a stronger method such as Cloudflare Access can be added there.
 

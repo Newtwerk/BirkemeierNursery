@@ -16,7 +16,7 @@ export async function bootstrap(request, env) {
   return json({
     employees: employees.results,
     varieties: varieties.results,
-    settings: Object.fromEntries(settings.results.map((r) => [r.key, r.value])),
+    settings: Object.fromEntries(settings.results.filter((r) => !r.key.startsWith('_')).map((r) => [r.key, r.value])),
   });
 }
 

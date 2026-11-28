@@ -1,9 +1,10 @@
 // Small helpers shared by every request handler.
 
 export class HttpError extends Error {
-  constructor(status, message) {
+  constructor(status, message, code) {
     super(message);
     this.status = status;
+    this.code = code;
   }
 }
 

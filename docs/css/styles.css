@@ -250,3 +250,31 @@ dialog h2 { margin-top: 0; }
 .inv-list > tbody > tr.inv-detail-row > td { padding: 8px; text-align: left; background: #faf9f6; font-size: 1rem; font-weight: 400; }
 .inv-detail-row .inv-card { margin: 0; }
 button.pill { font: inherit; cursor: pointer; }
+
+/* History: compact table, one line per change, many rows per screen */
+.hist-tip { margin: 0 0 6px; }
+.hist-wrap { background: #fff; border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; }
+.hist-table { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 0.8rem; line-height: 1.2; }
+.hist-table col.c-when { width: 3.9em; }
+.hist-table col.c-var { width: 6.6em; }
+.hist-table col.c-num { width: 4.6em; }
+.hist-table col.c-who { width: 3.6em; }
+.hist-table th { text-align: left; font-size: 0.7rem; color: var(--muted); font-weight: 600; padding: 5px 4px; border-bottom: 1px solid var(--line); background: #faf9f6; }
+.hist-table td { padding: 6px 4px; border-bottom: 1px solid #eeece6; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hist-line { cursor: pointer; }
+.hist-line:nth-child(4n+3) td { background: #fcfbf8; }
+.hist-line.open td { background: #eef5ee; border-bottom-color: transparent; }
+.hist-table .num { text-align: right; font-weight: 700; font-variant-numeric: tabular-nums; }
+.hist-table .num.pos { color: var(--green); }
+.hist-table .num.neg { color: var(--red); }
+.hist-table .when { color: var(--muted); font-size: 0.74rem; }
+.hist-table .var { font-weight: 600; }
+.hist-table .var .dot { width: 9px; height: 9px; vertical-align: 0; margin-right: 3px; }
+.hist-table .who { color: #444; }
+.hist-table .what { color: #555; }
+.hist-table .struck-row td { opacity: 0.55; }
+.hist-detail td { white-space: normal; background: #eef5ee; padding: 4px 8px 10px; font-size: 0.85rem; line-height: 1.35; }
+.hist-acts { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+.btn.danger-outline { color: var(--red); border-color: var(--red); background: #fff; }
+.radio-card { display: flex; gap: 10px; align-items: flex-start; padding: 10px; border: 1px solid var(--line); border-radius: 8px; margin-bottom: 8px; }
+.radio-card input { margin-top: 3px; width: 20px; height: 20px; }

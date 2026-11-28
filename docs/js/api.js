@@ -18,6 +18,7 @@ export class ApiError extends Error {
 async function request(method, path, body) {
   const headers = { 'content-type': 'application/json' };
   if (session.employeeId) headers['X-Employee-Id'] = String(session.employeeId);
+  if (session.adminToken) headers['X-Admin-Token'] = session.adminToken;
   let res;
   try {
     res = await fetch(baseUrl() + path, { method, headers, body: body ? JSON.stringify(body) : undefined, cache: 'no-store' });
@@ -28,16 +29,24 @@ async function request(method, path, body) {
   try {
     data = await res.json();
   } catch {}
+  if (res.status === 401 && data.code === 'password' && session.employeeId) {
+    // The admin pass ran out or the password was changed: back to the name screen.
+    session.signOut();
+    window.dispatchEvent(new Event('nursery:signed-out'));
+  }
   if (!res.ok) throw new ApiError(data.error || `Server error (${res.status}).`, res.status);
   return data;
 }
 
 export const api = {
   bootstrap: () => request('GET', '/api/bootstrap'),
+  login: (employeeId, password) => request('POST', '/api/login', { employee_id: employeeId, password }),
   inventory: () => request('GET', '/api/inventory'),
   adjustInventory: (body) => request('POST', '/api/inventory/adjust', body),
   history: (params = {}) => request('GET', '/api/history?' + new URLSearchParams(params)),
   changes: (params = {}) => request('GET', '/api/changes?' + new URLSearchParams(params)),
+  deleteHistory: (id) => request('DELETE', `/api/history/${id}`),
+  clearHistory: (scope) => request('POST', '/api/history/clear', { scope, confirm: 'CLEAR' }),
 
   myPacking: () => request('GET', '/api/packing/mine'),
   pack: (body) => request('POST', '/api/packing', body),

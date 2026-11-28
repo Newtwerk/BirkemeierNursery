@@ -12,13 +12,14 @@ const BASE = `http://127.0.0.1:${PORT}`;
 const persist = mkdtempSync(join(tmpdir(), 'nursery-test-'));
 let server;
 let ids = {};
+let adminToken = null;
 
 const wrangler = (args) =>
   execFileSync('npx', ['wrangler', ...args, '--persist-to', persist], { stdio: 'pipe', cwd: new URL('..', import.meta.url) });
 
 before(async () => {
   wrangler(['d1', 'migrations', 'apply', 'birkemeier-nursery', '--local']);
-  server = spawn('npx', ['wrangler', 'dev', '--port', String(PORT), '--ip', '127.0.0.1', '--persist-to', persist], {
+  server = spawn('npx', ['wrangler', 'dev', '--port', String(PORT), '--ip', '127.0.0.1', '--persist-to', persist, '--var', 'ADMIN_PASSWORD:test-pass'], {
     cwd: new URL('..', import.meta.url),
     stdio: 'pipe',
     detached: true,
@@ -33,6 +34,12 @@ before(async () => {
   const boot = await (await fetch(`${BASE}/api/bootstrap`)).json();
   for (const e of boot.employees) ids[e.name] = e.id;
   for (const v of boot.varieties) ids[v.name] = v.id;
+  const login = await fetch(`${BASE}/api/login`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ employee_id: ids.Tyler, password: 'test-pass' }),
+  });
+  adminToken = (await login.json()).admin_token;
 });
 
 after(() => {
@@ -46,7 +53,11 @@ const rid = () => `test-${Date.now()}-${n++}-${Math.random().toString(36).slice(
 async function call(who, method, path, body) {
   const res = await fetch(BASE + path, {
     method,
-    headers: { 'content-type': 'application/json', ...(who ? { 'X-Employee-Id': String(ids[who]) } : {}) },
+    headers: {
+      'content-type': 'application/json',
+      ...(who ? { 'X-Employee-Id': String(ids[who]) } : {}),
+      ...(who === 'Tyler' ? { 'X-Admin-Token': adminToken } : {}),
+    },
     body: body ? JSON.stringify(body) : undefined,
   });
   return { status: res.status, body: await res.json() };
@@ -341,4 +352,71 @@ test('Opening bank boxes for custom boxes', async () => {
   await call('Nancy', 'PUT', `/api/orders/${c}`, { version: 2, status: 'not_packed' });
   assert.equal((await yard('Newbie')).in_yard, 1800 - 350);
   assert.deepEqual(await boxesOf('Newbie'), { 500: 1, 400: 1 });
+});
+
+test('Administrator password', async () => {
+  const post = (body) =>
+    fetch(`${BASE}/api/login`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+  assert.ok(adminToken, 'right password gives an admin pass');
+  assert.equal((await post({ employee_id: ids.Tyler, password: 'wrong' })).status, 401);
+  assert.equal((await post({ employee_id: ids.Trent, password: 'test-pass' })).status, 400);
+  // Without a pass, or with a made-up one, Tyler is turned away.
+  const as = (token) =>
+    fetch(`${BASE}/api/inventory`, { headers: { 'X-Employee-Id': String(ids.Tyler), ...(token ? { 'X-Admin-Token': token } : {}) } });
+  const none = await as(null);
+  assert.equal(none.status, 401);
+  assert.equal((await none.json()).code, 'password');
+  const [id, exp] = adminToken.split('.');
+  assert.equal((await as(`${id}.${Number(exp) + 1000}.${adminToken.split('.')[2]}`)).status, 401);
+  assert.equal((await as(adminToken)).status, 200);
+  // Packers are not affected.
+  assert.equal((await call('Trent', 'GET', '/api/inventory')).status, 200);
+  // The lock-out state is never sent to the website.
+  const boot = await (await fetch(`${BASE}/api/bootstrap`)).json();
+  assert.ok(!Object.keys(boot.settings).some((k) => k.startsWith('_')));
+});
+
+test('Deleting history entries (administrator only)', async () => {
+  const before = (await yard('York')).in_yard;
+  await call('Loren', 'POST', '/api/packing', { request_id: rid(), variety_id: ids.York, box_size: 500, boxes: 3 });
+  const entry = (await call('Loren', 'GET', '/api/packing/mine')).body.recent[0];
+  await call('Loren', 'POST', `/api/packing/${entry.id}/correct`, { request_id: rid(), variety_id: ids.York, box_size: 500, boxes: 2 });
+  assert.equal((await yard('York')).in_yard, before + 1000);
+  const rows = (await call('Tyler', 'GET', `/api/history?variety_id=${ids.York}`)).body.rows;
+  const fixRow = rows.find((r) => r.kind === 'pack_correction');
+  // Packers and office staff cannot delete.
+  assert.equal((await call('Loren', 'DELETE', `/api/history/${fixRow.id}`)).status, 403);
+  assert.equal((await call('Nancy', 'DELETE', `/api/history/${fixRow.id}`)).status, 403);
+  // Deleting the fix row deletes the whole entry; the trees leave the total.
+  const del = await call('Tyler', 'DELETE', `/api/history/${fixRow.id}`);
+  assert.equal(del.status, 200);
+  assert.equal(del.body.trees, 1000);
+  assert.equal((await yard('York')).in_yard, before);
+  assert.equal((await call('Tyler', 'DELETE', `/api/history/${fixRow.id}`)).status, 404);
+  const changes = (await call('Tyler', 'GET', '/api/changes')).body.rows;
+  assert.match(changes[0].description, /Deleted Loren's packing entry #\d+ and its fixes \(1,000 York trees/);
+  // A manual adjustment can be deleted.
+  await call('Nancy', 'POST', '/api/inventory/adjust', { request_id: rid(), variety_id: ids.York, quantity: -7, reason: 'test' });
+  const adj = (await call('Tyler', 'GET', `/api/history?variety_id=${ids.York}`)).body.rows[0];
+  assert.equal((await call('Tyler', 'DELETE', `/api/history/${adj.id}`)).status, 200);
+  assert.equal((await yard('York')).in_yard, before);
+  // Rows from orders cannot be deleted here.
+  const orderRow = (await call('Tyler', 'GET', '/api/history')).body.rows.find((r) => r.order_id);
+  assert.equal((await call('Tyler', 'DELETE', `/api/history/${orderRow.id}`)).status, 400);
+});
+
+test('Clearing history (runs last: it empties the test database)', async () => {
+  assert.equal((await call('Nancy', 'POST', '/api/history/clear', { scope: 'everything', confirm: 'CLEAR' })).status, 403);
+  assert.equal((await call('Tyler', 'POST', '/api/history/clear', { scope: 'packing', confirm: 'nope' })).status, 400);
+  const ordersBefore = (await call('Tyler', 'GET', '/api/orders')).body.orders.length;
+  assert.equal((await call('Tyler', 'POST', '/api/history/clear', { scope: 'packing', confirm: 'CLEAR' })).status, 200);
+  const h = (await call('Tyler', 'GET', '/api/history')).body.rows;
+  assert.ok(h.length > 0 && h.every((r) => !r.packing_entry_id));
+  assert.equal((await call('Tyler', 'GET', '/api/orders')).body.orders.length, ordersBefore);
+  assert.equal((await call('Tyler', 'POST', '/api/history/clear', { scope: 'everything', confirm: 'CLEAR' })).status, 200);
+  assert.equal((await call('Tyler', 'GET', '/api/history')).body.rows.length, 0);
+  assert.equal((await call('Tyler', 'GET', '/api/orders')).body.orders.length, 0);
+  const inv = (await call('Tyler', 'GET', '/api/inventory')).body.inventory;
+  assert.ok(inv.every((r) => r.in_yard === 0 && r.bank_boxes.length === 0));
+  assert.equal((await call('Tyler', 'GET', '/api/changes')).body.rows.length, 1);
 });

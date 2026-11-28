@@ -50,6 +50,22 @@ see a list of employees and varieties. That means the database is working.
 > **Settings → Build → API token**, edit the token and add the permission
 > *Account → D1 → Edit*, then click **Retry deployment**.
 
+## 3b. Set the administrator password
+
+Administrators (Tyler) must type a password to sign in. The password is **not** in the code,
+because the code is public. It is stored as a Cloudflare secret:
+
+1. In the Cloudflare dashboard, open **Workers & Pages → birkemeiernursery → Settings**.
+2. Under **Variables and Secrets**, tap **+ Add**.
+3. **Type:** choose **Secret** (not Text, or the next deploy removes it).
+   **Variable name:** `ADMIN_PASSWORD`
+   **Value:** the password.
+4. Tap **Deploy** (or **Save**).
+
+To change the password later, edit the same secret. Changing it signs every administrator out
+on every phone. Until the secret exists, administrators cannot sign in (other employees are not
+affected). After 8 wrong tries in a row, admin sign-in pauses for 15 minutes.
+
 ## 4. Tell the website where the API is
 
 On GitHub, edit `docs/js/config.js` and put the Worker address between the quotes:
@@ -86,7 +102,7 @@ It then opens like an app. Each person taps their own name the first time; the p
 | `database_id` | `worker/wrangler.toml` | Which D1 database the Worker uses |
 | `ALLOWED_ORIGINS` | `worker/wrangler.toml` | Website addresses allowed to call the Worker |
 
-There are no secret environment variables.
+| `ADMIN_PASSWORD` | Cloudflare dashboard (secret) | Administrator password (see step 3b). Never put it in the code. |
 
 ## Working on it from a computer (optional)
 
