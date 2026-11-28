@@ -344,8 +344,8 @@ button.pill { font: inherit; cursor: pointer; }
 .tag-overlay { position: fixed; inset: 0; z-index: 1000; background: #555; overflow: auto; padding: 12px; }
 .tag-bar { display: flex; gap: 10px; justify-content: center; margin-bottom: 12px; }
 .tag-preview { display: flex; justify-content: center; }
-.tag-scale { width: 8.5in; height: 11in; background: #fff; transform-origin: top center; flex: none; box-shadow: 0 4px 20px rgba(0,0,0,0.4); padding: 0.3in; box-sizing: border-box; }
-.tag-page { --s: 1; width: 7.9in; height: 10.3in; overflow: hidden; display: flex; flex-direction: column; justify-content: space-between; color: #000;
+.tag-scale { width: 8.5in; height: 11in; background: #fff; transform-origin: top center; flex: none; box-shadow: 0 4px 20px rgba(0,0,0,0.4); padding: 0.55in; box-sizing: border-box; }
+.tag-page { --s: 1; width: 7.4in; height: 9.9in; margin: 0 auto; overflow: hidden; display: flex; flex-direction: column; justify-content: space-between; color: #000;
   font-family: "Arial Black", "Helvetica Neue", Arial, sans-serif; font-weight: 900; line-height: 1.08;
   -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 .tag-page > * { flex: none; }
@@ -364,12 +364,16 @@ button.pill { font: inherit; cursor: pointer; }
 .scan-btn { font-size: 1.4rem; font-weight: 800; padding: 28px 10px; border-width: 2px; }
 .scan-btn.selected { opacity: 1; }
 @media print {
-  @page { size: letter; margin: 0; }
+  /* Small page margins plus a tag a bit smaller than the printable area, so it
+     fits on one sheet even when the phone or printer adds its own margins. */
+  @page { size: letter; margin: 0.25in; }
+  html, body.printing-tag { height: auto !important; overflow: visible !important; margin: 0 !important; padding: 0 !important; }
   body.printing-tag > *:not(.tag-overlay) { display: none !important; }
   body.printing-tag { background: #fff; }
   .tag-overlay { position: static; background: none; padding: 0; overflow: visible; }
   .tag-overlay .no-print { display: none; }
   .tag-preview { display: block; height: auto !important; }
-  .tag-scale { transform: none !important; box-shadow: none; }
+  .tag-scale { transform: none !important; box-shadow: none; width: auto; height: auto; padding: 0; }
+  .tag-page { break-inside: avoid; page-break-inside: avoid; break-after: avoid; }
 }
 .print-tag-btn { margin: 8px 0; }

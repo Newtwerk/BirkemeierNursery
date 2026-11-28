@@ -2,14 +2,15 @@
 // yard. The customer's name huge at the top, then each custom box variety in its
 // color with the number of trees, then the bank boxes. The text is made as large
 // as the page allows.
-import { session } from './session.js?v=c873221e7193';
-import { h, fmt } from './ui.js?v=c873221e7193';
-import { qrSvg } from './qr.js?v=c873221e7193';
-import { toteCount } from './orders-common.js?v=c873221e7193';
+import { session } from './session.js?v=1aa98fb01818';
+import { h, fmt } from './ui.js?v=1aa98fb01818';
+import { qrSvg } from './qr.js?v=1aa98fb01818';
+import { toteCount } from './orders-common.js?v=1aa98fb01818';
 
-// Page area inside the printer margins, in inches (US letter 8.5 by 11).
-const PAGE_W = 7.9;
-const PAGE_H = 10.3;
+// The tag's size in inches: a little inside US letter (8.5 by 11), so any printer's
+// margins fit around it.
+const PAGE_W = 7.4;
+const PAGE_H = 9.9;
 
 // The link in the tag's QR code: this website's address, opening the order's scan screen.
 export function scanLink(order) {
@@ -66,7 +67,7 @@ export function fitTag(page) {
   };
   const all = (sel) => [...page.querySelectorAll(sel)];
   same(all('.tag-name .tag-fit'), 2.4, PAGE_W);
-  same(all('.tag-head .tag-fit'), 0.4, PAGE_W);
+  same(all('.tag-head .tag-fit'), 0.55, PAGE_W);
   const custom = same(all('.tag-band.custom .tag-fit'), 2.4, PAGE_W - 0.2);
   const bankMax = all('.tag-band.custom').length ? custom * 0.8 : 2.0;
   same(all('.tag-band.bank .tag-fit'), bankMax, PAGE_W - 0.2);
