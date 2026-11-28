@@ -69,6 +69,8 @@ function listView(rows) {
       'tr',
       {
         class: 'inv-row',
+        // A light wash of the variety's color across the whole row.
+        style: { '--tint': r.variety.color_hex + '1f' },
         onclick: () => {
           detail.hidden = !detail.hidden;
           row.classList.toggle('open', !detail.hidden);

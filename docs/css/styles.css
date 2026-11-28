@@ -246,7 +246,8 @@ dialog h2 { margin-top: 0; }
 .inv-list > tbody > tr > td { text-align: right; padding: 7px 8px; border-bottom: 1px solid #eeece6; font-size: 1.05rem; font-weight: 600; font-variant-numeric: tabular-nums; }
 .inv-list > thead > tr > th:first-child, .inv-list > tbody > tr > td:first-child { text-align: left; }
 .inv-row { cursor: pointer; }
-.inv-row.open > td { background: var(--green-light); }
+.inv-list > tbody > tr.inv-row > td { background: var(--tint, transparent); }
+.inv-list > tbody > tr.inv-row.open > td { background: var(--tint, transparent); box-shadow: inset 0 2px 0 rgba(0,0,0,0.08); }
 .inv-list > tbody > tr.inv-detail-row > td { padding: 8px; text-align: left; background: #faf9f6; font-size: 1rem; font-weight: 400; }
 .inv-detail-row .inv-card { margin: 0; }
 button.pill { font: inherit; cursor: pointer; }
