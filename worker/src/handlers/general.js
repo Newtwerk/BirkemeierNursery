@@ -30,10 +30,10 @@ export async function inventory(request, env) {
                        WHERE l.variety_id = v.id AND l.packing_entry_id IS NOT NULL), 0) AS total_packed,
             COALESCE((SELECT SUM(ol.trees) FROM order_lines ol JOIN orders o ON o.id = ol.order_id
                        WHERE ol.variety_id = v.id AND ol.kind = 'bank'
-                         AND o.status IN ('not_packed','packed') AND o.deleted_at IS NULL), 0) AS reserved_bank,
+                         AND o.status IN ('not_packed','packed') AND o.deleted_at IS NULL AND o.draft_by IS NULL), 0) AS reserved_bank,
             COALESCE((SELECT SUM(ol.trees) FROM order_lines ol JOIN orders o ON o.id = ol.order_id
                        WHERE ol.variety_id = v.id AND ol.kind = 'tote'
-                         AND o.status = 'not_packed' AND o.deleted_at IS NULL), 0) AS totes_to_pack
+                         AND o.status = 'not_packed' AND o.deleted_at IS NULL AND o.draft_by IS NULL), 0) AS totes_to_pack
        FROM varieties v
       ORDER BY v.sort_order, v.name`,
   ).all();
@@ -45,7 +45,7 @@ export async function inventory(request, env) {
   // Bank boxes promised to orders that are not delivered yet, by variety and size.
   const reserved = await env.DB.prepare(
     `SELECT ol.variety_id, ol.box_size, SUM(ol.boxes) AS boxes FROM order_lines ol JOIN orders o ON o.id = ol.order_id
-      WHERE ol.kind = 'bank' AND o.status IN ('not_packed','packed') AND o.deleted_at IS NULL
+      WHERE ol.kind = 'bank' AND o.status IN ('not_packed','packed') AND o.deleted_at IS NULL AND o.draft_by IS NULL
       GROUP BY ol.variety_id, ol.box_size ORDER BY ol.box_size DESC`,
   ).all();
   const group = (rows) => {
@@ -108,15 +108,17 @@ export async function history(request, env) {
 
 // Changes that do not move trees: box sizes, order edits, employees, settings.
 // kind=orders: only order created / edited / status / deleted notes; kind=other: everything else.
-export async function changeLog(request, env) {
+export async function changeLog(request, env, employee) {
   const url = new URL(request.url);
   const orderId = url.searchParams.get('order_id');
   const kind = url.searchParams.get('kind');
-  const where = kind === 'orders' ? "WHERE c.action LIKE 'order\\_%' ESCAPE '\\'" : kind === 'other' ? "WHERE c.action NOT LIKE 'order\\_%' ESCAPE '\\'" : '';
+  // Someone else's draft order stays private, including its history.
+  const mine = `(o.draft_by IS NULL OR o.draft_by = ${Number(employee?.id) || 0})`;
+  const where = kind === 'orders' ? `WHERE c.action LIKE 'order\\_%' ESCAPE '\\' AND ${mine}` : kind === 'other' ? "WHERE c.action NOT LIKE 'order\\_%' ESCAPE '\\'" : `WHERE ${mine}`;
   const select = `SELECT c.*, e.name AS employee_name, o.customer_name FROM change_log c
       LEFT JOIN employees e ON e.id = c.employee_id LEFT JOIN orders o ON o.id = c.order_id`;
   const stmt = orderId
-    ? env.DB.prepare(`${select} WHERE c.order_id = ? ORDER BY c.id DESC LIMIT 200`).bind(wholeNumber(orderId, 'order_id'))
+    ? env.DB.prepare(`${select} WHERE c.order_id = ? AND ${mine} ORDER BY c.id DESC LIMIT 200`).bind(wholeNumber(orderId, 'order_id'))
     : env.DB.prepare(`${select} ${where} ORDER BY c.id DESC LIMIT 300`);
   const { results } = await stmt.all();
   return json({ rows: results });

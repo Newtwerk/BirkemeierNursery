@@ -43,17 +43,20 @@ function readStatus(value) {
   return value;
 }
 
+// Orders this person may see: everyone's shared orders plus their own drafts.
+const VISIBLE = '(draft_by IS NULL OR draft_by = ?)';
+
 // GET /api/orders
-export async function listOrders(request, env) {
+export async function listOrders(request, env, employee) {
   const [orders, lines] = await env.DB.batch([
     env.DB.prepare(
-      `SELECT * FROM orders WHERE deleted_at IS NULL
+      `SELECT * FROM orders WHERE deleted_at IS NULL AND ${VISIBLE}
         ORDER BY CASE status WHEN 'not_packed' THEN 0 WHEN 'packed' THEN 1 ELSE 2 END,
                  pickup_date IS NULL, pickup_date, id DESC`,
-    ),
+    ).bind(employee.id),
     env.DB.prepare(
-      'SELECT ol.* FROM order_lines ol JOIN orders o ON o.id = ol.order_id WHERE o.deleted_at IS NULL ORDER BY ol.id',
-    ),
+      'SELECT ol.* FROM order_lines ol JOIN orders o ON o.id = ol.order_id WHERE o.deleted_at IS NULL AND (o.draft_by IS NULL OR o.draft_by = ?) ORDER BY ol.id',
+    ).bind(employee.id),
   ]);
   const byOrder = new Map();
   for (const line of lines.results) {
@@ -67,7 +70,7 @@ export async function listOrders(request, env) {
 export async function getOrder(request, env, employee, params) {
   const id = wholeNumber(params.id, 'Order');
   const [order, lines, ledger, changes] = await env.DB.batch([
-    env.DB.prepare('SELECT * FROM orders WHERE id = ? AND deleted_at IS NULL').bind(id),
+    env.DB.prepare(`SELECT * FROM orders WHERE id = ? AND deleted_at IS NULL AND ${VISIBLE}`).bind(id, employee.id),
     env.DB.prepare('SELECT * FROM order_lines WHERE order_id = ? ORDER BY id').bind(id),
     env.DB.prepare(
       `SELECT l.*, e.name AS employee_name, v.name AS variety_name FROM inventory_ledger l
@@ -94,13 +97,14 @@ export async function createOrder(request, env, employee) {
   const varieties = await varietyMap(env);
   const lines = readLines(body.lines || [], varieties);
   const summary = summarizeLines(lines, (id) => varieties.get(id).name);
+  const draft = body.draft === true;
 
   const orderIdSql = '(SELECT id FROM orders WHERE request_id = ?)';
   try {
     await env.DB.batch([
       env.DB.prepare(
-        `INSERT INTO orders (customer_name, pickup_date, notes, created_by, request_id) VALUES (?, ?, ?, ?, ?)`,
-      ).bind(customer, pickup, notes, employee.id, rid),
+        `INSERT INTO orders (customer_name, pickup_date, notes, created_by, request_id, draft_by) VALUES (?, ?, ?, ?, ?, ?)`,
+      ).bind(customer, pickup, notes, employee.id, rid, draft ? employee.id : null),
       ...lines.map((l) =>
         env.DB.prepare(
           `INSERT INTO order_lines (order_id, kind, variety_id, boxes, box_size, trees) VALUES (${orderIdSql}, ?, ?, ?, ?, ?)`,
@@ -108,7 +112,7 @@ export async function createOrder(request, env, employee) {
       ),
       env.DB.prepare(
         `INSERT INTO change_log (employee_id, action, description, order_id) VALUES (?, 'order_created', ?, ${orderIdSql})`,
-      ).bind(employee.id, `Order created for ${customer}. ${summary}`, rid),
+      ).bind(employee.id, `${draft ? 'Draft order' : 'Order'} created for ${customer}. ${summary}`, rid),
     ]);
   } catch (err) {
     if (!isUniqueViolation(err, 'request_id')) throw err;
@@ -125,7 +129,7 @@ export async function updateOrder(request, env, employee, params) {
   const version = wholeNumber(body.version, 'Version');
 
   const [orderRes, linesRes, ledgerRes] = await env.DB.batch([
-    env.DB.prepare('SELECT * FROM orders WHERE id = ? AND deleted_at IS NULL').bind(id),
+    env.DB.prepare(`SELECT * FROM orders WHERE id = ? AND deleted_at IS NULL AND ${VISIBLE}`).bind(id, employee.id),
     env.DB.prepare('SELECT * FROM order_lines WHERE order_id = ? ORDER BY id').bind(id),
     env.DB.prepare(
       'SELECT variety_id, part, box_size, SUM(quantity) AS quantity FROM inventory_ledger WHERE order_id = ? AND part IS NOT NULL GROUP BY variety_id, part, box_size',
@@ -141,6 +145,9 @@ export async function updateOrder(request, env, employee, params) {
   const linesChanged = Array.isArray(body.lines);
   const newLines = linesChanged ? readLines(body.lines, varieties) : oldLines;
   const status = body.status !== undefined ? readStatus(body.status) : order.status;
+  if (order.draft_by && status !== 'not_packed') {
+    throw new HttpError(400, 'This is a draft. Share it with everyone before marking it Packed or Delivered.');
+  }
   const customer = body.customer_name !== undefined
     ? text(body.customer_name, 'Customer name', { required: true, max: 120 })
     : order.customer_name;
@@ -222,13 +229,40 @@ export async function updateOrder(request, env, employee, params) {
   return json({ ok: true, version: version + 1, inventory_changes: adjustments.length });
 }
 
+// POST /api/orders/share-drafts — { id } shares one of my drafts, no id shares all of them.
+// Shared orders show for everyone and count toward promised trees and boxes.
+export async function shareDrafts(request, env, employee) {
+  requireAny(employee, 'can_manage_orders');
+  const body = await readJson(request);
+  const one = body.id != null ? wholeNumber(body.id, 'Order') : null;
+  const drafts = (
+    await env.DB.prepare(
+      `SELECT id, customer_name FROM orders WHERE draft_by = ? AND deleted_at IS NULL ${one ? 'AND id = ?' : ''}`,
+    ).bind(...(one ? [employee.id, one] : [employee.id])).all()
+  ).results;
+  if (!drafts.length) return json({ ok: true, shared: 0 });
+  const statements = [];
+  for (const d of drafts) {
+    statements.push(
+      env.DB.prepare(
+        `UPDATE orders SET draft_by = NULL, version = version + 1, updated_at = ? WHERE id = ? AND draft_by = ?`,
+      ).bind(nowIso(), d.id, employee.id),
+      env.DB.prepare(
+        `INSERT INTO change_log (employee_id, action, description, order_id) VALUES (?, 'order_shared', ?, ?)`,
+      ).bind(employee.id, `Draft order for ${d.customer_name} shared with everyone`, d.id),
+    );
+  }
+  await env.DB.batch(statements);
+  return json({ ok: true, shared: drafts.length });
+}
+
 // DELETE /api/orders/:id — only for orders that never took trees from the yard.
 export async function deleteOrder(request, env, employee, params) {
   requireAny(employee, 'can_manage_orders');
   const id = wholeNumber(params.id, 'Order');
   const body = await readJson(request);
   const version = wholeNumber(body.version, 'Version');
-  const order = await env.DB.prepare('SELECT * FROM orders WHERE id = ? AND deleted_at IS NULL').bind(id).first();
+  const order = await env.DB.prepare(`SELECT * FROM orders WHERE id = ? AND deleted_at IS NULL AND ${VISIBLE}`).bind(id, employee.id).first();
   if (!order) throw new HttpError(404, 'That order was not found.');
   if (order.status !== 'not_packed') {
     throw new HttpError(400, 'Only Not Packed orders can be deleted. Change the status back to Not Packed first.');
@@ -243,7 +277,7 @@ export async function deleteOrder(request, env, employee, params) {
     env.DB.prepare(
       `INSERT INTO change_log (employee_id, action, description, order_id)
        SELECT ?, 'order_deleted', ?, ? WHERE EXISTS (SELECT 1 FROM orders WHERE id = ? AND edit_token = ?)`,
-    ).bind(employee.id, `Order for ${order.customer_name} deleted`, id, id, token),
+    ).bind(employee.id, `${order.draft_by ? 'Draft order' : 'Order'} for ${order.customer_name} deleted`, id, id, token),
   ]);
   if (results[0].meta.changes !== 1) throw staleError();
   return json({ ok: true });
@@ -265,7 +299,7 @@ async function planBoxOpenings(env, adjustments, chosenSizes, varieties, custome
       ).bind(a.variety_id),
       env.DB.prepare(
         `SELECT ol.box_size, SUM(ol.boxes) AS n FROM order_lines ol JOIN orders o ON o.id = ol.order_id
-          WHERE ol.variety_id = ? AND ol.kind = 'bank' AND o.status IN ('not_packed','packed') AND o.deleted_at IS NULL
+          WHERE ol.variety_id = ? AND ol.kind = 'bank' AND o.status IN ('not_packed','packed') AND o.deleted_at IS NULL AND o.draft_by IS NULL
           GROUP BY ol.box_size`,
       ).bind(a.variety_id),
     ]);

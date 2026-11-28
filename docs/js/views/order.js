@@ -1,12 +1,12 @@
 // One customer order: create, edit, change status, see its history.
-import { api } from '../api.js?v=f6c72ab3b86e';
-import { session } from '../session.js?v=f6c72ab3b86e';
-import { h, fill, fmt, chip, dot, toast, openDialog, field, varietySelect, newRequestId, formatWhen, signed, boxesOf, noTimes } from '../ui.js?v=f6c72ab3b86e';
-import { STATUS, statusBadge, toteLine } from '../orders-common.js?v=f6c72ab3b86e';
-import { go, render } from '../app.js?v=f6c72ab3b86e';
-import { bankBySize } from './inventory.js?v=f6c72ab3b86e';
-import { printTag } from '../box-tag.js?v=f6c72ab3b86e';
-import { planBoxes, planText, fillBoxes } from '../box-plan.js?v=f6c72ab3b86e';
+import { api } from '../api.js?v=d3c513a702a0';
+import { session } from '../session.js?v=d3c513a702a0';
+import { h, fill, fmt, chip, dot, toast, openDialog, field, varietySelect, newRequestId, formatWhen, signed, boxesOf, noTimes } from '../ui.js?v=d3c513a702a0';
+import { STATUS, statusBadge, draftBadge, toteLine } from '../orders-common.js?v=d3c513a702a0';
+import { go, render } from '../app.js?v=d3c513a702a0';
+import { bankBySize } from './inventory.js?v=d3c513a702a0';
+import { printTag } from '../box-tag.js?v=d3c513a702a0';
+import { planBoxes, planText, fillBoxes } from '../box-plan.js?v=d3c513a702a0';
 
 const isOut = (kind, status) => (kind === 'tote' ? status !== 'not_packed' : status === 'delivered');
 
@@ -41,6 +41,7 @@ export async function orderView(idParam, { scan = false } = {}) {
     notes: order?.notes || '',
     totes: (order?.lines || []).filter((l) => l.kind === 'tote').map((l) => ({ ...l })),
     banks: (order?.lines || []).filter((l) => l.kind === 'bank').map((l) => ({ ...l })),
+    draft: false,
   };
   if (isNew) {
     form.totes.push({ variety_id: null, trees: '' });
@@ -101,8 +102,8 @@ export async function orderView(idParam, { scan = false } = {}) {
     try {
       if (isNew) {
         createRequestId ||= newRequestId();
-        const res = await api.createOrder({ ...body, request_id: createRequestId });
-        toast('Order created');
+        const res = await api.createOrder({ ...body, draft: form.draft, request_id: createRequestId });
+        toast(form.draft ? 'Draft saved. Only you can see it until you share it.' : 'Order created');
         go(`orders/${res.id}`);
       } else {
         const res = await api.updateOrder(order.id, { ...body, version: order.version });
@@ -350,6 +351,10 @@ export async function orderView(idParam, { scan = false } = {}) {
       (updateTotes(), toteBox),
 
       field('Notes (optional)', h('textarea', { rows: 2, maxLength: 1000, value: form.notes, oninput: (e) => { form.notes = e.target.value; markDirty(); } })),
+      isNew &&
+        h('label', { class: 'check-line' },
+          h('input', { type: 'checkbox', checked: form.draft, onchange: (e) => { form.draft = e.target.checked; } }),
+          'Save as a draft (only you can see it until you share it)'),
       order && order.status !== 'not_packed' &&
         h('p', { class: 'warn small' }, `This order is already ${STATUS[order.status].label}. If you change its contents, inventory will be adjusted to match and the change recorded in History.`),
       h('div', { class: 'form-actions' },
@@ -377,7 +382,33 @@ export async function orderView(idParam, { scan = false } = {}) {
     );
   }
 
+  async function shareDraft(e) {
+    if (dirty) return toast('Save your changes first.', 'error');
+    e.target.disabled = true;
+    try {
+      await api.shareDrafts({ id: order.id });
+      toast('Shared with everyone');
+      render();
+    } catch (err) {
+      toast(err.message, 'error');
+      e.target.disabled = false;
+    }
+  }
+
+  function draftPanel() {
+    return h(
+      'div',
+      { class: 'card draft-card' },
+      h('div', { class: 'status-head' }, draftBadge()),
+      h('p', { class: 'small' }, 'Only you can see this order. It does not count toward promised trees or boxes until you share it.'),
+      h('div', { class: 'form-actions' },
+        h('button', { class: 'btn primary', onclick: shareDraft }, 'Share with everyone'),
+        h('button', { class: 'btn print-tag-btn', onclick: () => (dirty ? toast('Save your changes first.', 'error') : printTag(order)) }, '🖨 Print box tag')),
+    );
+  }
+
   function statusPanel() {
+    if (order.draft_by) return draftPanel();
     return h(
       'div',
       { class: 'card status-card' },

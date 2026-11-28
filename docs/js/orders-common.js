@@ -1,6 +1,6 @@
 // Shared order wording, used by the order list and the order screen.
-import { session } from './session.js?v=f6c72ab3b86e';
-import { h, fmt, dot } from './ui.js?v=f6c72ab3b86e';
+import { session } from './session.js?v=d3c513a702a0';
+import { h, fmt, dot } from './ui.js?v=d3c513a702a0';
 
 export const STATUS = {
   not_packed: { label: 'Not Packed', cls: 'st-not' },
@@ -11,6 +11,9 @@ export const STATUS = {
 export function statusBadge(status) {
   return h('span', { class: `badge ${STATUS[status].cls}` }, STATUS[status].label);
 }
+
+// A draft order is seen only by the person who made it, until they share it.
+export const draftBadge = () => h('span', { class: 'badge st-draft' }, 'Draft · only you');
 
 export function linesSummary(lines) {
   const part = (kind, text) => {

@@ -1,8 +1,8 @@
 // History: every change to yard inventory, newest first, plus custom order history.
-import { api } from '../api.js?v=f6c72ab3b86e';
-import { session } from '../session.js?v=f6c72ab3b86e';
-import { h, fill, fmt, chip, dot, signed, formatWhen, openDialog, field, varietySelect, newRequestId, toast, boxesOf, noTimes } from '../ui.js?v=f6c72ab3b86e';
-import { render } from '../app.js?v=f6c72ab3b86e';
+import { api } from '../api.js?v=d3c513a702a0';
+import { session } from '../session.js?v=d3c513a702a0';
+import { h, fill, fmt, chip, dot, signed, formatWhen, openDialog, field, varietySelect, newRequestId, toast, boxesOf, noTimes } from '../ui.js?v=d3c513a702a0';
+import { render } from '../app.js?v=d3c513a702a0';
 
 export async function historyView(params) {
   const tab = params.tab === 'orders' ? 'orders' : 'inventory';
@@ -17,7 +17,7 @@ export async function historyView(params) {
 
   if (tab === 'orders') {
     const { rows } = await api.changes({ kind: 'orders' });
-    const label = { order_created: 'Created', order_status: 'Status', order_contents: 'Contents', order_details: 'Details', order_deleted: 'Deleted' };
+    const label = { order_created: 'Created', order_status: 'Status', order_contents: 'Contents', order_details: 'Details', order_deleted: 'Deleted', order_shared: 'Shared' };
     fill(root,
       tabs,
       h('p', { class: 'muted small' }, 'Every customer order that was created, edited, moved to a new status or deleted. Tap a line to open the order.'),

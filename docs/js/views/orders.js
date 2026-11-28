@@ -1,8 +1,9 @@
 // Customer Orders: the list.
-import { api } from '../api.js?v=f6c72ab3b86e';
-import { session } from '../session.js?v=f6c72ab3b86e';
-import { h, formatDate } from '../ui.js?v=f6c72ab3b86e';
-import { statusBadge, linesSummary, toteLine } from '../orders-common.js?v=f6c72ab3b86e';
+import { api } from '../api.js?v=d3c513a702a0';
+import { session } from '../session.js?v=d3c513a702a0';
+import { h, formatDate, toast } from '../ui.js?v=d3c513a702a0';
+import { render } from '../app.js?v=d3c513a702a0';
+import { statusBadge, draftBadge, linesSummary, toteLine } from '../orders-common.js?v=d3c513a702a0';
 
 const FILTERS = [
   ['open', 'Open', (o) => o.status !== 'delivered'],
@@ -14,6 +15,18 @@ const FILTERS = [
 
 export async function ordersView(params) {
   const { orders } = await api.orders();
+  const drafts = orders.filter((o) => o.draft_by);
+  const shareAll = async (e) => {
+    e.target.disabled = true;
+    try {
+      const res = await api.shareDrafts({});
+      toast(`Shared ${res.shared} draft${res.shared === 1 ? '' : 's'} with everyone`);
+      render();
+    } catch (err) {
+      toast(err.message, 'error');
+      e.target.disabled = false;
+    }
+  };
   const active = FILTERS.find(([key]) => key === params.show) || FILTERS[0];
   const search = (params.q || '').toLowerCase();
   const shown = orders.filter(active[2]).filter((o) => !search || o.customer_name.toLowerCase().includes(search));
@@ -35,6 +48,10 @@ export async function ordersView(params) {
       session.can('can_manage_orders') && h('a', { class: 'btn primary', href: '#/orders/new' }, '+ New order'),
       searchBox,
     ),
+    drafts.length > 0 &&
+      h('div', { class: 'card draft-card draft-bar' },
+        h('span', {}, `You have ${drafts.length} draft order${drafts.length === 1 ? '' : 's'} only you can see.`),
+        h('button', { class: 'btn primary', onclick: shareAll }, 'Share all drafts')),
     h(
       'div',
       { class: 'filters' },
@@ -54,11 +71,11 @@ export async function ordersView(params) {
           shown.map((o) =>
             h(
               'li',
-              {},
+              { class: o.draft_by ? 'draft' : '' },
               h(
                 'a',
                 { href: `#/orders/${o.id}` },
-                h('div', { class: 'ol-top' }, h('strong', {}, o.customer_name), statusBadge(o.status)),
+                h('div', { class: 'ol-top' }, h('strong', {}, o.customer_name), o.draft_by ? draftBadge() : statusBadge(o.status)),
                 h('div', { class: 'ol-date muted' }, o.pickup_date ? `Pickup ${formatDate(o.pickup_date)}` : 'No pickup date', ` · #${o.id}`),
                 linesSummary(o.lines),
                 h('div', { class: 'small' }, toteLine(o.lines)),

@@ -28,6 +28,7 @@ const routes = [
 
   ['GET', '/api/orders', orders.listOrders, true],
   ['POST', '/api/orders', orders.createOrder, true],
+  ['POST', '/api/orders/share-drafts', orders.shareDrafts, true],
   ['GET', '/api/orders/:id', orders.getOrder, true],
   ['PUT', '/api/orders/:id', orders.updateOrder, true],
   ['DELETE', '/api/orders/:id', orders.deleteOrder, true],

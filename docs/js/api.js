@@ -1,6 +1,6 @@
 // Talks to the Cloudflare Worker. Every screen goes through here.
-import { API_URL } from './config.js?v=f6c72ab3b86e';
-import { session } from './session.js?v=f6c72ab3b86e';
+import { API_URL } from './config.js?v=d3c513a702a0';
+import { session } from './session.js?v=d3c513a702a0';
 
 function baseUrl() {
   if (API_URL) return API_URL.replace(/\/$/, '');
@@ -59,6 +59,7 @@ export const api = {
   createOrder: (body) => request('POST', '/api/orders', body),
   updateOrder: (id, body) => request('PUT', `/api/orders/${id}`, body),
   deleteOrder: (id, body) => request('DELETE', `/api/orders/${id}`, body),
+  shareDrafts: (body) => request('POST', '/api/orders/share-drafts', body),
 
   setBoxSize: (id, boxSize) => request('PUT', `/api/varieties/${id}/box-size`, { box_size: boxSize }),
   createVariety: (body) => request('POST', '/api/varieties', body),

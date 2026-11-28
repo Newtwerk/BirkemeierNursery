@@ -462,6 +462,43 @@ test('Daily packing totals', async () => {
   assert.equal((await call('Nancy', 'GET', '/api/packing/daily?offset=0&day=bad')).status, 400);
 });
 
+test('Draft orders are private until shared', async () => {
+  const before = await yard('Jefferson');
+  const lines = [{ kind: 'tote', variety_id: ids.Jefferson, trees: 50 }, { kind: 'bank', variety_id: ids.Jefferson, boxes: 1, box_size: 500 }];
+  const a = await call('Nancy', 'POST', '/api/orders', { request_id: rid(), customer_name: 'DraftA', lines, draft: true });
+  const b = await call('Nancy', 'POST', '/api/orders', { request_id: rid(), customer_name: 'DraftB', lines, draft: true });
+  const c = await call('Nancy', 'POST', '/api/orders', { request_id: rid(), customer_name: 'DraftC', lines, draft: true });
+  const names = async (who) => (await call(who, 'GET', '/api/orders')).body.orders.map((o) => o.customer_name);
+  // Only Nancy sees them, and they promise nothing.
+  assert.ok((await names('Nancy')).includes('DraftA'));
+  assert.ok(!(await names('Tyler')).includes('DraftA'));
+  assert.equal((await call('Tyler', 'GET', `/api/orders/${a.body.id}`)).status, 404);
+  assert.equal((await call('Tyler', 'PUT', `/api/orders/${a.body.id}`, { version: 1, notes: 'x' })).status, 404);
+  const hist = (await call('Tyler', 'GET', '/api/changes?kind=orders')).body.rows;
+  assert.ok(!hist.some((r) => r.order_id === a.body.id));
+  const during = await yard('Jefferson');
+  assert.equal(during.reserved_bank, before.reserved_bank);
+  assert.equal(during.totes_to_pack, before.totes_to_pack);
+  // Nancy can edit her draft, but not pack it before sharing.
+  assert.equal((await call('Nancy', 'PUT', `/api/orders/${a.body.id}`, { version: 1, notes: 'edited' })).status, 200);
+  assert.equal((await call('Nancy', 'PUT', `/api/orders/${a.body.id}`, { version: 2, status: 'packed' })).status, 400);
+  // Someone else cannot share Nancy's drafts.
+  assert.equal((await call('Tyler', 'POST', '/api/orders/share-drafts', {})).body.shared, 0);
+  // Share one, then the rest.
+  assert.equal((await call('Nancy', 'POST', '/api/orders/share-drafts', { id: a.body.id })).body.shared, 1);
+  assert.ok((await names('Tyler')).includes('DraftA'));
+  assert.ok(!(await names('Tyler')).includes('DraftB'));
+  assert.equal((await yard('Jefferson')).reserved_bank, before.reserved_bank + 500);
+  assert.equal((await call('Nancy', 'POST', '/api/orders/share-drafts', {})).body.shared, 2);
+  assert.ok((await names('Tyler')).includes('DraftC'));
+  const shared = (await call('Tyler', 'GET', '/api/changes?kind=orders')).body.rows.filter((r) => r.action === 'order_shared');
+  assert.equal(shared.length, 3);
+  // Nancy can delete orders.
+  const v = (await call('Nancy', 'GET', `/api/orders/${b.body.id}`)).body.order.version;
+  assert.equal((await call('Nancy', 'DELETE', `/api/orders/${b.body.id}`, { version: v })).status, 200);
+  assert.equal(c.status, 200);
+});
+
 test('Clearing history (runs last: it empties the test database)', async () => {
   assert.equal((await call('Nancy', 'POST', '/api/history/clear', { scope: 'everything', confirm: 'CLEAR' })).status, 403);
   assert.equal((await call('Tyler', 'POST', '/api/history/clear', { scope: 'packing', confirm: 'nope' })).status, 400);
