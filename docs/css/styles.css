@@ -354,11 +354,11 @@ button.pill { font: inherit; cursor: pointer; }
 .tag-head { text-align: center; text-transform: uppercase; letter-spacing: 0.02em; margin-top: calc(0.1in * var(--s)); }
 /* Colored letters with a black outline (saves colored ink). */
 .tag-band { text-align: center; margin: calc(0.02in * var(--s)) 0; -webkit-text-stroke: calc(0.07in * var(--s)) #000; paint-order: stroke fill; }
-.tag-foot { display: flex; align-items: center; justify-content: center; gap: 0.2in; border-top: calc(0.06in * var(--s)) solid #000; padding-top: calc(0.1in * var(--s)); }
-.tag-qr { width: calc(2.2in * var(--s)); height: calc(2.2in * var(--s)); flex: none; }
+.tag-foot { border-top: calc(0.06in * var(--s)) solid #000; padding-top: calc(0.06in * var(--s)); }
+.tag-foot-row { display: flex; align-items: center; justify-content: center; gap: 0.25in; }
+.tag-qr { flex: none; }
 .tag-qr svg { width: 100%; height: 100%; display: block; }
-.tag-foot-text { min-width: 0; text-align: center; }
-.tag-scan { font-weight: 700; font-family: "Helvetica Neue", Arial, sans-serif; }
+.tag-scan { text-align: center; font-size: 0.13in; font-weight: 600; font-family: "Helvetica Neue", Arial, sans-serif; color: #333; margin-top: 0.02in; }
 .scan-name { font-size: 2rem; margin: 8px 0; }
 .scan-buttons { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 16px 0; }
 .scan-btn { font-size: 1.4rem; font-weight: 800; padding: 28px 10px; border-width: 2px; }

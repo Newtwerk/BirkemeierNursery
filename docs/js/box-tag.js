@@ -2,10 +2,10 @@
 // yard. The customer's name huge at the top, then each custom box variety in its
 // color with the number of trees, then the bank boxes. The text is made as large
 // as the page allows.
-import { session } from './session.js?v=ad432d0f03b3';
-import { h, fmt } from './ui.js?v=ad432d0f03b3';
-import { qrSvg } from './qr.js?v=ad432d0f03b3';
-import { toteCount } from './orders-common.js?v=ad432d0f03b3';
+import { session } from './session.js?v=c873221e7193';
+import { h, fmt } from './ui.js?v=c873221e7193';
+import { qrSvg } from './qr.js?v=c873221e7193';
+import { toteCount } from './orders-common.js?v=c873221e7193';
 
 // Page area inside the printer margins, in inches (US letter 8.5 by 11).
 const PAGE_W = 7.9;
@@ -20,8 +20,8 @@ export function tagPage(order) {
   const totes = order.lines.filter((l) => l.kind === 'tote');
   const banks = order.lines.filter((l) => l.kind === 'bank');
   const t = toteCount(order.lines);
-  const band = (variety, text) =>
-    h('div', { class: 'tag-band', style: { color: variety?.color_hex || '#dddddd' } },
+  const band = (variety, text, kind) =>
+    h('div', { class: `tag-band ${kind}`, style: { color: variety?.color_hex || '#dddddd' } },
       h('span', { class: 'tag-fit' }, text));
 
   return h('div', { class: 'tag-page' },
@@ -29,28 +29,28 @@ export function tagPage(order) {
     totes.length > 0 && [
       totes.map((l) => {
         const v = session.variety(l.variety_id);
-        return band(v, `${v?.name || 'Unknown'}  ${fmt(l.trees)}`);
+        return band(v, `${v?.name || 'Unknown'}  ${fmt(l.trees)}`, 'custom');
       }),
     ],
     banks.length > 0 && [
       h('div', { class: 'tag-head' }, h('span', { class: 'tag-fit' }, 'Bank boxes')),
       banks.map((l) => {
         const v = session.variety(l.variety_id);
-        return band(v, `${v?.name || 'Unknown'}  ${l.boxes} of ${fmt(l.box_size)}`);
+        return band(v, `${v?.name || 'Unknown'}  ${l.boxes} - ${fmt(l.box_size)}`, 'bank');
       }),
     ],
     h('div', { class: 'tag-foot' },
-      h('div', { class: 'tag-qr' }, qrSvg(scanLink(order))),
-      h('div', { class: 'tag-foot-text' },
-        h('div', {}, h('span', { class: 'tag-fit' }, `Total tote boxes: ${t.totes}`)),
-        h('div', { class: 'tag-scan' }, h('span', { class: 'tag-fit' }, 'Scan to mark Packed or Delivered')),
-        h('div', { class: 'tag-scan' }, h('span', { class: 'tag-fit' }, `Order #${order.id}`)))),
+      h('div', { class: 'tag-foot-row' },
+        h('div', { class: 'tag-qr' }, qrSvg(scanLink(order))),
+        h('div', { class: 'tag-totes' }, h('span', { class: 'tag-fit' }, `Total Totes: ${t.totes}`))),
+      h('div', { class: 'tag-scan' }, `Scan the code to mark Packed or Delivered · Order #${order.id}`)),
   );
 }
 
-// Make the text as big as fits: each line as wide as the page allows (all the
-// variety lines the same size), then everything scaled down together until the
-// page height fits.
+// Make the text as big as fits. Each kind of line is as wide as the page allows:
+// all custom lines one size (set by the longest), bank box lines a bit smaller, the
+// totes line and its QR code the same height. Then everything is scaled down together
+// until the page height fits, and the leftover space is spread between the lines.
 export function fitTag(page) {
   const inch = 96;
   page.style.setProperty('--s', '1');
@@ -59,19 +59,24 @@ export function fitTag(page) {
     size(el, max);
     return el.scrollWidth > room * inch ? (max * room * inch) / el.scrollWidth : max;
   };
-  const one = (sel, max, room) => page.querySelectorAll(sel).forEach((el) => size(el, fitWidth(el, max, room)));
-  one('.tag-name .tag-fit', 2.0, PAGE_W);
-  one('.tag-head .tag-fit', 0.55, PAGE_W);
-  // Every variety line the same size: as big as the longest line allows.
-  const bands = [...page.querySelectorAll('.tag-band .tag-fit')];
-  const bandSize = Math.min(1.6, ...bands.map((el) => fitWidth(el, 1.6, PAGE_W - 0.2)));
-  bands.forEach((el) => size(el, bandSize));
-  const textRoom = PAGE_W - 2.4;
-  one('.tag-foot-text > div:first-child .tag-fit', 0.6, textRoom);
-  one('.tag-scan .tag-fit', 0.34, textRoom);
+  const same = (els, max, room) => {
+    const n = Math.min(max, ...els.map((el) => fitWidth(el, max, room)));
+    els.forEach((el) => size(el, n));
+    return n;
+  };
+  const all = (sel) => [...page.querySelectorAll(sel)];
+  same(all('.tag-name .tag-fit'), 2.4, PAGE_W);
+  same(all('.tag-head .tag-fit'), 0.4, PAGE_W);
+  const custom = same(all('.tag-band.custom .tag-fit'), 2.4, PAGE_W - 0.2);
+  const bankMax = all('.tag-band.custom').length ? custom * 0.8 : 2.0;
+  same(all('.tag-band.bank .tag-fit'), bankMax, PAGE_W - 0.2);
+  // Totes line and the QR code beside it, the same height.
+  const totes = same(all('.tag-totes .tag-fit'), 0.9, PAGE_W - 1.4);
+  const qr = page.querySelector('.tag-qr');
+  qr.style.width = qr.style.height = `calc(${(totes * 1.15).toFixed(3)}in * var(--s))`;
   let s = 1;
-  for (let i = 0; i < 40 && page.scrollHeight > page.clientHeight + 1; i++) {
-    s *= 0.96;
+  for (let i = 0; i < 60 && page.scrollHeight > page.clientHeight + 2; i++) {
+    s *= 0.97;
     page.style.setProperty('--s', String(s));
   }
 }
