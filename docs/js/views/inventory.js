@@ -147,7 +147,7 @@ function exportXlsx(rows) {
     return '#' + [0, 2, 4].map((i) => Math.round(255 - (255 - parseInt(c.slice(i, i + 2), 16)) * amount).toString(16).padStart(2, '0')).join('');
   };
   const head = (v) => ({ v, bold: true, fill: '#2f5d34', color: '#ffffff', center: true });
-  const header = ['Variety', 'Color', 'Available trees', 'Full bank boxes', 'Bank boxes by size', 'Trees in opened boxes',
+  const header = ['Variety', 'Color', 'Available trees', 'Total bank (boxes)', 'Available bank boxes', 'Bank boxes by size', 'Trees in opened boxes',
     'Bank box trees promised to orders', 'Custom box trees still to pack', 'Total packed (all time)', 'Standard box size'].map(head);
   const lines = [header];
   for (const r of rows) {
@@ -160,6 +160,7 @@ function exportXlsx(rows) {
       cell(v.color_name),
       cell(r.in_yard),
       cell(boxes.reduce((s, b) => s + b.boxes, 0)),
+      cell(availableBank(r)),
       cell(boxes.map((b) => `${b.boxes} x ${b.box_size}`).join('; ')),
       cell(loose),
       cell(r.reserved_bank),
@@ -170,12 +171,13 @@ function exportXlsx(rows) {
   }
   const sum = (i) => lines.slice(1).reduce((s, l) => s + Number(l[i].v || 0), 0);
   const bold = (v) => ({ v, bold: true });
-  lines.push([bold('Total'), '', bold(sum(2)), bold(sum(3)), '', bold(sum(5)), bold(sum(6)), bold(sum(7)), bold(sum(8)), '']);
+  const tot = (v) => ({ v, bold: true, center: true });
+  lines.push([bold('Total'), '', tot(sum(2)), tot(sum(3)), tot(sum(4)), '', tot(sum(6)), tot(sum(7)), tot(sum(8)), tot(sum(9)), '']);
   const now = new Date();
   lines.push([]);
   lines.push([`Exported ${now.toLocaleString()} by ${session.employee?.name || ''}`]);
 
-  const bytes = buildXlsx({ sheetName: 'Inventory', rows: lines, widths: [20, 12, 19, 19, 24, 21, 24, 24, 22, 17], fontSize: 14, rowHeight: 24 });
+  const bytes = buildXlsx({ sheetName: 'Inventory', rows: lines, widths: [20, 12, 19, 19, 23, 24, 21, 24, 24, 22, 17], fontSize: 14, rowHeight: 24 });
   const stamp = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
   const url = URL.createObjectURL(new Blob([bytes], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
   const a = h('a', { href: url, download: `Birkemeier inventory ${stamp}.xlsx` });
@@ -236,12 +238,25 @@ function orderCheck(rows) {
 }
 
 // One short row per variety. Tap a row to open its full card underneath.
+// Bank boxes free for new orders: full bank boxes in the yard, minus the bank
+// boxes promised to open orders, minus the boxes that will have to be opened to
+// fill the custom boxes still to pack (after using the trees in already-opened boxes).
+function availableBank(r) {
+  const { boxes, loose } = boxState(r);
+  const full = boxes.reduce((s, b) => s + b.boxes, 0);
+  const promised = r.reserved_boxes.reduce((s, b) => s + b.boxes, 0);
+  const customShort = Math.max(0, r.totes_to_pack - Math.max(0, loose));
+  const toOpen = customShort > 0 ? Math.ceil(customShort / (r.variety.standard_box_size || 500)) : 0;
+  return full - promised - toOpen;
+}
+
 function listView(rows) {
   const body = h('tbody');
   for (const r of rows) {
     const { boxes, loose } = boxState(r);
     const full = boxes.reduce((s, b) => s + b.boxes, 0);
-    const detail = h('tr', { class: 'inv-detail-row', hidden: true }, h('td', { colSpan: 4 }, card(r)));
+    const avail = availableBank(r);
+    const detail = h('tr', { class: 'inv-detail-row', hidden: true }, h('td', { colSpan: 5 }, card(r)));
     const row = h(
       'tr',
       {
@@ -256,6 +271,7 @@ function listView(rows) {
       h('td', {}, chip(r.variety)),
       h('td', { class: r.in_yard < 0 ? 'neg' : '' }, fmt(r.in_yard)),
       h('td', {}, fmt(full), loose > 0 && h('small', { class: 'muted' }, ` +${fmt(loose)}`)),
+      h('td', { class: avail < 0 ? 'neg' : '' }, fmt(avail)),
       h('td', {}, fmt(r.total_packed)),
     );
     body.append(row, detail);
@@ -263,7 +279,7 @@ function listView(rows) {
   return h(
     'table',
     { class: 'inv-list' },
-    h('thead', {}, h('tr', {}, h('th', {}, 'Variety'), h('th', {}, 'Available trees'), h('th', {}, 'Bank boxes'), h('th', {}, 'Total packed'))),
+    h('thead', {}, h('tr', {}, h('th', {}, 'Variety'), h('th', {}, 'Available trees'), h('th', {}, 'Total bank'), h('th', {}, 'Available bank boxes'), h('th', {}, 'Total packed'))),
     body,
   );
 }
@@ -330,6 +346,8 @@ function card(r) {
     h('div', { class: 'inv-main' }, h('strong', { class: r.in_yard < 0 ? 'neg' : '' }, fmt(r.in_yard)), h('span', {}, ' available trees'),
       h('small', { class: 'muted' }, ` · ${fmt(r.total_packed)} packed in total`)),
     boxTable(boxes, r.reserved_boxes, loose, opened),
+    h('div', { class: 'small' }, 'Available bank boxes: ', h('strong', { class: availableBank(r) < 0 ? 'neg' : '' }, fmt(availableBank(r))),
+      h('span', { class: 'muted' }, ' (not promised to an order or needed for custom boxes)')),
     h('div', { class: 'muted small' }, `Standard box: ${fmt(v.standard_box_size)} trees`),
     reserved > 0 &&
       h(

@@ -298,3 +298,11 @@ button.pill { font: inherit; cursor: pointer; }
 .daily-h { font-size: 1.1rem; margin: 16px 0 6px; }
 .daily-days tbody tr { cursor: pointer; }
 .daily-days tr.chosen td { background: var(--green-light); font-weight: 700; }
+/* Five columns on a phone: tighter cells so the inventory list fits the screen */
+@media (max-width: 760px) {
+  .inv-list > thead > tr > th { padding: 6px 4px; font-size: 0.68rem; }
+  .inv-list > tbody > tr > td { padding: 6px 4px; font-size: 0.92rem; }
+  .inv-list > tbody > tr.inv-row > td:first-child { padding-left: 6px; }
+  .inv-list .chip { font-size: 0.8rem; padding: 3px 7px; }
+  .inv-list > tbody > tr > td small { font-size: 0.7rem; }
+}
