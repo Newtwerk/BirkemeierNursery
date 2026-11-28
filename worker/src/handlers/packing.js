@@ -73,6 +73,20 @@ export async function myEntries(request, env, employee) {
   return json({ recent: recent.results, remembered: remembered.results });
 }
 
+// GET /api/packing/recent — entries of more than 2 boxes made by anyone in the
+// last 5 minutes. The packing screen uses it to warn before a possible double entry.
+export async function recentLarge(request, env, employee) {
+  requireAny(employee, 'can_pack');
+  const { results } = await env.DB.prepare(
+    `SELECT p.id, p.created_at, p.boxes, p.box_size, p.trees, p.variety_id, v.name AS variety_name, e.name AS employee_name
+       FROM packing_entries p JOIN varieties v ON v.id = p.variety_id JOIN employees e ON e.id = p.employee_id
+      WHERE p.boxes > 2 AND p.corrects_id IS NULL AND p.superseded_by IS NULL
+        AND p.created_at >= strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-5 minutes')
+      ORDER BY p.id DESC LIMIT 10`,
+  ).all();
+  return json({ entries: results });
+}
+
 // POST /api/packing/:id/correct — replaces an entry with corrected values.
 // The original stays in the database, marked as corrected, and the inventory
 // difference is recorded as its own history row.

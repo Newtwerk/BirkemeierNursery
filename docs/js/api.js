@@ -49,6 +49,7 @@ export const api = {
   clearHistory: (scope) => request('POST', '/api/history/clear', { scope, confirm: 'CLEAR' }),
 
   myPacking: () => request('GET', '/api/packing/mine'),
+  recentLargePacking: () => request('GET', '/api/packing/recent'),
   pack: (body) => request('POST', '/api/packing', body),
   correctPacking: (id, body) => request('POST', `/api/packing/${id}/correct`, body),
 

@@ -407,6 +407,21 @@ test('Deleting history entries (administrator only)', async () => {
   assert.equal((await call('Tyler', 'DELETE', `/api/history/${orderRow.id}`)).status, 400);
 });
 
+test('Recent large packing entries (double-entry warning)', async () => {
+  const r0 = await call('Trent', 'GET', '/api/packing/recent');
+  assert.equal(r0.status, 200);
+  const before = r0.body.entries.map((e) => e.id);
+  await call('Rich', 'POST', '/api/packing', { request_id: rid(), variety_id: ids.Dorris, box_size: 500, boxes: 3 });
+  await call('Rich', 'POST', '/api/packing', { request_id: rid(), variety_id: ids.Dorris, box_size: 500, boxes: 2 });
+  const r = await call('Trent', 'GET', '/api/packing/recent');
+  const dorris = r.body.entries.filter((e) => e.variety_id === ids.Dorris && !before.includes(e.id));
+  assert.equal(dorris.length, 1);
+  assert.equal(dorris[0].boxes, 3);
+  assert.equal(dorris[0].employee_name, 'Rich');
+  assert.equal((await call('Nancy', 'GET', '/api/packing/recent')).status, 403);
+});
+
+
 test('Clearing history (runs last: it empties the test database)', async () => {
   assert.equal((await call('Nancy', 'POST', '/api/history/clear', { scope: 'everything', confirm: 'CLEAR' })).status, 403);
   assert.equal((await call('Tyler', 'POST', '/api/history/clear', { scope: 'packing', confirm: 'nope' })).status, 400);

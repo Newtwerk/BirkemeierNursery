@@ -46,9 +46,34 @@ export async function packView() {
     const variety = session.variety(state.varietyId);
     if (!variety) return toast('Choose a variety first.', 'error');
     if (!total()) return toast(state.custom ? 'Enter the number of trees.' : 'Enter the number of boxes.', 'error');
-    state.requestId ||= newRequestId();
     state.saving = true;
     draw();
+    // More than 2 boxes: warn if anyone saved another entry of more than 2 boxes
+    // in the last 5 minutes, so the same batch of bank boxes isn't added twice.
+    if (!state.custom && state.boxes > 2 && !state.requestId) {
+      const recent = await api.recentLargePacking().catch(() => null);
+      if (recent?.entries?.length) {
+        const ok = await openDialog({
+          title: 'Was this already added?',
+          body: [
+            h('p', {}, 'Another entry of more than 2 bank boxes was saved in the last 5 minutes:'),
+            h('ul', { class: 'dup-list' }, recent.entries.map((e) => {
+              const mins = Math.max(0, Math.round((Date.now() - new Date(e.created_at)) / 60000));
+              return h('li', {}, h('strong', {}, `${e.variety_name}: ${e.boxes} × ${fmt(e.box_size)}`),
+                ` by ${e.employee_name}, ${mins < 1 ? 'just now' : `${mins} min ago`}`);
+            })),
+            h('p', { class: 'muted small' }, `You are about to add ${variety.name}: ${state.boxes} × ${fmt(state.boxSize)}. Only add it if it's a different batch.`),
+          ],
+          confirmLabel: 'Add anyway',
+        });
+        if (!ok) {
+          state.saving = false;
+          draw();
+          return toast('Not saved');
+        }
+      }
+    }
+    state.requestId ||= newRequestId();
     const body = state.custom
       ? { request_id: state.requestId, variety_id: variety.id, custom_trees: Number(state.customTrees) }
       : { request_id: state.requestId, variety_id: variety.id, box_size: state.boxSize, boxes: state.boxes };

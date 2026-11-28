@@ -289,3 +289,4 @@ button.pill { font: inherit; cursor: pointer; }
 .check-table tr.short td.status { color: var(--red); }
 .check-table tr.short td { background: #fdf0ef; }
 .export-btn { margin-left: auto; }
+.dup-list { margin: 6px 0 10px; padding-left: 18px; } .dup-list li { margin: 4px 0; }
