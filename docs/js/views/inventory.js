@@ -146,7 +146,7 @@ function exportXlsx(rows) {
     const c = hex.replace('#', '');
     return '#' + [0, 2, 4].map((i) => Math.round(255 - (255 - parseInt(c.slice(i, i + 2), 16)) * amount).toString(16).padStart(2, '0')).join('');
   };
-  const head = (v) => ({ v, bold: true, fill: '#2f5d34', color: '#ffffff' });
+  const head = (v) => ({ v, bold: true, fill: '#2f5d34', color: '#ffffff', center: true });
   const header = ['Variety', 'Color', 'Available trees', 'Full bank boxes', 'Bank boxes by size', 'Trees in opened boxes',
     'Bank box trees promised to orders', 'Custom box trees still to pack', 'Total packed (all time)', 'Standard box size'].map(head);
   const lines = [header];
@@ -154,7 +154,7 @@ function exportXlsx(rows) {
     const v = r.variety;
     const { boxes, loose } = boxState(r);
     const wash = tint(v.color_hex);
-    const cell = (x) => ({ v: x, fill: wash });
+    const cell = (x) => ({ v: x, fill: wash, center: true });
     lines.push([
       { v: v.name, fill: v.color_hex, color: textOn(v.color_hex), bold: true },
       cell(v.color_name),
@@ -175,7 +175,7 @@ function exportXlsx(rows) {
   lines.push([]);
   lines.push([`Exported ${now.toLocaleString()} by ${session.employee?.name || ''}`]);
 
-  const bytes = buildXlsx({ sheetName: 'Inventory', rows: lines, widths: [16, 10, 15, 15, 20, 17, 18, 18, 17, 13] });
+  const bytes = buildXlsx({ sheetName: 'Inventory', rows: lines, widths: [20, 12, 19, 19, 24, 21, 24, 24, 22, 17], fontSize: 14, rowHeight: 24 });
   const stamp = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
   const url = URL.createObjectURL(new Blob([bytes], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
   const a = h('a', { href: url, download: `Birkemeier inventory ${stamp}.xlsx` });

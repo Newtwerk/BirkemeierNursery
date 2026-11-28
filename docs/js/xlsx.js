@@ -78,16 +78,18 @@ const argb = (hex) => 'FF' + hex.replace('#', '').toUpperCase();
 // rows: array of arrays of cells. A cell is a value (number or text) or
 // { v, fill: '#rrggbb', color: '#rrggbb', bold: true }.
 // widths: column widths in characters.
-export function buildXlsx({ sheetName = 'Sheet1', rows, widths = [] }) {
+// Numbers are centered in their cells; text can be centered with { center: true }.
+export function buildXlsx({ sheetName = 'Sheet1', rows, widths = [], fontSize = 11, rowHeight = null }) {
   // Collect the distinct styles used and give each an index.
-  const styleKeys = ['||0|0']; // default
+  const styleKeys = ['||0|0|0']; // default
   const fills = ['none', 'gray125'];
   const fonts = [{ color: null, bold: false }];
   const styleIndex = (cell, isNum) => {
     const fill = cell?.fill || '';
     const color = cell?.color || '';
     const bold = cell?.bold ? 1 : 0;
-    const key = `${fill}|${color}|${bold}|${isNum ? 1 : 0}`;
+    const center = isNum || cell?.center ? 1 : 0;
+    const key = `${fill}|${color}|${bold}|${isNum ? 1 : 0}|${center}`;
     let i = styleKeys.indexOf(key);
     if (i < 0) {
       styleKeys.push(key);
@@ -112,7 +114,7 @@ export function buildXlsx({ sheetName = 'Sheet1', rows, widths = [] }) {
             : `<c r="${ref}" s="${s}" t="inlineStr"><is><t xml:space="preserve">${xml(v)}</t></is></c>`;
         })
         .join('');
-      return `<row r="${r + 1}">${cells}</row>`;
+      return `<row r="${r + 1}"${rowHeight ? ` ht="${rowHeight}" customHeight="1"` : ''}>${cells}</row>`;
     })
     .join('');
 
@@ -120,7 +122,7 @@ export function buildXlsx({ sheetName = 'Sheet1', rows, widths = [] }) {
   const fillIdx = new Map();
   const fontIdx = new Map([['|0', 0]]);
   const xfs = styleKeys.map((key) => {
-    const [fill, color, bold, isNum] = key.split('|');
+    const [fill, color, bold, isNum, center] = key.split('|');
     let fi = 0;
     if (fill) {
       if (!fillIdx.has(fill)) {
@@ -135,11 +137,12 @@ export function buildXlsx({ sheetName = 'Sheet1', rows, widths = [] }) {
       fontIdx.set(fontKey, fonts.length - 1);
     }
     const numFmt = isNum === '1' ? 3 : 0; // 3 = #,##0
-    return `<xf numFmtId="${numFmt}" fontId="${fontIdx.get(fontKey)}" fillId="${fi}" borderId="0" xfId="0"${numFmt ? ' applyNumberFormat="1"' : ''}${fi ? ' applyFill="1"' : ''} applyFont="1"/>`;
+    const align = `<alignment vertical="center"${center === '1' ? ' horizontal="center"' : ''}/>`;
+    return `<xf numFmtId="${numFmt}" fontId="${fontIdx.get(fontKey)}" fillId="${fi}" borderId="0" xfId="0"${numFmt ? ' applyNumberFormat="1"' : ''}${fi ? ' applyFill="1"' : ''} applyFont="1" applyAlignment="1">${align}</xf>`;
   });
 
   const fontXml = fonts
-    .map((f) => `<font>${f.bold ? '<b/>' : ''}<sz val="11"/>${f.color ? `<color rgb="${argb(f.color)}"/>` : ''}<name val="Calibri"/></font>`)
+    .map((f) => `<font>${f.bold ? '<b/>' : ''}<sz val="${fontSize}"/>${f.color ? `<color rgb="${argb(f.color)}"/>` : ''}<name val="Calibri"/></font>`)
     .join('');
   const fillXml = fills
     .map((f) =>
