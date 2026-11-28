@@ -339,3 +339,37 @@ button.pill { font: inherit; cursor: pointer; }
 .plan-card li { padding: 4px 0; }
 .tote-info { margin: 12px 0; padding: 10px 12px; background: var(--green-light); border-radius: 8px; }
 .tote-info .bags, .tote-line .bags { color: #8a5a00; font-weight: 600; }
+
+/* Box tag (Print box tag on an order) */
+.tag-overlay { position: fixed; inset: 0; z-index: 1000; background: #555; overflow: auto; padding: 12px; }
+.tag-bar { display: flex; gap: 10px; justify-content: center; margin-bottom: 12px; }
+.tag-preview { display: flex; justify-content: center; }
+.tag-scale { width: 8.5in; height: 11in; background: #fff; transform-origin: top center; flex: none; box-shadow: 0 4px 20px rgba(0,0,0,0.4); padding: 0.3in; box-sizing: border-box; }
+.tag-page { --s: 1; width: 7.9in; height: 10.3in; overflow: hidden; display: flex; flex-direction: column; justify-content: space-between; color: #000;
+  font-family: "Arial Black", "Helvetica Neue", Arial, sans-serif; font-weight: 900; line-height: 1.08;
+  -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.tag-page > * { flex: none; }
+.tag-page .tag-fit { white-space: nowrap; display: inline-block; }
+.tag-name { text-align: center; border-bottom: calc(0.08in * var(--s)) solid #000; padding-bottom: calc(0.06in * var(--s)); }
+.tag-head { text-align: center; text-transform: uppercase; letter-spacing: 0.02em; margin-top: calc(0.1in * var(--s)); }
+/* Colored letters with a black outline (saves colored ink). */
+.tag-band { text-align: center; margin: calc(0.02in * var(--s)) 0; -webkit-text-stroke: calc(0.07in * var(--s)) #000; paint-order: stroke fill; }
+.tag-foot { display: flex; align-items: center; justify-content: center; gap: 0.2in; border-top: calc(0.06in * var(--s)) solid #000; padding-top: calc(0.1in * var(--s)); }
+.tag-qr { width: calc(2.2in * var(--s)); height: calc(2.2in * var(--s)); flex: none; }
+.tag-qr svg { width: 100%; height: 100%; display: block; }
+.tag-foot-text { min-width: 0; text-align: center; }
+.tag-scan { font-weight: 700; font-family: "Helvetica Neue", Arial, sans-serif; }
+.scan-name { font-size: 2rem; margin: 8px 0; }
+.scan-buttons { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 16px 0; }
+.scan-btn { font-size: 1.4rem; font-weight: 800; padding: 28px 10px; border-width: 2px; }
+.scan-btn.selected { opacity: 1; }
+@media print {
+  @page { size: letter; margin: 0; }
+  body.printing-tag > *:not(.tag-overlay) { display: none !important; }
+  body.printing-tag { background: #fff; }
+  .tag-overlay { position: static; background: none; padding: 0; overflow: visible; }
+  .tag-overlay .no-print { display: none; }
+  .tag-preview { display: block; height: auto !important; }
+  .tag-scale { transform: none !important; box-shadow: none; }
+}
+.print-tag-btn { margin: 8px 0; }

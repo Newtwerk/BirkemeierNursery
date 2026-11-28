@@ -1,13 +1,15 @@
 {
- "version": "ca87a39b693a",
+ "version": "ad432d0f03b3",
  "files": [
   "css/styles.css",
   "index.html",
   "js/api.js",
   "js/app.js",
   "js/box-plan.js",
+  "js/box-tag.js",
   "js/config.js",
   "js/orders-common.js",
+  "js/qr.js",
   "js/session.js",
   "js/ui.js",
   "js/views/admin.js",

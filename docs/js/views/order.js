@@ -1,11 +1,12 @@
 // One customer order: create, edit, change status, see its history.
-import { api } from '../api.js?v=ca87a39b693a';
-import { session } from '../session.js?v=ca87a39b693a';
-import { h, fill, fmt, chip, dot, toast, openDialog, field, varietySelect, newRequestId, formatWhen, signed, boxesOf, noTimes } from '../ui.js?v=ca87a39b693a';
-import { STATUS, statusBadge, toteLine } from '../orders-common.js?v=ca87a39b693a';
-import { go, render } from '../app.js?v=ca87a39b693a';
-import { bankBySize } from './inventory.js?v=ca87a39b693a';
-import { planBoxes, planText, fillBoxes } from '../box-plan.js?v=ca87a39b693a';
+import { api } from '../api.js?v=ad432d0f03b3';
+import { session } from '../session.js?v=ad432d0f03b3';
+import { h, fill, fmt, chip, dot, toast, openDialog, field, varietySelect, newRequestId, formatWhen, signed, boxesOf, noTimes } from '../ui.js?v=ad432d0f03b3';
+import { STATUS, statusBadge, toteLine } from '../orders-common.js?v=ad432d0f03b3';
+import { go, render } from '../app.js?v=ad432d0f03b3';
+import { bankBySize } from './inventory.js?v=ad432d0f03b3';
+import { printTag } from '../box-tag.js?v=ad432d0f03b3';
+import { planBoxes, planText, fillBoxes } from '../box-plan.js?v=ad432d0f03b3';
 
 const isOut = (kind, status) => (kind === 'tote' ? status !== 'not_packed' : status === 'delivered');
 
@@ -27,7 +28,7 @@ function statusEffect(lines, from, to) {
   return out.length ? out : ['No change to yard inventory.'];
 }
 
-export async function orderView(idParam) {
+export async function orderView(idParam, { scan = false } = {}) {
   const isNew = idParam === 'new';
   const [data, inv] = await Promise.all([isNew ? null : api.order(idParam), api.inventory().catch(() => null)]);
   const order = data?.order;
@@ -381,6 +382,7 @@ export async function orderView(idParam) {
       'div',
       { class: 'card status-card' },
       h('div', { class: 'status-head' }, h('span', {}, 'Status: '), statusBadge(order.status)),
+      h('button', { class: 'btn print-tag-btn', onclick: () => (dirty ? toast('Save your changes first.', 'error') : printTag(order)) }, '🖨 Print box tag'),
       canEdit &&
         h(
           'div',
@@ -437,7 +439,30 @@ export async function orderView(idParam) {
       h('p', { class: 'muted small' }, 'Boxes of another size can’t be used instead. Pack more boxes of this size, or change the order.'));
   }
 
+  // The screen a box tag's QR code opens: big Packed / Delivered buttons.
+  function scanScreen() {
+    const big = (key) =>
+      h('button', {
+        class: `btn scan-btn ${key === order.status ? 'selected ' + STATUS[key].cls : ''}`,
+        disabled: !canEdit || key === order.status,
+        onclick: () => changeStatus(key),
+      }, key === order.status ? `${STATUS[key].label} ✓` : `Mark ${STATUS[key].label}`);
+    return [
+      h('h1', { class: 'scan-name' }, order.customer_name, h('small', { class: 'muted' }, ` #${order.id}`)),
+      h('div', { class: 'status-head' }, h('span', {}, 'Status now: '), statusBadge(order.status)),
+      h('div', { class: 'scan-buttons' }, big('packed'), big('delivered')),
+      !canEdit && h('p', { class: 'warn small' }, 'Only people with Orders permission can change an order’s status.'),
+      bankWarning(),
+      readOnlyContents(),
+      h('a', { class: 'link', href: `#/orders/${order.id}` }, 'Open the full order'),
+    ];
+  }
+
   function draw() {
+    if (scan && order) {
+      fill(root, scanScreen());
+      return;
+    }
     fill(root,
       h('a', { href: '#/orders', class: 'link' }, '← All orders'),
       h('h1', {}, isNew ? 'New order' : `${order.customer_name}`, !isNew && h('small', { class: 'muted' }, ` #${order.id}`)),

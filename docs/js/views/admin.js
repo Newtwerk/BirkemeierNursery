@@ -1,8 +1,8 @@
 // Settings (Tyler only): varieties, employees, general settings.
-import { api } from '../api.js?v=ca87a39b693a';
-import { session } from '../session.js?v=ca87a39b693a';
-import { h, toast, field, chip, formatWhen, noTimes } from '../ui.js?v=ca87a39b693a';
-import { refresh } from '../app.js?v=ca87a39b693a';
+import { api } from '../api.js?v=ad432d0f03b3';
+import { session } from '../session.js?v=ad432d0f03b3';
+import { h, toast, field, chip, formatWhen, noTimes } from '../ui.js?v=ad432d0f03b3';
+import { refresh } from '../app.js?v=ad432d0f03b3';
 
 async function saveWith(button, action, message) {
   button.disabled = true;
@@ -44,7 +44,7 @@ function employeeRow(e) {
     return [input, h('label', { class: 'check' }, input, label)];
   };
   const [pack, packLabel] = box(e?.can_pack, 'Packing');
-  const [orders, ordersLabel] = box(e?.can_manage_orders, 'Orders');
+  const [orders, ordersLabel] = box(e ? e.can_manage_orders : true, 'Orders'); // new people get Orders by default
   const [admin, adminLabel] = box(e?.is_admin, 'Admin');
   const values = (active) => ({ name: name.value, can_pack: pack.checked, can_manage_orders: orders.checked, is_admin: admin.checked, active });
 

@@ -272,7 +272,11 @@ test('Correcting a packing entry keeps the original and records the difference',
 
 test('Permissions are enforced by the server', async () => {
   assert.equal((await call('Nancy', 'POST', '/api/packing', { request_id: rid(), variety_id: ids.York, box_size: 500, boxes: 1 })).status, 403);
+  // Everyone has Orders permission by default; when it is taken away, orders are refused.
+  const trent = { name: 'Trent', is_admin: 0, can_pack: 1 };
+  assert.equal((await call('Tyler', 'PUT', `/api/employees/${ids.Trent}`, { ...trent, can_manage_orders: 0 })).status, 200);
   assert.equal((await call('Trent', 'POST', '/api/orders', { request_id: rid(), customer_name: 'X', lines: [] })).status, 403);
+  assert.equal((await call('Tyler', 'PUT', `/api/employees/${ids.Trent}`, { ...trent, can_manage_orders: 1 })).status, 200);
   assert.equal((await call('Loren', 'POST', '/api/varieties', { name: 'New', color_name: 'Red', color_hex: '#ff0000', standard_box_size: 500 })).status, 403);
   assert.equal((await call('Nancy', 'PUT', '/api/settings', { site_name: 'x', box_size_choices: '500' })).status, 403);
   assert.equal((await call(null, 'GET', '/api/inventory')).status, 401);

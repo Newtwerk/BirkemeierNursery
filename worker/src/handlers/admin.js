@@ -100,7 +100,7 @@ function readEmployee(body) {
     name: text(body.name, 'Name', { required: true, max: 40 }),
     is_admin: flag(body.is_admin),
     can_pack: flag(body.can_pack),
-    can_manage_orders: flag(body.can_manage_orders),
+    can_manage_orders: body.can_manage_orders === undefined ? 1 : flag(body.can_manage_orders),
     active: body.active === undefined ? 1 : flag(body.active),
   };
 }

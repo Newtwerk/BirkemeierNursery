@@ -1,15 +1,15 @@
 // Starts the website: loads shared data, shows the sign-in screen or the
 // requested section, and draws the menu.
-import { api } from './api.js?v=ca87a39b693a';
-import { session } from './session.js?v=ca87a39b693a';
-import { h, errorBox, toast } from './ui.js?v=ca87a39b693a';
-import { signInView } from './views/signin.js?v=ca87a39b693a';
-import { packView } from './views/pack.js?v=ca87a39b693a';
-import { inventoryView } from './views/inventory.js?v=ca87a39b693a';
-import { ordersView } from './views/orders.js?v=ca87a39b693a';
-import { orderView } from './views/order.js?v=ca87a39b693a';
-import { historyView } from './views/history.js?v=ca87a39b693a';
-import { adminView } from './views/admin.js?v=ca87a39b693a';
+import { api } from './api.js?v=ad432d0f03b3';
+import { session } from './session.js?v=ad432d0f03b3';
+import { h, errorBox, toast } from './ui.js?v=ad432d0f03b3';
+import { signInView } from './views/signin.js?v=ad432d0f03b3';
+import { packView } from './views/pack.js?v=ad432d0f03b3';
+import { inventoryView } from './views/inventory.js?v=ad432d0f03b3';
+import { ordersView } from './views/orders.js?v=ad432d0f03b3';
+import { orderView } from './views/order.js?v=ad432d0f03b3';
+import { historyView } from './views/history.js?v=ad432d0f03b3';
+import { adminView } from './views/admin.js?v=ad432d0f03b3';
 
 const app = document.getElementById('app');
 
@@ -82,7 +82,7 @@ export async function render({ keepScroll = false } = {}) {
   const views = {
     pack: () => packView(),
     inventory: () => inventoryView(),
-    orders: () => (parts[1] ? orderView(parts[1]) : ordersView(params)),
+    orders: () => (parts[1] ? orderView(parts[1], { scan: parts[2] === 'scan' }) : ordersView(params)),
     history: () => historyView(params),
     admin: () => adminView(),
   };

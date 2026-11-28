@@ -1,6 +1,6 @@
 // Talks to the Cloudflare Worker. Every screen goes through here.
-import { API_URL } from './config.js?v=ca87a39b693a';
-import { session } from './session.js?v=ca87a39b693a';
+import { API_URL } from './config.js?v=ad432d0f03b3';
+import { session } from './session.js?v=ad432d0f03b3';
 
 function baseUrl() {
   if (API_URL) return API_URL.replace(/\/$/, '');
