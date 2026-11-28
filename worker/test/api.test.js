@@ -1,0 +1,266 @@
+// End-to-end test against a real local Worker and local D1 database.
+// Runs `wrangler dev` with a fresh, throwaway database each time.
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { spawn, execFileSync } from 'node:child_process';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+const PORT = 8799;
+const BASE = `http://127.0.0.1:${PORT}`;
+const persist = mkdtempSync(join(tmpdir(), 'nursery-test-'));
+let server;
+let ids = {};
+
+const wrangler = (args) =>
+  execFileSync('npx', ['wrangler', ...args, '--persist-to', persist], { stdio: 'pipe', cwd: new URL('..', import.meta.url) });
+
+before(async () => {
+  wrangler(['d1', 'migrations', 'apply', 'birkemeier-nursery', '--local']);
+  server = spawn('npx', ['wrangler', 'dev', '--port', String(PORT), '--ip', '127.0.0.1', '--persist-to', persist], {
+    cwd: new URL('..', import.meta.url),
+    stdio: 'pipe',
+    detached: true,
+  });
+  for (let i = 0; i < 120; i++) {
+    try {
+      const r = await fetch(`${BASE}/api/bootstrap`);
+      if (r.ok) break;
+    } catch {}
+    await new Promise((r) => setTimeout(r, 500));
+  }
+  const boot = await (await fetch(`${BASE}/api/bootstrap`)).json();
+  for (const e of boot.employees) ids[e.name] = e.id;
+  for (const v of boot.varieties) ids[v.name] = v.id;
+});
+
+after(() => {
+  try { process.kill(-server.pid); } catch {}
+  rmSync(persist, { recursive: true, force: true });
+});
+
+let n = 0;
+const rid = () => `test-${Date.now()}-${n++}-${Math.random().toString(36).slice(2)}`;
+
+async function call(who, method, path, body) {
+  const res = await fetch(BASE + path, {
+    method,
+    headers: { 'content-type': 'application/json', ...(who ? { 'X-Employee-Id': String(ids[who]) } : {}) },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  return { status: res.status, body: await res.json() };
+}
+
+async function yard(name) {
+  const { body } = await call('Nancy', 'GET', '/api/inventory');
+  return body.inventory.find((r) => r.variety_id === ids[name]);
+}
+
+test('Main scenario: pack, order, packed, delivered', async () => {
+  // 1-2. Trent packs 4 × 500 McDonald.
+  const p = await call('Trent', 'POST', '/api/packing', { request_id: rid(), variety_id: ids.McDonald, box_size: 500, boxes: 4 });
+  assert.equal(p.status, 200);
+  assert.equal((await yard('McDonald')).in_yard, 2000);
+
+  // 3-4. Nancy creates an order: 200 tote + 2 bank boxes of 500.
+  const o = await call('Nancy', 'POST', '/api/orders', {
+    request_id: rid(),
+    customer_name: 'Smith',
+    lines: [
+      { kind: 'tote', variety_id: ids.McDonald, trees: 200 },
+      { kind: 'bank', variety_id: ids.McDonald, boxes: 2 },
+    ],
+  });
+  assert.equal(o.status, 200);
+  const orderId = o.body.id;
+  let inv = await yard('McDonald');
+  assert.equal(inv.in_yard, 2000);
+  assert.equal(inv.reserved_bank, 1000);
+  assert.equal(inv.totes_to_pack, 200);
+
+  // 5-7. Packed: minus 200, bank boxes still in the yard.
+  let r = await call('Nancy', 'PUT', `/api/orders/${orderId}`, { version: 1, status: 'packed' });
+  assert.equal(r.status, 200);
+  inv = await yard('McDonald');
+  assert.equal(inv.in_yard, 1800);
+  assert.equal(inv.reserved_bank, 1000);
+  assert.equal(inv.totes_to_pack, 0);
+
+  // Same click again with the old version: rejected, no second deduction.
+  r = await call('Nancy', 'PUT', `/api/orders/${orderId}`, { version: 1, status: 'packed' });
+  assert.equal(r.status, 409);
+  assert.equal((await yard('McDonald')).in_yard, 1800);
+
+  // 8-10. Delivered: minus 1,000. Final 800.
+  r = await call('Nancy', 'PUT', `/api/orders/${orderId}`, { version: 2, status: 'delivered' });
+  assert.equal(r.status, 200);
+  inv = await yard('McDonald');
+  assert.equal(inv.in_yard, 800);
+  assert.equal(inv.reserved_bank, 0);
+
+  // 11. History shows the three records.
+  const h = await call('Nancy', 'GET', `/api/history?variety_id=${ids.McDonald}`);
+  const kinds = h.body.rows.map((x) => [x.kind, x.quantity, x.employee_name]).reverse();
+  assert.deepEqual(kinds, [
+    ['packed', 2000, 'Trent'],
+    ['totes_packed', -200, 'Nancy'],
+    ['bank_delivered', -1000, 'Nancy'],
+  ]);
+  assert.equal(h.body.total, 800);
+  const descriptions = h.body.rows.map((x) => x.description);
+  assert.ok(descriptions.includes('Trees packed into custom box for Smith (order #1)'));
+  assert.ok(descriptions.includes('2 bank boxes delivered to Smith (order #1)'));
+});
+
+test('Double-tapped Save on packing counts once', async () => {
+  const id = rid();
+  const body = { request_id: id, variety_id: ids.York, box_size: 600, boxes: 2 };
+  const [a, b] = await Promise.all([call('Loren', 'POST', '/api/packing', body), call('Loren', 'POST', '/api/packing', body)]);
+  assert.equal(a.status, 200);
+  assert.equal(b.status, 200);
+  assert.equal((await yard('York')).in_yard, 1200);
+});
+
+test('Four packers saving at the same moment are all counted', async () => {
+  const before = (await yard('Felix')).in_yard;
+  const results = await Promise.all(
+    ['Trent', 'Loren', 'Rich', 'Tyler'].map((who) =>
+      call(who, 'POST', '/api/packing', { request_id: rid(), variety_id: ids.Felix, box_size: 500, boxes: 1 }),
+    ),
+  );
+  assert.ok(results.every((r) => r.status === 200));
+  assert.equal((await yard('Felix')).in_yard, before + 2000);
+});
+
+test('Custom quantity packing', async () => {
+  const r = await call('Rich', 'POST', '/api/packing', { request_id: rid(), variety_id: ids.Theta, custom_trees: 137 });
+  assert.equal(r.status, 200);
+  assert.equal((await yard('Theta')).in_yard, 137);
+});
+
+test('Multiple varieties, tote-only and bank-only orders', async () => {
+  for (const [name, boxes] of [['Jefferson', 4], ['Dorris', 4], ['Wepster', 4]]) {
+    await call('Tyler', 'POST', '/api/packing', { request_id: rid(), variety_id: ids[name], box_size: 500, boxes });
+  }
+  const multi = await call('Nancy', 'POST', '/api/orders', {
+    request_id: rid(), customer_name: 'Multi',
+    lines: [
+      { kind: 'tote', variety_id: ids.Jefferson, trees: 150 },
+      { kind: 'tote', variety_id: ids.Dorris, trees: 100 },
+      { kind: 'bank', variety_id: ids.Jefferson, boxes: 1 },
+      { kind: 'bank', variety_id: ids.Wepster, boxes: 2 },
+    ],
+  });
+  await call('Nancy', 'PUT', `/api/orders/${multi.body.id}`, { version: 1, status: 'packed' });
+  assert.equal((await yard('Jefferson')).in_yard, 1850);
+  assert.equal((await yard('Dorris')).in_yard, 1900);
+  assert.equal((await yard('Wepster')).in_yard, 2000);
+  await call('Nancy', 'PUT', `/api/orders/${multi.body.id}`, { version: 2, status: 'delivered' });
+  assert.equal((await yard('Jefferson')).in_yard, 1350);
+  assert.equal((await yard('Wepster')).in_yard, 1000);
+
+  // Tote-only: Delivered adds no second deduction.
+  const totes = await call('Nancy', 'POST', '/api/orders', {
+    request_id: rid(), customer_name: 'TotesOnly', lines: [{ kind: 'tote', variety_id: ids.Dorris, trees: 100 }],
+  });
+  await call('Nancy', 'PUT', `/api/orders/${totes.body.id}`, { version: 1, status: 'packed' });
+  assert.equal((await yard('Dorris')).in_yard, 1800);
+  await call('Nancy', 'PUT', `/api/orders/${totes.body.id}`, { version: 2, status: 'delivered' });
+  assert.equal((await yard('Dorris')).in_yard, 1800);
+
+  // Bank-only: Packed changes nothing, Delivered deducts.
+  const bank = await call('Nancy', 'POST', '/api/orders', {
+    request_id: rid(), customer_name: 'BankOnly', lines: [{ kind: 'bank', variety_id: ids.Dorris, boxes: 1 }],
+  });
+  await call('Nancy', 'PUT', `/api/orders/${bank.body.id}`, { version: 1, status: 'packed' });
+  assert.equal((await yard('Dorris')).in_yard, 1800);
+  await call('Nancy', 'PUT', `/api/orders/${bank.body.id}`, { version: 2, status: 'delivered' });
+  assert.equal((await yard('Dorris')).in_yard, 1300);
+});
+
+test('Changing an order after it was packed adjusts inventory with a record', async () => {
+  await call('Tyler', 'POST', '/api/packing', { request_id: rid(), variety_id: ids.Yamhill, box_size: 500, boxes: 2 });
+  const o = await call('Nancy', 'POST', '/api/orders', {
+    request_id: rid(), customer_name: 'Changer', lines: [{ kind: 'tote', variety_id: ids.Yamhill, trees: 200 }],
+  });
+  await call('Nancy', 'PUT', `/api/orders/${o.body.id}`, { version: 1, status: 'packed' });
+  assert.equal((await yard('Yamhill')).in_yard, 800);
+  // Change 200 → 300 totes after packing.
+  const r = await call('Nancy', 'PUT', `/api/orders/${o.body.id}`, {
+    version: 2, lines: [{ kind: 'tote', variety_id: ids.Yamhill, trees: 300 }],
+  });
+  assert.equal(r.status, 200);
+  assert.equal((await yard('Yamhill')).in_yard, 700);
+  // Back to Not Packed returns all 300.
+  await call('Nancy', 'PUT', `/api/orders/${o.body.id}`, { version: 3, status: 'not_packed' });
+  assert.equal((await yard('Yamhill')).in_yard, 1000);
+  const detail = await call('Nancy', 'GET', `/api/orders/${o.body.id}`);
+  assert.deepEqual(detail.body.ledger.map((l) => l.quantity).reverse(), [-200, -100, 300]);
+  assert.ok(detail.body.changes.some((c) => c.description.includes('Contents changed')));
+  // Now it can be deleted.
+  const del = await call('Nancy', 'DELETE', `/api/orders/${o.body.id}`, { version: 4 });
+  assert.equal(del.status, 200);
+});
+
+test('Two people changing the same order at once: only one wins', async () => {
+  await call('Tyler', 'POST', '/api/packing', { request_id: rid(), variety_id: ids['Polly-O'], box_size: 500, boxes: 2 });
+  const o = await call('Nancy', 'POST', '/api/orders', {
+    request_id: rid(), customer_name: 'Race', lines: [{ kind: 'tote', variety_id: ids['Polly-O'], trees: 100 }],
+  });
+  const results = await Promise.all([
+    call('Nancy', 'PUT', `/api/orders/${o.body.id}`, { version: 1, status: 'packed' }),
+    call('Tyler', 'PUT', `/api/orders/${o.body.id}`, { version: 1, status: 'packed' }),
+  ]);
+  assert.deepEqual(results.map((r) => r.status).sort(), [200, 409]);
+  assert.equal((await yard('Polly-O')).in_yard, 900);
+});
+
+test('Changing standard box size keeps old records', async () => {
+  await call('Trent', 'POST', '/api/packing', { request_id: rid(), variety_id: ids.ETA, box_size: 500, boxes: 3 });
+  const r = await call('Trent', 'PUT', `/api/varieties/${ids.ETA}/box-size`, { box_size: 600 });
+  assert.equal(r.status, 200);
+  assert.equal((await yard('ETA')).in_yard, 1500);
+  // A new bank box line uses the new size; the old packing entry is unchanged.
+  const o = await call('Nancy', 'POST', '/api/orders', {
+    request_id: rid(), customer_name: 'Sizes', lines: [{ kind: 'bank', variety_id: ids.ETA, boxes: 1 }],
+  });
+  const detail = await call('Nancy', 'GET', `/api/orders/${o.body.id}`);
+  assert.equal(detail.body.order.lines[0].trees, 600);
+  const mine = await call('Trent', 'GET', '/api/packing/mine');
+  const eta = mine.body.recent.find((e) => e.variety_id === ids.ETA);
+  assert.equal(eta.box_size, 500);
+  assert.equal(eta.trees, 1500);
+});
+
+test('Correcting a packing entry keeps the original and records the difference', async () => {
+  const before = (await yard('McDonald')).in_yard;
+  await call('Rich', 'POST', '/api/packing', { request_id: rid(), variety_id: ids.McDonald, box_size: 500, boxes: 5 });
+  const mine = await call('Rich', 'GET', '/api/packing/mine');
+  const entry = mine.body.recent[0];
+  const fix = { request_id: rid(), variety_id: ids.McDonald, box_size: 500, boxes: 4, reason: 'miscounted' };
+  const [a, b] = await Promise.all([
+    call('Rich', 'POST', `/api/packing/${entry.id}/correct`, fix),
+    call('Trent', 'POST', `/api/packing/${entry.id}/correct`, { ...fix, request_id: rid() }),
+  ]);
+  assert.deepEqual([a.status, b.status].sort(), [200, 409]);
+  assert.equal((await yard('McDonald')).in_yard, before + 2000);
+  const h = await call('Rich', 'GET', `/api/history?variety_id=${ids.McDonald}`);
+  assert.equal(h.body.rows[0].kind, 'pack_correction');
+  assert.equal(h.body.rows[0].quantity, -500);
+  assert.equal(h.body.rows[1].quantity, 2500);
+});
+
+test('Permissions are enforced by the server', async () => {
+  assert.equal((await call('Nancy', 'POST', '/api/packing', { request_id: rid(), variety_id: ids.York, box_size: 500, boxes: 1 })).status, 403);
+  assert.equal((await call('Trent', 'POST', '/api/orders', { request_id: rid(), customer_name: 'X', lines: [] })).status, 403);
+  assert.equal((await call('Loren', 'POST', '/api/varieties', { name: 'New', color_name: 'Red', color_hex: '#ff0000', standard_box_size: 500 })).status, 403);
+  assert.equal((await call('Nancy', 'PUT', '/api/settings', { site_name: 'x', box_size_choices: '500' })).status, 403);
+  assert.equal((await call(null, 'GET', '/api/inventory')).status, 401);
+  // Tyler cannot remove the only administrator (himself).
+  const r = await call('Tyler', 'PUT', `/api/employees/${ids.Tyler}`, { name: 'Tyler', is_admin: 0, can_pack: 1, can_manage_orders: 1 });
+  assert.equal(r.status, 400);
+  // Tyler can add a variety.
+  const v = await call('Tyler', 'POST', '/api/varieties', { name: 'Newbie', color_name: 'Teal', color_hex: '#14b8a6', standard_box_size: 600 });
+  assert.equal(v.status, 200);
+});

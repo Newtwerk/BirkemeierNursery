@@ -1,0 +1,241 @@
+// Customer orders: create, edit, change status, delete (only before packing).
+import { json, HttpError, readJson, isUniqueViolation, nowIso } from '../http.js';
+import { requireAny } from '../auth.js';
+import { wholeNumber, text, optionalDate, requestId } from '../validate.js';
+import {
+  STATUSES,
+  STATUS_LABELS,
+  desiredEffect,
+  currentEffect,
+  planAdjustments,
+  summarizeLines,
+} from '../order-logic.js';
+
+const MAX_LINES = 60;
+
+async function varietyMap(env) {
+  const { results } = await env.DB.prepare('SELECT * FROM varieties').all();
+  return new Map(results.map((v) => [v.id, v]));
+}
+
+// Checks the lines sent by the browser. Bank box trees are always worked out here.
+function readLines(rawLines, varieties) {
+  if (!Array.isArray(rawLines)) throw new HttpError(400, 'Order contents are missing.');
+  if (rawLines.length > MAX_LINES) throw new HttpError(400, 'Too many lines in one order.');
+  return rawLines.map((raw) => {
+    const variety = varieties.get(Number(raw.variety_id));
+    if (!variety) throw new HttpError(400, 'Please choose a variety for every line.');
+    if (raw.kind === 'tote') {
+      return { kind: 'tote', variety_id: variety.id, boxes: null, box_size: null, trees: wholeNumber(raw.trees, `${variety.name} custom box trees`) };
+    }
+    if (raw.kind === 'bank') {
+      const boxes = wholeNumber(raw.boxes, `${variety.name} bank boxes`, { max: 1_000 });
+      const boxSize = raw.box_size ? wholeNumber(raw.box_size, `${variety.name} box size`, { max: 10_000 }) : variety.standard_box_size;
+      return { kind: 'bank', variety_id: variety.id, boxes, box_size: boxSize, trees: boxes * boxSize };
+    }
+    throw new HttpError(400, 'Each line must be a custom box or bank boxes.');
+  });
+}
+
+function readStatus(value) {
+  if (!STATUSES.includes(value)) throw new HttpError(400, 'Unknown order status.');
+  return value;
+}
+
+// GET /api/orders
+export async function listOrders(request, env) {
+  const [orders, lines] = await env.DB.batch([
+    env.DB.prepare(
+      `SELECT * FROM orders WHERE deleted_at IS NULL
+        ORDER BY CASE status WHEN 'not_packed' THEN 0 WHEN 'packed' THEN 1 ELSE 2 END,
+                 pickup_date IS NULL, pickup_date, id DESC`,
+    ),
+    env.DB.prepare(
+      'SELECT ol.* FROM order_lines ol JOIN orders o ON o.id = ol.order_id WHERE o.deleted_at IS NULL ORDER BY ol.id',
+    ),
+  ]);
+  const byOrder = new Map();
+  for (const line of lines.results) {
+    if (!byOrder.has(line.order_id)) byOrder.set(line.order_id, []);
+    byOrder.get(line.order_id).push(line);
+  }
+  return json({ orders: orders.results.map((o) => ({ ...o, lines: byOrder.get(o.id) || [] })) });
+}
+
+// GET /api/orders/:id
+export async function getOrder(request, env, employee, params) {
+  const id = wholeNumber(params.id, 'Order');
+  const [order, lines, ledger, changes] = await env.DB.batch([
+    env.DB.prepare('SELECT * FROM orders WHERE id = ? AND deleted_at IS NULL').bind(id),
+    env.DB.prepare('SELECT * FROM order_lines WHERE order_id = ? ORDER BY id').bind(id),
+    env.DB.prepare(
+      `SELECT l.*, e.name AS employee_name, v.name AS variety_name FROM inventory_ledger l
+         JOIN employees e ON e.id = l.employee_id JOIN varieties v ON v.id = l.variety_id
+        WHERE l.order_id = ? ORDER BY l.id DESC`,
+    ).bind(id),
+    env.DB.prepare(
+      `SELECT c.*, e.name AS employee_name FROM change_log c LEFT JOIN employees e ON e.id = c.employee_id
+        WHERE c.order_id = ? ORDER BY c.id DESC`,
+    ).bind(id),
+  ]);
+  if (!order.results[0]) throw new HttpError(404, 'That order was not found.');
+  return json({ order: { ...order.results[0], lines: lines.results }, ledger: ledger.results, changes: changes.results });
+}
+
+// POST /api/orders — new orders always start as Not Packed, so no inventory changes yet.
+export async function createOrder(request, env, employee) {
+  requireAny(employee, 'can_manage_orders');
+  const body = await readJson(request);
+  const rid = requestId(body.request_id);
+  const customer = text(body.customer_name, 'Customer name', { required: true, max: 120 });
+  const pickup = optionalDate(body.pickup_date, 'Pickup date');
+  const notes = text(body.notes, 'Notes', { max: 1000 });
+  const varieties = await varietyMap(env);
+  const lines = readLines(body.lines || [], varieties);
+  const summary = summarizeLines(lines, (id) => varieties.get(id).name);
+
+  const orderIdSql = '(SELECT id FROM orders WHERE request_id = ?)';
+  try {
+    await env.DB.batch([
+      env.DB.prepare(
+        `INSERT INTO orders (customer_name, pickup_date, notes, created_by, request_id) VALUES (?, ?, ?, ?, ?)`,
+      ).bind(customer, pickup, notes, employee.id, rid),
+      ...lines.map((l) =>
+        env.DB.prepare(
+          `INSERT INTO order_lines (order_id, kind, variety_id, boxes, box_size, trees) VALUES (${orderIdSql}, ?, ?, ?, ?, ?)`,
+        ).bind(rid, l.kind, l.variety_id, l.boxes, l.box_size, l.trees),
+      ),
+      env.DB.prepare(
+        `INSERT INTO change_log (employee_id, action, description, order_id) VALUES (?, 'order_created', ?, ${orderIdSql})`,
+      ).bind(employee.id, `Order created for ${customer}. ${summary}`, rid),
+    ]);
+  } catch (err) {
+    if (!isUniqueViolation(err, 'request_id')) throw err;
+  }
+  const created = await env.DB.prepare('SELECT id FROM orders WHERE request_id = ?').bind(rid).first();
+  return json({ ok: true, id: created.id });
+}
+
+// PUT /api/orders/:id — edit details, contents and/or status in one safe step.
+export async function updateOrder(request, env, employee, params) {
+  requireAny(employee, 'can_manage_orders');
+  const id = wholeNumber(params.id, 'Order');
+  const body = await readJson(request);
+  const version = wholeNumber(body.version, 'Version');
+
+  const [orderRes, linesRes, ledgerRes] = await env.DB.batch([
+    env.DB.prepare('SELECT * FROM orders WHERE id = ? AND deleted_at IS NULL').bind(id),
+    env.DB.prepare('SELECT * FROM order_lines WHERE order_id = ? ORDER BY id').bind(id),
+    env.DB.prepare(
+      'SELECT variety_id, part, SUM(quantity) AS quantity FROM inventory_ledger WHERE order_id = ? GROUP BY variety_id, part',
+    ).bind(id),
+  ]);
+  const order = orderRes.results[0];
+  if (!order) throw new HttpError(404, 'That order was not found.');
+  if (order.version !== version) throw staleError();
+
+  const varieties = await varietyMap(env);
+  const name = (vid) => varieties.get(vid).name;
+  const oldLines = linesRes.results;
+  const linesChanged = Array.isArray(body.lines);
+  const newLines = linesChanged ? readLines(body.lines, varieties) : oldLines;
+  const status = body.status !== undefined ? readStatus(body.status) : order.status;
+  const customer = body.customer_name !== undefined
+    ? text(body.customer_name, 'Customer name', { required: true, max: 120 })
+    : order.customer_name;
+  const pickup = body.pickup_date !== undefined ? optionalDate(body.pickup_date, 'Pickup date') : order.pickup_date;
+  const notes = body.notes !== undefined ? text(body.notes, 'Notes', { max: 1000 }) : order.notes;
+
+  // Work out exactly which inventory rows are needed (see order-logic.js).
+  const adjustments = planAdjustments(currentEffect(ledgerRes.results), desiredEffect(newLines, status), {
+    fromStatus: order.status,
+    toStatus: status,
+    customer,
+    orderId: id,
+    lines: newLines,
+  });
+
+  // What changed, in plain words, for the order's history.
+  const changeNotes = [];
+  if (status !== order.status) changeNotes.push(['status', `Status changed from ${STATUS_LABELS[order.status]} to ${STATUS_LABELS[status]}`]);
+  if (customer !== order.customer_name) changeNotes.push(['details', `Customer name changed from "${order.customer_name}" to "${customer}"`]);
+  if (pickup !== order.pickup_date) changeNotes.push(['details', `Pickup date changed from ${order.pickup_date || 'none'} to ${pickup || 'none'}`]);
+  if (notes !== order.notes) changeNotes.push(['details', 'Notes changed']);
+  const before = summarizeLines(oldLines, name);
+  const after = summarizeLines(newLines, name);
+  if (linesChanged && before !== after) changeNotes.push(['contents', `Contents changed from "${before}" to "${after}"`]);
+
+  // All statements run as one transaction. The first one only succeeds if nobody
+  // else saved this order since it was loaded; it stamps a fresh token, and every
+  // following statement only runs when that token is present. A stale or repeated
+  // save therefore changes nothing at all.
+  const token = crypto.randomUUID();
+  const guard = 'EXISTS (SELECT 1 FROM orders WHERE id = ? AND edit_token = ?)';
+  const statements = [
+    env.DB.prepare(
+      `UPDATE orders SET customer_name = ?, pickup_date = ?, notes = ?, status = ?, updated_at = ?,
+                         version = version + 1, edit_token = ?
+        WHERE id = ? AND version = ? AND deleted_at IS NULL`,
+    ).bind(customer, pickup, notes, status, nowIso(), token, id, version),
+  ];
+  if (linesChanged) {
+    statements.push(env.DB.prepare(`DELETE FROM order_lines WHERE order_id = ? AND ${guard}`).bind(id, id, token));
+    for (const l of newLines) {
+      statements.push(
+        env.DB.prepare(
+          `INSERT INTO order_lines (order_id, kind, variety_id, boxes, box_size, trees) SELECT ?, ?, ?, ?, ?, ? WHERE ${guard}`,
+        ).bind(id, l.kind, l.variety_id, l.boxes, l.box_size, l.trees, id, token),
+      );
+    }
+  }
+  for (const a of adjustments) {
+    statements.push(
+      env.DB.prepare(
+        `INSERT INTO inventory_ledger (employee_id, variety_id, quantity, kind, description, order_id, part)
+         SELECT ?, ?, ?, ?, ?, ?, ? WHERE ${guard}`,
+      ).bind(employee.id, a.variety_id, a.quantity, a.kind, a.description, id, a.part, id, token),
+    );
+  }
+  for (const [action, description] of changeNotes) {
+    statements.push(
+      env.DB.prepare(
+        `INSERT INTO change_log (employee_id, action, description, order_id) SELECT ?, ?, ?, ? WHERE ${guard}`,
+      ).bind(employee.id, `order_${action}`, description, id, id, token),
+    );
+  }
+
+  const results = await env.DB.batch(statements);
+  if (results[0].meta.changes !== 1) throw staleError();
+  return json({ ok: true, version: version + 1, inventory_changes: adjustments.length });
+}
+
+// DELETE /api/orders/:id — only for orders that never took trees from the yard.
+export async function deleteOrder(request, env, employee, params) {
+  requireAny(employee, 'can_manage_orders');
+  const id = wholeNumber(params.id, 'Order');
+  const body = await readJson(request);
+  const version = wholeNumber(body.version, 'Version');
+  const order = await env.DB.prepare('SELECT * FROM orders WHERE id = ? AND deleted_at IS NULL').bind(id).first();
+  if (!order) throw new HttpError(404, 'That order was not found.');
+  if (order.status !== 'not_packed') {
+    throw new HttpError(400, 'Only Not Packed orders can be deleted. Change the status back to Not Packed first.');
+  }
+  const token = crypto.randomUUID();
+  const results = await env.DB.batch([
+    env.DB.prepare(
+      `UPDATE orders SET deleted_at = ?, version = version + 1, edit_token = ?
+        WHERE id = ? AND version = ? AND status = 'not_packed' AND deleted_at IS NULL
+          AND NOT EXISTS (SELECT 1 FROM inventory_ledger WHERE order_id = ? GROUP BY variety_id, part HAVING SUM(quantity) != 0)`,
+    ).bind(nowIso(), token, id, version, id),
+    env.DB.prepare(
+      `INSERT INTO change_log (employee_id, action, description, order_id)
+       SELECT ?, 'order_deleted', ?, ? WHERE EXISTS (SELECT 1 FROM orders WHERE id = ? AND edit_token = ?)`,
+    ).bind(employee.id, `Order for ${order.customer_name} deleted`, id, id, token),
+  ]);
+  if (results[0].meta.changes !== 1) throw staleError();
+  return json({ ok: true });
+}
+
+function staleError() {
+  return new HttpError(409, 'This order was just changed (maybe by someone else, or by a double tap). The latest version is shown now; please check it and try again if needed.');
+}

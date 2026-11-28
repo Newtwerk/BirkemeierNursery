@@ -1,0 +1,58 @@
+// Talks to the Cloudflare Worker. Every screen goes through here.
+import { API_URL } from './config.js';
+import { session } from './session.js';
+
+function baseUrl() {
+  if (API_URL) return API_URL.replace(/\/$/, '');
+  // Running on this computer for testing.
+  return `${location.protocol}//${location.hostname}:8787`;
+}
+
+export class ApiError extends Error {
+  constructor(message, status) {
+    super(message);
+    this.status = status;
+  }
+}
+
+async function request(method, path, body) {
+  const headers = { 'content-type': 'application/json' };
+  if (session.employeeId) headers['X-Employee-Id'] = String(session.employeeId);
+  let res;
+  try {
+    res = await fetch(baseUrl() + path, { method, headers, body: body ? JSON.stringify(body) : undefined, cache: 'no-store' });
+  } catch {
+    throw new ApiError('No connection to the server. Nothing was saved. Check the signal and try again.', 0);
+  }
+  let data = {};
+  try {
+    data = await res.json();
+  } catch {}
+  if (!res.ok) throw new ApiError(data.error || `Server error (${res.status}).`, res.status);
+  return data;
+}
+
+export const api = {
+  bootstrap: () => request('GET', '/api/bootstrap'),
+  inventory: () => request('GET', '/api/inventory'),
+  adjustInventory: (body) => request('POST', '/api/inventory/adjust', body),
+  history: (params = {}) => request('GET', '/api/history?' + new URLSearchParams(params)),
+  changes: (params = {}) => request('GET', '/api/changes?' + new URLSearchParams(params)),
+
+  myPacking: () => request('GET', '/api/packing/mine'),
+  pack: (body) => request('POST', '/api/packing', body),
+  correctPacking: (id, body) => request('POST', `/api/packing/${id}/correct`, body),
+
+  orders: () => request('GET', '/api/orders'),
+  order: (id) => request('GET', `/api/orders/${id}`),
+  createOrder: (body) => request('POST', '/api/orders', body),
+  updateOrder: (id, body) => request('PUT', `/api/orders/${id}`, body),
+  deleteOrder: (id, body) => request('DELETE', `/api/orders/${id}`, body),
+
+  setBoxSize: (id, boxSize) => request('PUT', `/api/varieties/${id}/box-size`, { box_size: boxSize }),
+  createVariety: (body) => request('POST', '/api/varieties', body),
+  updateVariety: (id, body) => request('PUT', `/api/varieties/${id}`, body),
+  createEmployee: (body) => request('POST', '/api/employees', body),
+  updateEmployee: (id, body) => request('PUT', `/api/employees/${id}`, body),
+  updateSettings: (body) => request('PUT', '/api/settings', body),
+};
