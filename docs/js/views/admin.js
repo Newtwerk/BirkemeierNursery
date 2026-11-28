@@ -1,7 +1,7 @@
 // Settings (Tyler only): varieties, employees, general settings.
 import { api } from '../api.js';
 import { session } from '../session.js';
-import { h, toast, field, chip } from '../ui.js';
+import { h, toast, field, chip, formatWhen, noTimes } from '../ui.js';
 import { refresh } from '../app.js';
 
 async function saveWith(button, action, message) {
@@ -61,6 +61,7 @@ function employeeRow(e) {
 }
 
 export async function adminView() {
+  const { rows: log } = await api.changes({ kind: 'other' });
   const siteName = h('input', { type: 'text', value: session.settings.site_name || '', maxLength: 60 });
   const choices = h('input', { type: 'text', value: session.settings.box_size_choices || '500,600', inputMode: 'numeric' });
   const saveSettings = h('button', { class: 'btn primary small' }, 'Save settings');
@@ -91,6 +92,14 @@ export async function adminView() {
       field('Website name', siteName),
       field('Box size buttons on the packing screen', choices, 'Separate with commas, for example 500,600'),
       saveSettings,
+    ),
+    h('div', { class: 'card' },
+      h('h2', {}, 'Change log'),
+      h('p', { class: 'muted small' }, 'Box size changes, deleted history, people and settings. Inventory and custom order changes are on the History page.'),
+      log.length
+        ? h('ul', { class: 'plain history-list' }, log.map((r) =>
+            h('li', {}, h('span', { class: 'when' }, `${formatWhen(r.created_at)} · ${r.employee_name || ''}`), h('div', {}, noTimes(r.description)))))
+        : h('p', { class: 'muted center' }, 'Nothing yet.'),
     ),
   );
 }

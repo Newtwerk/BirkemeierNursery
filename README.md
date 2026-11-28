@@ -24,7 +24,7 @@ Phones in the packing shed, a computer in the office, one shared set of records.
     deduct twice.
 - **History** (everyone): every change to yard inventory, who made it and when, filterable by
   variety, with the running total. Packing mistakes are fixed with **Fix this entry**: the
-  original stays, and the correction is recorded next to it. "Other changes" lists box size
+  original stays, and the correction is recorded next to it. Settings → "Change log" lists box size
   changes, order edits, and employee/settings changes.
 - **Settings** (Tyler only): varieties (name, color, standard box size, remove/restore),
   people and their permissions, website name, and the box size buttons on the packing screen.
@@ -35,7 +35,7 @@ Inventory is never stored as a number that gets overwritten. Every change is a r
 `inventory_ledger` table (packing, custom boxes packed, bank boxes delivered, corrections,
 adjustments), and the trees in the yard are the sum of those rows. Everyday fixes add a new row
 instead of changing an old one. Only an administrator can delete rows (one packing entry or
-adjustment, or "Clear history"); a short note of every deletion is kept under "Other changes".
+adjustment, or "Clear history"); a short note of every deletion is kept in Settings → "Change log".
 Packing entries and bank box lines store the box size they were recorded with, so changing a
 variety's standard size never changes past records.
 

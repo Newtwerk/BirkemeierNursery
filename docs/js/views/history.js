@@ -1,19 +1,18 @@
-// History: every change to yard inventory, newest first, plus other changes.
+// History: every change to yard inventory, newest first, plus custom order history.
 import { api } from '../api.js';
 import { session } from '../session.js';
 import { h, fill, fmt, chip, dot, signed, formatWhen, openDialog, field, varietySelect, newRequestId, toast, boxesOf, noTimes } from '../ui.js';
 import { render } from '../app.js';
 
 export async function historyView(params) {
-  const tab = ['other', 'orders'].includes(params.tab) ? params.tab : 'inventory';
+  const tab = params.tab === 'orders' ? 'orders' : 'inventory';
   const root = h('section', { class: 'history' });
 
   const tabs = h(
     'div',
     { class: 'filters' },
     h('a', { class: 'pill' + (tab === 'inventory' ? ' active' : ''), href: '#/history' }, 'Inventory changes'),
-    h('a', { class: 'pill' + (tab === 'orders' ? ' active' : ''), href: '#/history?tab=orders' }, 'Order changes'),
-    h('a', { class: 'pill' + (tab === 'other' ? ' active' : ''), href: '#/history?tab=other' }, 'Other changes'),
+    h('a', { class: 'pill' + (tab === 'orders' ? ' active' : ''), href: '#/history?tab=orders' }, 'Custom order history'),
   );
 
   if (tab === 'orders') {
@@ -32,21 +31,6 @@ export async function historyView(params) {
                 h('td', {}, h('strong', {}, r.customer_name || '')),
                 h('td', {}, h('span', { class: 'tag tag-' + r.action }, label[r.action] || 'Edited'), ' ', noTimes(r.description).replace(/^Order created for [^.]*\. /, '')))))))
         : h('p', { class: 'muted center' }, 'No order changes yet.'),
-    );
-    return root;
-  }
-
-  if (tab === 'other') {
-    const { rows } = await api.changes({ kind: 'other' });
-    fill(root,
-      tabs,
-      h('p', { class: 'muted small' }, 'Box size changes, deleted history, employees and settings. Order changes have their own tab.'),
-      rows.length
-        ? h('ul', { class: 'plain history-list' }, rows.map((r) =>
-            h('li', {}, h('span', { class: 'when' }, `${formatWhen(r.created_at)} · ${r.employee_name || ''}`),
-              h('div', {}, noTimes(r.description), r.order_id && [' ', h('a', { href: `#/orders/${r.order_id}`, class: 'link' }, 'Open order')])),
-          ))
-        : h('p', { class: 'muted center' }, 'Nothing yet.'),
     );
     return root;
   }
@@ -177,8 +161,8 @@ async function deleteEntry(r) {
     body: [
       h('p', {}, h('strong', {}, `${r.employee_name}: ${noTimes(r.description)}`)),
       h('p', { class: 'muted small' }, isPacking
-        ? 'The packing entry and any fixes to it are removed, and their trees come off the yard total. This cannot be undone. A note is kept under "Other changes".'
-        : 'The adjustment is removed and the yard total goes back. This cannot be undone. A note is kept under "Other changes".'),
+        ? 'The packing entry and any fixes to it are removed, and their trees come off the yard total. This cannot be undone. A note is kept in Settings, under Change log.'
+        : 'The adjustment is removed and the yard total goes back. This cannot be undone. A note is kept in Settings, under Change log.'),
     ],
     confirmLabel: 'Delete',
     danger: true,
