@@ -153,6 +153,10 @@ export async function updateOrder(request, env, employee, params) {
     : order.customer_name;
   const pickup = body.pickup_date !== undefined ? optionalDate(body.pickup_date, 'Pickup date') : order.pickup_date;
   const notes = body.notes !== undefined ? text(body.notes, 'Notes', { max: 1000 }) : order.notes;
+  const deliveryNotes = body.delivery_notes !== undefined
+    ? text(body.delivery_notes, 'Delivery notes', { max: 1000 }) || null
+    : order.delivery_notes;
+  const deliveryChanged = (deliveryNotes || null) !== (order.delivery_notes || null);
 
   // Work out exactly which inventory rows are needed (see order-logic.js).
   const adjustments = planAdjustments(currentEffect(ledgerRes.results), desiredEffect(newLines, status), {
@@ -176,6 +180,7 @@ export async function updateOrder(request, env, employee, params) {
   const before = summarizeLines(oldLines, name);
   const after = summarizeLines(newLines, name);
   if (linesChanged && before !== after) changeNotes.push(['contents', `Contents changed from "${before}" to "${after}"`]);
+  if (deliveryChanged) changeNotes.push(['delivery', deliveryNotes ? `Delivery notes: "${deliveryNotes}"` : 'Delivery notes removed']);
 
   // All statements run as one transaction. The first one only succeeds if nobody
   // else saved this order since it was loaded; it stamps a fresh token, and every
@@ -186,9 +191,11 @@ export async function updateOrder(request, env, employee, params) {
   const statements = [
     env.DB.prepare(
       `UPDATE orders SET customer_name = ?, pickup_date = ?, notes = ?, status = ?, updated_at = ?,
+                         delivery_notes = ?, delivery_notes_unseen = ?,
                          version = version + 1, edit_token = ?
         WHERE id = ? AND version = ? AND deleted_at IS NULL`,
-    ).bind(customer, pickup, notes, status, nowIso(), token, id, version),
+    ).bind(customer, pickup, notes, status, nowIso(), deliveryNotes,
+      deliveryChanged ? (deliveryNotes ? 1 : 0) : order.delivery_notes_unseen, token, id, version),
   ];
   if (linesChanged) {
     statements.push(env.DB.prepare(`DELETE FROM order_lines WHERE order_id = ? AND ${guard}`).bind(id, id, token));
@@ -254,6 +261,30 @@ export async function shareDrafts(request, env, employee) {
   }
   await env.DB.batch(statements);
   return json({ ok: true, shared: drafts.length });
+}
+
+// GET /api/delivery-alerts — orders with new delivery notes nobody has marked seen yet.
+export async function deliveryAlerts(request, env) {
+  const { results } = await env.DB.prepare(
+    `SELECT id, customer_name, delivery_notes, updated_at FROM orders
+      WHERE delivery_notes_unseen = 1 AND deleted_at IS NULL AND draft_by IS NULL ORDER BY updated_at DESC`,
+  ).all();
+  return json({ alerts: results });
+}
+
+// POST /api/orders/:id/notes-seen — someone who gets delivery alerts has read the notes.
+export async function deliveryNotesSeen(request, env, employee, params) {
+  if (!employee) throw new HttpError(401, 'Please choose your name first.');
+  if (!employee.delivery_alerts && !employee.is_admin) throw new HttpError(403, 'Only people who get delivery note alerts can mark them seen.');
+  const id = wholeNumber(params.id, 'Order');
+  const order = await env.DB.prepare('SELECT * FROM orders WHERE id = ? AND deleted_at IS NULL AND delivery_notes_unseen = 1').bind(id).first();
+  if (!order) return json({ ok: true });
+  await env.DB.batch([
+    env.DB.prepare('UPDATE orders SET delivery_notes_unseen = 0 WHERE id = ?').bind(id),
+    env.DB.prepare(`INSERT INTO change_log (employee_id, action, description, order_id) VALUES (?, 'order_notes_seen', ?, ?)`)
+      .bind(employee.id, `Delivery notes for ${order.customer_name} marked seen`, id),
+  ]);
+  return json({ ok: true });
 }
 
 // DELETE /api/orders/:id — only for orders that never took trees from the yard.

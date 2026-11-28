@@ -102,11 +102,12 @@ function readEmployee(body) {
     can_pack: flag(body.can_pack),
     can_manage_orders: body.can_manage_orders === undefined ? 1 : flag(body.can_manage_orders),
     active: body.active === undefined ? 1 : flag(body.active),
+    delivery_alerts: body.delivery_alerts === undefined ? null : flag(body.delivery_alerts),
   };
 }
 
 function describePerms(e) {
-  const list = [e.is_admin && 'administrator', e.can_pack && 'packing', e.can_manage_orders && 'orders'].filter(Boolean);
+  const list = [e.is_admin && 'administrator', e.can_pack && 'packing', e.can_manage_orders && 'orders', e.delivery_alerts && 'delivery note alerts'].filter(Boolean);
   return list.length ? list.join(', ') : 'view only';
 }
 
@@ -117,9 +118,9 @@ export async function createEmployee(request, env, employee) {
   try {
     await env.DB.batch([
       env.DB.prepare(
-        `INSERT INTO employees (name, is_admin, can_pack, can_manage_orders, active, sort_order)
-         VALUES (?, ?, ?, ?, ?, (SELECT COALESCE(MAX(sort_order), 0) + 1 FROM employees))`,
-      ).bind(e.name, e.is_admin, e.can_pack, e.can_manage_orders, e.active),
+        `INSERT INTO employees (name, is_admin, can_pack, can_manage_orders, active, delivery_alerts, sort_order)
+         VALUES (?, ?, ?, ?, ?, ?, (SELECT COALESCE(MAX(sort_order), 0) + 1 FROM employees))`,
+      ).bind(e.name, e.is_admin, e.can_pack, e.can_manage_orders, e.active, e.delivery_alerts || 0),
       log(env, employee, 'employee_added', `Employee ${e.name} added (${describePerms(e)})`),
     ]);
   } catch (err) {
@@ -140,10 +141,11 @@ export async function updateEmployee(request, env, employee, params) {
   // Never allow the last active administrator to be removed or demoted.
   const statements = [
     env.DB.prepare(
-      `UPDATE employees SET name = ?, is_admin = ?, can_pack = ?, can_manage_orders = ?, active = ?
+      `UPDATE employees SET name = ?, is_admin = ?, can_pack = ?, can_manage_orders = ?, active = ?,
+                            delivery_alerts = COALESCE(?, delivery_alerts)
         WHERE id = ?
           AND ((? = 1 AND ? = 1) OR EXISTS (SELECT 1 FROM employees WHERE id != ? AND is_admin = 1 AND active = 1))`,
-    ).bind(e.name, e.is_admin, e.can_pack, e.can_manage_orders, e.active, id, e.is_admin, e.active, id),
+    ).bind(e.name, e.is_admin, e.can_pack, e.can_manage_orders, e.active, e.delivery_alerts, id, e.is_admin, e.active, id),
   ];
   let results;
   try {

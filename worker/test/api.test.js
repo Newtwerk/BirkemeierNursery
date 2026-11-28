@@ -499,6 +499,28 @@ test('Draft orders are private until shared', async () => {
   assert.equal(c.status, 200);
 });
 
+test('Delivery notes are flagged until marked seen', async () => {
+  const o = await call('Tyler', 'POST', '/api/orders', { request_id: rid(), customer_name: 'NotesCo', lines: [] });
+  const id = o.body.id;
+  assert.equal((await call('Tyler', 'PUT', `/api/orders/${id}`, { version: 1, status: 'delivered', delivery_notes: 'Will bring back 2 totes' })).status, 200);
+  const boot = await (await fetch(`${BASE}/api/bootstrap`)).json();
+  assert.equal(boot.employees.find((e) => e.name === 'Nancy').delivery_alerts, 1);
+  let alerts = (await call('Nancy', 'GET', '/api/delivery-alerts')).body.alerts;
+  assert.ok(alerts.some((a) => a.id === id && a.delivery_notes === 'Will bring back 2 totes'));
+  // Packers without alerts can't clear it; Nancy can.
+  assert.equal((await call('Trent', 'POST', `/api/orders/${id}/notes-seen`, {})).status, 403);
+  assert.equal((await call('Nancy', 'POST', `/api/orders/${id}/notes-seen`, {})).status, 200);
+  alerts = (await call('Nancy', 'GET', '/api/delivery-alerts')).body.alerts;
+  assert.ok(!alerts.some((a) => a.id === id));
+  // Changing the notes flags them again; the history records both.
+  assert.equal((await call('Nancy', 'PUT', `/api/orders/${id}`, { version: 2, delivery_notes: 'Changed: only 1 tote back' })).status, 200);
+  alerts = (await call('Nancy', 'GET', '/api/delivery-alerts')).body.alerts;
+  assert.ok(alerts.some((a) => a.id === id));
+  const hist = (await call('Tyler', 'GET', `/api/changes?order_id=${id}`)).body.rows.map((r) => r.action);
+  assert.equal(hist.filter((a) => a === 'order_delivery').length, 2);
+  assert.ok(hist.includes('order_notes_seen'));
+});
+
 test('Clearing history (runs last: it empties the test database)', async () => {
   assert.equal((await call('Nancy', 'POST', '/api/history/clear', { scope: 'everything', confirm: 'CLEAR' })).status, 403);
   assert.equal((await call('Tyler', 'POST', '/api/history/clear', { scope: 'packing', confirm: 'nope' })).status, 400);

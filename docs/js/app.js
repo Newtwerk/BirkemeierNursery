@@ -1,16 +1,16 @@
 // Starts the website: loads shared data, shows the sign-in screen or the
 // requested section, and draws the menu.
-import { api } from './api.js?v=d3c513a702a0';
-import { session } from './session.js?v=d3c513a702a0';
-import { h, errorBox, toast } from './ui.js?v=d3c513a702a0';
-import { signInView } from './views/signin.js?v=d3c513a702a0';
-import { packView } from './views/pack.js?v=d3c513a702a0';
-import { inventoryView } from './views/inventory.js?v=d3c513a702a0';
-import { ordersView } from './views/orders.js?v=d3c513a702a0';
-import { orderView } from './views/order.js?v=d3c513a702a0';
-import { historyView } from './views/history.js?v=d3c513a702a0';
-import { adminView } from './views/admin.js?v=d3c513a702a0';
-import { showTag, tagFromLink } from './box-tag.js?v=d3c513a702a0';
+import { api } from './api.js?v=aeb5ca10d26b';
+import { session } from './session.js?v=aeb5ca10d26b';
+import { h, errorBox, toast } from './ui.js?v=aeb5ca10d26b';
+import { signInView } from './views/signin.js?v=aeb5ca10d26b';
+import { packView } from './views/pack.js?v=aeb5ca10d26b';
+import { inventoryView } from './views/inventory.js?v=aeb5ca10d26b';
+import { ordersView } from './views/orders.js?v=aeb5ca10d26b';
+import { orderView } from './views/order.js?v=aeb5ca10d26b';
+import { historyView } from './views/history.js?v=aeb5ca10d26b';
+import { adminView } from './views/admin.js?v=aeb5ca10d26b';
+import { showTag, tagFromLink } from './box-tag.js?v=aeb5ca10d26b';
 
 const app = document.getElementById('app');
 
@@ -80,6 +80,7 @@ export async function render({ keepScroll = false } = {}) {
   }
   if (!session.employee) {
     document.getElementById('topbar').hidden = true;
+    document.getElementById('alerts').hidden = true;
     // After choosing a name, continue to the screen in the link (e.g. from a QR code).
     app.replaceChildren(signInView(() => render()));
     return;
@@ -92,6 +93,7 @@ export async function render({ keepScroll = false } = {}) {
     history.replaceState(null, '', `#/${section}`);
   }
   drawNav(section);
+  showAlerts();
   const views = {
     pack: () => packView(),
     inventory: () => inventoryView(),
@@ -108,6 +110,43 @@ export async function render({ keepScroll = false } = {}) {
   } catch (err) {
     if (myRender === renderCount) app.replaceChildren(errorBox(err, render));
   }
+}
+
+// New delivery notes, in big red letters at the top of every screen, for the people
+// who get delivery note alerts (Nancy), until one of them marks the notes seen.
+export async function showAlerts() {
+  const box = document.getElementById('alerts');
+  if (!session.employee?.delivery_alerts) {
+    box.hidden = true;
+    return;
+  }
+  let alerts = [];
+  try {
+    ({ alerts } = await api.deliveryAlerts());
+  } catch {
+    return;
+  }
+  box.hidden = !alerts.length;
+  box.replaceChildren(
+    alerts.length
+      ? h('div', { class: 'alert-box', role: 'alert' },
+          h('h2', {}, `⚠ New delivery note${alerts.length === 1 ? '' : 's'} (${alerts.length})`),
+          h('ul', {}, alerts.map((a) =>
+            h('li', {},
+              h('a', { href: `#/orders/${a.id}` }, `${a.customer_name} #${a.id}`),
+              h('div', { class: 'note' }, a.delivery_notes),
+              h('button', { class: 'btn small', onclick: async (e) => {
+                e.target.disabled = true;
+                try {
+                  await api.deliveryNotesSeen(a.id);
+                  render({ keepScroll: true });
+                } catch (err) {
+                  toast(err.message, 'error');
+                  e.target.disabled = false;
+                }
+              } }, 'Mark as seen')))))
+      : '',
+  );
 }
 
 // Reloads everything from the server (used by the Refresh button and after saves).

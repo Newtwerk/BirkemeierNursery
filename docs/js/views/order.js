@@ -1,12 +1,12 @@
 // One customer order: create, edit, change status, see its history.
-import { api } from '../api.js?v=d3c513a702a0';
-import { session } from '../session.js?v=d3c513a702a0';
-import { h, fill, fmt, chip, dot, toast, openDialog, field, varietySelect, newRequestId, formatWhen, signed, boxesOf, noTimes } from '../ui.js?v=d3c513a702a0';
-import { STATUS, statusBadge, draftBadge, toteLine } from '../orders-common.js?v=d3c513a702a0';
-import { go, render } from '../app.js?v=d3c513a702a0';
-import { bankBySize } from './inventory.js?v=d3c513a702a0';
-import { printTag } from '../box-tag.js?v=d3c513a702a0';
-import { planBoxes, planText, fillBoxes } from '../box-plan.js?v=d3c513a702a0';
+import { api } from '../api.js?v=aeb5ca10d26b';
+import { session } from '../session.js?v=aeb5ca10d26b';
+import { h, fill, fmt, chip, dot, toast, openDialog, field, varietySelect, newRequestId, formatWhen, signed, boxesOf, noTimes } from '../ui.js?v=aeb5ca10d26b';
+import { STATUS, statusBadge, draftBadge, toteLine } from '../orders-common.js?v=aeb5ca10d26b';
+import { go, render } from '../app.js?v=aeb5ca10d26b';
+import { bankBySize } from './inventory.js?v=aeb5ca10d26b';
+import { printTag } from '../box-tag.js?v=aeb5ca10d26b';
+import { planBoxes, planText, fillBoxes } from '../box-plan.js?v=aeb5ca10d26b';
 
 const isOut = (kind, status) => (kind === 'tote' ? status !== 'not_packed' : status === 'delivered');
 
@@ -202,14 +202,24 @@ export async function orderView(idParam, { scan = false } = {}) {
     } catch (err) {
       return toast(err.message, 'error');
     }
+    // Delivery notes can be added right when the order is marked Delivered.
+    const deliveryBox = to === 'delivered' &&
+      h('textarea', { rows: 3, maxLength: 1000, value: order.delivery_notes || '', placeholder: 'e.g. changed the order, will bring back 2 totes' });
     const ok = await openDialog({
       title: `Mark ${order.customer_name} as ${STATUS[to].label}?`,
-      body: [h('ul', { class: 'effects' }, statusEffect(order.lines, order.status, to).map((t) => h('li', {}, t))), questions.map((q) => q.node)],
+      body: [
+        h('ul', { class: 'effects' }, statusEffect(order.lines, order.status, to).map((t) => h('li', {}, t))),
+        questions.map((q) => q.node),
+        deliveryBox && field('Delivery notes (optional)', deliveryBox),
+      ],
       confirmLabel: `Mark ${STATUS[to].label}`,
       onConfirm: () => {
         const open_box_sizes = {};
         for (const q of questions) open_box_sizes[q.varietyId] = q.value();
-        return api.updateOrder(order.id, { version: order.version, status: to, open_box_sizes });
+        return api.updateOrder(order.id, {
+          version: order.version, status: to, open_box_sizes,
+          ...(deliveryBox ? { delivery_notes: deliveryBox.value } : {}),
+        });
       },
     });
     if (ok) toast(`Marked ${STATUS[to].label}`);
@@ -395,6 +405,45 @@ export async function orderView(idParam, { scan = false } = {}) {
     }
   }
 
+  // Delivery notes (e.g. "will bring back 2 totes"). New ones show in red for Nancy
+  // until she marks them seen.
+  function deliveryPanel() {
+    if (order.draft_by || (order.status !== 'delivered' && !order.delivery_notes)) return null;
+    const unseen = !!order.delivery_notes_unseen;
+    const canSee = session.employee?.delivery_alerts || session.can('is_admin');
+    const box = h('textarea', { rows: 3, maxLength: 1000, value: order.delivery_notes || '', placeholder: 'e.g. changed the order, will bring back 2 totes' });
+    const save = h('button', { class: 'btn small primary', onclick: async () => {
+      save.disabled = true;
+      try {
+        await api.updateOrder(order.id, { version: order.version, delivery_notes: box.value });
+        toast('Delivery notes saved');
+        render();
+      } catch (err) {
+        toast(err.message, 'error');
+        save.disabled = false;
+        if (err.status === 409) render();
+      }
+    } }, 'Save delivery notes');
+    const seen = h('button', { class: 'btn small', onclick: async () => {
+      seen.disabled = true;
+      try {
+        await api.deliveryNotesSeen(order.id);
+        render();
+      } catch (err) {
+        toast(err.message, 'error');
+        seen.disabled = false;
+      }
+    } }, 'Mark as seen');
+    return h(
+      'div',
+      { class: 'card delivery-card' + (unseen ? ' unseen' : '') },
+      h('h3', {}, unseen ? '⚠ New delivery notes' : 'Delivery notes'),
+      order.delivery_notes ? h('p', { class: 'note-text' }, order.delivery_notes) : h('p', { class: 'muted small' }, 'None yet.'),
+      unseen && canSee && seen,
+      canEdit && [field(order.delivery_notes ? 'Change delivery notes' : 'Add delivery notes', box), save],
+    );
+  }
+
   function draftPanel() {
     return h(
       'div',
@@ -483,6 +532,7 @@ export async function orderView(idParam, { scan = false } = {}) {
       h('div', { class: 'status-head' }, h('span', {}, 'Status now: '), statusBadge(order.status)),
       h('div', { class: 'scan-buttons' }, big('packed'), big('delivered')),
       !canEdit && h('p', { class: 'warn small' }, 'Only people with Orders permission can change an order’s status.'),
+      deliveryPanel(),
       bankWarning(),
       readOnlyContents(),
       h('a', { class: 'link', href: `#/orders/${order.id}` }, 'Open the full order'),
@@ -498,6 +548,7 @@ export async function orderView(idParam, { scan = false } = {}) {
       h('a', { href: '#/orders', class: 'link' }, '← All orders'),
       h('h1', {}, isNew ? 'New order' : `${order.customer_name}`, !isNew && h('small', { class: 'muted' }, ` #${order.id}`)),
       !isNew && statusPanel(),
+      !isNew && deliveryPanel(),
       bankWarning(),
       packingPlan(),
       canEdit ? editForm() : order ? readOnlyContents() : h('p', {}, 'Only office staff can create orders.'),
