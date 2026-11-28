@@ -2,10 +2,10 @@
 // yard. The customer's name huge at the top, then each custom box variety in its
 // color with the number of trees, then the bank boxes. The text is made as large
 // as the page allows.
-import { session } from './session.js?v=1aa98fb01818';
-import { h, fmt } from './ui.js?v=1aa98fb01818';
-import { qrSvg } from './qr.js?v=1aa98fb01818';
-import { toteCount } from './orders-common.js?v=1aa98fb01818';
+import { session } from './session.js?v=cad63d2083a5';
+import { h, fmt } from './ui.js?v=cad63d2083a5';
+import { qrSvg } from './qr.js?v=cad63d2083a5';
+import { toteCount } from './orders-common.js?v=cad63d2083a5';
 
 // The tag's size in inches: a little inside US letter (8.5 by 11), so any printer's
 // margins fit around it.
@@ -17,34 +17,39 @@ export function scanLink(order) {
   return `${location.origin}${location.pathname}#/orders/${order.id}/scan`;
 }
 
-export function tagPage(order) {
-  const totes = order.lines.filter((l) => l.kind === 'tote');
-  const banks = order.lines.filter((l) => l.kind === 'bank');
-  const t = toteCount(order.lines);
-  const band = (variety, text, kind) =>
-    h('div', { class: `tag-band ${kind}`, style: { color: variety?.color_hex || '#dddddd' } },
-      h('span', { class: 'tag-fit' }, text));
+// Everything the tag shows, so a tag can also be drawn from a link without signing in
+// (used when printing from the iPhone home-screen app, which cannot print itself).
+export function tagData(order) {
+  const line = (l) => {
+    const v = session.variety(l.variety_id);
+    return { k: l.kind, n: v?.name || 'Unknown', c: v?.color_hex || '#dddddd', t: l.trees, b: l.boxes, s: l.box_size };
+  };
+  return {
+    id: order.id,
+    name: order.customer_name,
+    totes: toteCount(order.lines).totes,
+    lines: order.lines.filter((l) => l.kind === 'tote' || l.kind === 'bank').map(line),
+  };
+}
+
+export function tagPage(data) {
+  const totes = data.lines.filter((l) => l.k === 'tote');
+  const banks = data.lines.filter((l) => l.k === 'bank');
+  const band = (l, text, kind) =>
+    h('div', { class: `tag-band ${kind}`, style: { color: l.c } }, h('span', { class: 'tag-fit' }, text));
 
   return h('div', { class: 'tag-page' },
-    h('div', { class: 'tag-name' }, h('span', { class: 'tag-fit' }, order.customer_name)),
-    totes.length > 0 && [
-      totes.map((l) => {
-        const v = session.variety(l.variety_id);
-        return band(v, `${v?.name || 'Unknown'}  ${fmt(l.trees)}`, 'custom');
-      }),
-    ],
+    h('div', { class: 'tag-name' }, h('span', { class: 'tag-fit' }, data.name)),
+    totes.map((l) => band(l, `${l.n}  ${fmt(l.t)}`, 'custom')),
     banks.length > 0 && [
       h('div', { class: 'tag-head' }, h('span', { class: 'tag-fit' }, 'Bank boxes')),
-      banks.map((l) => {
-        const v = session.variety(l.variety_id);
-        return band(v, `${v?.name || 'Unknown'}  ${l.boxes} - ${fmt(l.box_size)}`, 'bank');
-      }),
+      banks.map((l) => band(l, `${l.n}  ${l.b} - ${fmt(l.s)}`, 'bank')),
     ],
     h('div', { class: 'tag-foot' },
       h('div', { class: 'tag-foot-row' },
-        h('div', { class: 'tag-qr' }, qrSvg(scanLink(order))),
-        h('div', { class: 'tag-totes' }, h('span', { class: 'tag-fit' }, `Total Totes: ${t.totes}`))),
-      h('div', { class: 'tag-scan' }, `Scan the code to mark Packed or Delivered · Order #${order.id}`)),
+        h('div', { class: 'tag-qr' }, qrSvg(scanLink(data))),
+        h('div', { class: 'tag-totes' }, h('span', { class: 'tag-fit' }, `Total Totes: ${data.totes}`))),
+      h('div', { class: 'tag-scan' }, `Scan the code to mark Packed or Delivered · Order #${data.id}`)),
   );
 }
 
@@ -82,12 +87,37 @@ export function fitTag(page) {
   }
 }
 
+// The iPhone home-screen app (and some other installed web apps) cannot print.
+const cannotPrint = () => navigator.standalone === true || window.matchMedia?.('(display-mode: standalone)').matches;
+const tagLink = (data) =>
+  `${location.origin}${location.pathname}#/tag?d=${encodeURIComponent(btoa(unescape(encodeURIComponent(JSON.stringify(data)))))}`;
+export function tagFromLink(param) {
+  try {
+    return JSON.parse(decodeURIComponent(escape(atob(param))));
+  } catch {
+    return null;
+  }
+}
+
 export function printTag(order) {
-  const page = tagPage(order);
+  const data = tagData(order);
+  // From the home-screen app, open the tag in Safari, which can print.
+  if (cannotPrint()) {
+    if (window.open(tagLink(data), '_blank')) return;
+  }
+  showTag(data);
+}
+
+// Shows the tag full screen with Print and Close buttons. onClose: where to go after
+// Close when the tag was opened from a link.
+export function showTag(data, onClose) {
+  const page = tagPage(data);
   const overlay = h('div', { class: 'tag-overlay' },
     h('div', { class: 'tag-bar no-print' },
       h('button', { class: 'btn primary', onclick: () => window.print() }, 'Print'),
-      h('button', { class: 'btn', onclick: () => close() }, 'Close')),
+      h('button', { class: 'btn', onclick: () => (onClose ? onClose() : close()) }, 'Close')),
+    /iPhone|iPad/.test(navigator.userAgent) &&
+      h('p', { class: 'tag-hint no-print' }, 'If no print window opens, tap the Share button, then Print.'),
     h('div', { class: 'tag-preview' }, h('div', { class: 'tag-scale' }, page)));
   const close = () => {
     overlay.remove();

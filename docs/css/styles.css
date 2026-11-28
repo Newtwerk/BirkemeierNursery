@@ -343,6 +343,7 @@ button.pill { font: inherit; cursor: pointer; }
 /* Box tag (Print box tag on an order) */
 .tag-overlay { position: fixed; inset: 0; z-index: 1000; background: #555; overflow: auto; padding: 12px; }
 .tag-bar { display: flex; gap: 10px; justify-content: center; margin-bottom: 12px; }
+.tag-hint { color: #fff; text-align: center; margin: 0 0 10px; font-size: 0.95rem; }
 .tag-preview { display: flex; justify-content: center; }
 .tag-scale { width: 8.5in; height: 11in; background: #fff; transform-origin: top center; flex: none; box-shadow: 0 4px 20px rgba(0,0,0,0.4); padding: 0.55in; box-sizing: border-box; }
 .tag-page { --s: 1; width: 7.4in; height: 9.9in; margin: 0 auto; overflow: hidden; display: flex; flex-direction: column; justify-content: space-between; color: #000;

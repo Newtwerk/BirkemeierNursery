@@ -1,15 +1,16 @@
 // Starts the website: loads shared data, shows the sign-in screen or the
 // requested section, and draws the menu.
-import { api } from './api.js?v=1aa98fb01818';
-import { session } from './session.js?v=1aa98fb01818';
-import { h, errorBox, toast } from './ui.js?v=1aa98fb01818';
-import { signInView } from './views/signin.js?v=1aa98fb01818';
-import { packView } from './views/pack.js?v=1aa98fb01818';
-import { inventoryView } from './views/inventory.js?v=1aa98fb01818';
-import { ordersView } from './views/orders.js?v=1aa98fb01818';
-import { orderView } from './views/order.js?v=1aa98fb01818';
-import { historyView } from './views/history.js?v=1aa98fb01818';
-import { adminView } from './views/admin.js?v=1aa98fb01818';
+import { api } from './api.js?v=cad63d2083a5';
+import { session } from './session.js?v=cad63d2083a5';
+import { h, errorBox, toast } from './ui.js?v=cad63d2083a5';
+import { signInView } from './views/signin.js?v=cad63d2083a5';
+import { packView } from './views/pack.js?v=cad63d2083a5';
+import { inventoryView } from './views/inventory.js?v=cad63d2083a5';
+import { ordersView } from './views/orders.js?v=cad63d2083a5';
+import { orderView } from './views/order.js?v=cad63d2083a5';
+import { historyView } from './views/history.js?v=cad63d2083a5';
+import { adminView } from './views/admin.js?v=cad63d2083a5';
+import { showTag, tagFromLink } from './box-tag.js?v=cad63d2083a5';
 
 const app = document.getElementById('app');
 
@@ -65,6 +66,18 @@ export async function render({ keepScroll = false } = {}) {
   const myRender = ++renderCount;
   const y = window.scrollY;
   if (!keepScroll) window.scrollTo(0, 0);
+  // A box tag opened from a link (printing from the iPhone app): no sign-in needed,
+  // everything the tag shows is in the link.
+  const tag = parseHash();
+  if (tag.parts[0] === 'tag') {
+    const data = tagFromLink(tag.params.d || '');
+    if (data) {
+      if (document.querySelector('.tag-overlay')) return;
+      app.replaceChildren();
+      showTag(data, () => go(session.employee ? `orders/${data.id}` : ''));
+      return;
+    }
+  }
   if (!session.employee) {
     document.getElementById('topbar').hidden = true;
     // After choosing a name, continue to the screen in the link (e.g. from a QR code).
