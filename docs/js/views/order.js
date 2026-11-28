@@ -1,11 +1,11 @@
 // One customer order: create, edit, change status, see its history.
-import { api } from '../api.js';
-import { session } from '../session.js';
-import { h, fill, fmt, chip, dot, toast, openDialog, field, varietySelect, newRequestId, formatWhen, signed, boxesOf, noTimes } from '../ui.js';
-import { STATUS, statusBadge } from '../orders-common.js';
-import { go, render } from '../app.js';
-import { bankBySize } from './inventory.js';
-import { planBoxes, planText, fillBoxes } from '../box-plan.js';
+import { api } from '../api.js?v=7bac51916833';
+import { session } from '../session.js?v=7bac51916833';
+import { h, fill, fmt, chip, dot, toast, openDialog, field, varietySelect, newRequestId, formatWhen, signed, boxesOf, noTimes } from '../ui.js?v=7bac51916833';
+import { STATUS, statusBadge } from '../orders-common.js?v=7bac51916833';
+import { go, render } from '../app.js?v=7bac51916833';
+import { bankBySize } from './inventory.js?v=7bac51916833';
+import { planBoxes, planText, fillBoxes } from '../box-plan.js?v=7bac51916833';
 
 const isOut = (kind, status) => (kind === 'tote' ? status !== 'not_packed' : status === 'delivered');
 

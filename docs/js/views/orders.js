@@ -1,8 +1,8 @@
 // Customer Orders: the list.
-import { api } from '../api.js';
-import { session } from '../session.js';
-import { h, formatDate } from '../ui.js';
-import { statusBadge, linesSummary } from '../orders-common.js';
+import { api } from '../api.js?v=7bac51916833';
+import { session } from '../session.js?v=7bac51916833';
+import { h, formatDate } from '../ui.js?v=7bac51916833';
+import { statusBadge, linesSummary } from '../orders-common.js?v=7bac51916833';
 
 const FILTERS = [
   ['open', 'Open', (o) => o.status !== 'delivered'],

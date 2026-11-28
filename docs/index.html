@@ -11,7 +11,7 @@
   <link rel="icon" href="icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" sizes="180x180" href="icon-180.png">
   <link rel="icon" type="image/png" sizes="512x512" href="icon-512.png">
-  <link rel="stylesheet" href="css/styles.css">
+  <link rel="stylesheet" href="css/styles.css?v=7bac51916833">
   <script>
     // Loads a new version of the website as soon as one is published, so a
     // home-screen shortcut never keeps showing an old copy. Checks when the
@@ -38,22 +38,21 @@
           .then(function (r) { return r.ok ? r.json() : null; })
           .then(function (v) {
             if (!v || !v.version) return;
-            if (running === null) running = get('localStorage', KEY);
+            // The version this page is running: the stamp on its own script address.
+            if (running === null) {
+              var m = /[?&]v=([0-9a-f]+)/.exec((document.querySelector('script[type=module]') || {}).src || '');
+              running = m ? m[1] : get('localStorage', KEY);
+            }
             if (v.version === running) return;
-            // Only one automatic reload per new version, in case something is still cached.
             // Don't reload under someone's fingers; the next check will.
             if (inTheMiddle()) return;
-            if (get('sessionStorage', 'nursery.reloadedFor') === v.version) {
-              running = v.version;
-              put('localStorage', KEY, v.version);
-              return;
-            }
-            return Promise.all((v.files || []).map(function (f) { return fetch(f, { cache: 'reload' }).catch(function () {}); }))
-              .then(function () {
-                put('localStorage', KEY, v.version);
-                put('sessionStorage', 'nursery.reloadedFor', v.version);
-                location.reload();
-              });
+            // Only one automatic reload per new version, so it can never loop.
+            if (get('sessionStorage', 'nursery.reloadedFor') === v.version) return;
+            // Open the new version at a new address, so nothing old comes from the cache.
+            put('localStorage', KEY, v.version);
+            put('sessionStorage', 'nursery.reloadedFor', v.version);
+            var url = location.pathname + '?v=' + v.version + location.hash;
+            return fetch(url, { cache: 'reload' }).catch(function () {}).then(function () { location.replace(url); });
           })
           .catch(function () {})
           .then(function () { busy = false; });
@@ -76,6 +75,6 @@
   </header>
   <main id="app"><p class="muted center">Loading…</p></main>
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
-  <script type="module" src="js/app.js"></script>
+  <script type="module" src="js/app.js?v=7bac51916833"></script>
 </body>
 </html>

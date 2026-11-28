@@ -97,6 +97,6 @@ create the order through the same code. Staff would still split trees between cu
 ## Updating the website files
 
 After changing anything in `docs/`, run `node tools/stamp-version.mjs` before committing.
-It updates `docs/version.json`; open pages and home-screen shortcuts check that file
+It stamps `?v=<version>` on every script and stylesheet address and updates `docs/version.json`; open pages and home-screen shortcuts check that file
 (on opening, every 2 minutes, and when the app comes back to the screen) and reload
 themselves when it changes. A test in `worker/` fails if it was forgotten.

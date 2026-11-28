@@ -1,15 +1,15 @@
 // Starts the website: loads shared data, shows the sign-in screen or the
 // requested section, and draws the menu.
-import { api } from './api.js';
-import { session } from './session.js';
-import { h, errorBox, toast } from './ui.js';
-import { signInView } from './views/signin.js';
-import { packView } from './views/pack.js';
-import { inventoryView } from './views/inventory.js';
-import { ordersView } from './views/orders.js';
-import { orderView } from './views/order.js';
-import { historyView } from './views/history.js';
-import { adminView } from './views/admin.js';
+import { api } from './api.js?v=7bac51916833';
+import { session } from './session.js?v=7bac51916833';
+import { h, errorBox, toast } from './ui.js?v=7bac51916833';
+import { signInView } from './views/signin.js?v=7bac51916833';
+import { packView } from './views/pack.js?v=7bac51916833';
+import { inventoryView } from './views/inventory.js?v=7bac51916833';
+import { ordersView } from './views/orders.js?v=7bac51916833';
+import { orderView } from './views/order.js?v=7bac51916833';
+import { historyView } from './views/history.js?v=7bac51916833';
+import { adminView } from './views/admin.js?v=7bac51916833';
 
 const app = document.getElementById('app');
 

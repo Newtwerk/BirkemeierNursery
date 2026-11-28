@@ -1,9 +1,9 @@
 // Inventory: what is physically in the yard right now, by variety.
-import { api } from '../api.js';
-import { session } from '../session.js';
-import { h, fmt, chip, toast, openDialog, field, newRequestId, textOn, boxesOf } from '../ui.js';
-import { buildXlsx } from '../xlsx.js';
-import { refresh, render } from '../app.js';
+import { api } from '../api.js?v=7bac51916833';
+import { session } from '../session.js?v=7bac51916833';
+import { h, fmt, chip, toast, openDialog, field, newRequestId, textOn, boxesOf } from '../ui.js?v=7bac51916833';
+import { buildXlsx } from '../xlsx.js?v=7bac51916833';
+import { refresh, render } from '../app.js?v=7bac51916833';
 
 const VIEW_KEY = 'nursery.inventoryView';
 
@@ -48,19 +48,14 @@ export async function inventoryView() {
       '“Total packed (2026)” counts every tree ever packed of that variety, including trees already delivered. ',
       'Trees for a custom box are taken out when its order is marked Packed. Bank boxes are taken out when their order is marked Delivered. ',
       '“Promised to orders” is the bank boxes on open orders plus the bank boxes that will be opened to fill custom boxes not packed yet. ',
-      '“Available bank boxes” is Total bank minus Promised to orders, counted for each box size, because a box of one size can’t be used for an order that needs another size. A red number means that size is short.',
+      '“Available bank boxes” is Total boxes in the yard minus Promised to orders, counted for each box size, because a box of one size can’t be used for an order that needs another size. A red number means that size is short.',
     ),
     h('p', { class: 'site-version' }, `Website version ${siteVersion()}`),
   );
 }
 
-const siteVersion = () => {
-  try {
-    return localStorage.getItem('nursery.siteVersion')?.slice(0, 7) || 'unknown';
-  } catch {
-    return 'unknown';
-  }
-};
+// The version stamp on this file's own address (see tools/stamp-version.mjs).
+const siteVersion = () => new URL(import.meta.url).searchParams.get('v')?.slice(0, 7) || 'unknown';
 
 // Daily packing: pick a day to see what was packed, by variety and entry,
 // plus a list of recent days with their totals. Days follow this phone's clock.
@@ -120,12 +115,12 @@ async function dailyView() {
       ...sizes.map((s) => [`${fmt(s.box_size)} box`, s.boxes, s.boxes * s.box_size]),
       ...(custom > 0 ? [['Custom', null, custom]] : []),
     ];
-    const rows = lines.map(([size, boxes, trees], i) =>
-      h('tr', { class: 'inv-row' + (i ? ' cont' : ''), style: tint },
-        h('td', {}, i === 0 ? chip(v) : ''), h('td', {}, size), num(boxes), num(trees)));
+    const rows = lines.map(([size, boxes, trees]) =>
+      h('tr', { class: 'inv-row', style: tint },
+        h('td', {}, chip(v)), h('td', {}, size), num(boxes), num(trees)));
     if (lines.length > 1) {
       rows.push(h('tr', { class: 'inv-row sub-total', style: tint },
-        h('td', {}, ''), h('td', {}, 'Total'), num(d.boxes), num(d.trees)));
+        h('td', {}, chip(v)), h('td', {}, 'Total'), num(d.boxes), num(d.trees)));
     }
     return rows;
   });
@@ -184,7 +179,7 @@ function exportXlsx(rows) {
     return '#' + [0, 2, 4].map((i) => Math.round(255 - (255 - parseInt(c.slice(i, i + 2), 16)) * amount).toString(16).padStart(2, '0')).join('');
   };
   const head = (v) => ({ v, bold: true, fill: '#2f5d34', color: '#ffffff', center: true });
-  const header = ['Variety', 'Color', 'Total bank (boxes)', 'Bank boxes promised to orders', 'Available bank boxes', 'Available trees', 'Bank boxes by size', 'Trees in opened boxes',
+  const header = ['Variety', 'Color', 'Total boxes in the yard', 'Bank boxes promised to orders', 'Available bank boxes', 'Available trees', 'Bank boxes by size', 'Trees in opened boxes',
     'Bank box trees promised to orders', 'Custom box trees still to pack', 'Total packed (2026)', 'Standard box size'].map(head);
   const lines = [header];
   for (const r of rows) {
@@ -347,7 +342,7 @@ function listView(rows) {
   return h(
     'table',
     { class: 'inv-list' },
-    h('thead', {}, h('tr', {}, h('th', {}, 'Variety'), h('th', {}, 'Total bank'), h('th', {}, 'Promised to orders'), h('th', { class: 'avail-bank' }, 'Available bank boxes'), h('th', {}, 'Available trees'), h('th', {}, 'Total packed (2026)'))),
+    h('thead', {}, h('tr', {}, h('th', {}, 'Variety'), h('th', {}, 'Total boxes in the yard'), h('th', {}, 'Promised to orders'), h('th', { class: 'avail-bank' }, 'Available bank boxes'), h('th', {}, 'Available trees'), h('th', {}, 'Total packed (2026)'))),
     body,
   );
 }
