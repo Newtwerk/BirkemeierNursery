@@ -20,14 +20,18 @@ export async function bootstrap(request, env) {
   });
 }
 
-// Trees in the yard per variety, plus what is promised to orders.
+// Trees in the yard per variety, plus what is promised to orders (Not Packed)
+// and what is in bank boxes waiting for pickup (Packed, not yet Delivered).
 export async function inventory(request, env) {
   const { results } = await env.DB.prepare(
     `SELECT v.id AS variety_id,
             COALESCE((SELECT SUM(l.quantity) FROM inventory_ledger l WHERE l.variety_id = v.id), 0) AS in_yard,
             COALESCE((SELECT SUM(ol.trees) FROM order_lines ol JOIN orders o ON o.id = ol.order_id
                        WHERE ol.variety_id = v.id AND ol.kind = 'bank'
-                         AND o.status IN ('not_packed','packed') AND o.deleted_at IS NULL), 0) AS reserved_bank,
+                         AND o.status = 'not_packed' AND o.deleted_at IS NULL), 0) AS reserved_bank,
+            COALESCE((SELECT SUM(ol.trees) FROM order_lines ol JOIN orders o ON o.id = ol.order_id
+                       WHERE ol.variety_id = v.id AND ol.kind = 'bank'
+                         AND o.status = 'packed' AND o.deleted_at IS NULL), 0) AS ready_bank,
             COALESCE((SELECT SUM(ol.trees) FROM order_lines ol JOIN orders o ON o.id = ol.order_id
                        WHERE ol.variety_id = v.id AND ol.kind = 'tote'
                          AND o.status = 'not_packed' AND o.deleted_at IS NULL), 0) AS totes_to_pack
@@ -39,12 +43,17 @@ export async function inventory(request, env) {
     `SELECT variety_id, box_size, SUM(boxes) AS boxes FROM inventory_ledger
       WHERE boxes IS NOT NULL GROUP BY variety_id, box_size HAVING SUM(boxes) != 0 ORDER BY box_size DESC`,
   ).all();
-  // Bank boxes promised to orders that are not delivered yet, by variety and size.
-  const reserved = await env.DB.prepare(
-    `SELECT ol.variety_id, ol.box_size, SUM(ol.boxes) AS boxes FROM order_lines ol JOIN orders o ON o.id = ol.order_id
-      WHERE ol.kind = 'bank' AND o.status IN ('not_packed','packed') AND o.deleted_at IS NULL
-      GROUP BY ol.variety_id, ol.box_size ORDER BY ol.box_size DESC`,
-  ).all();
+  // Bank boxes for orders that are not delivered yet, by variety and size:
+  // "promised" while the order is Not Packed, "ready for pickup" once it is Packed.
+  const forOrders = (status) =>
+    env.DB.prepare(
+      `SELECT ol.variety_id, ol.box_size, SUM(ol.boxes) AS boxes FROM order_lines ol JOIN orders o ON o.id = ol.order_id
+        WHERE ol.kind = 'bank' AND o.status = ? AND o.deleted_at IS NULL
+        GROUP BY ol.variety_id, ol.box_size ORDER BY ol.box_size DESC`,
+    )
+      .bind(status)
+      .all();
+  const [reserved, ready] = await Promise.all([forOrders('not_packed'), forOrders('packed')]);
   const group = (rows) => {
     const m = {};
     for (const r of rows) (m[r.variety_id] ||= []).push({ box_size: r.box_size, boxes: r.boxes });
@@ -52,8 +61,9 @@ export async function inventory(request, env) {
   };
   const inYard = group(boxes.results);
   const promised = group(reserved.results);
+  const readyBoxes = group(ready.results);
   return json({
-    inventory: results.map((r) => ({ ...r, bank_boxes: inYard[r.variety_id] || [], reserved_boxes: promised[r.variety_id] || [] })),
+    inventory: results.map((r) => ({ ...r, bank_boxes: inYard[r.variety_id] || [], reserved_boxes: promised[r.variety_id] || [], ready_boxes: readyBoxes[r.variety_id] || [] })),
   });
 }
 

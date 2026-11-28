@@ -90,12 +90,14 @@ test('Main scenario: pack, order, packed, delivered', async () => {
   assert.equal(inv.reserved_bank, 1000);
   assert.equal(inv.totes_to_pack, 200);
 
-  // 5-7. Packed: minus 200, bank boxes still in the yard.
+  // 5-7. Packed: minus 200, bank boxes still in the yard, now "ready for pickup" instead of promised.
   let r = await call('Nancy', 'PUT', `/api/orders/${orderId}`, { version: 1, status: 'packed' });
   assert.equal(r.status, 200);
   inv = await yard('McDonald');
   assert.equal(inv.in_yard, 1800);
-  assert.equal(inv.reserved_bank, 1000);
+  assert.equal(inv.reserved_bank, 0);
+  assert.equal(inv.ready_bank, 1000);
+  assert.deepEqual(inv.ready_boxes, [{ box_size: 500, boxes: 2 }]);
   assert.equal(inv.totes_to_pack, 0);
 
   // Same click again with the old version: rejected, no second deduction.
@@ -109,6 +111,7 @@ test('Main scenario: pack, order, packed, delivered', async () => {
   inv = await yard('McDonald');
   assert.equal(inv.in_yard, 800);
   assert.equal(inv.reserved_bank, 0);
+  assert.equal(inv.ready_bank, 0);
 
   // 11. History shows the three records.
   const h = await call('Nancy', 'GET', `/api/history?variety_id=${ids.McDonald}`);

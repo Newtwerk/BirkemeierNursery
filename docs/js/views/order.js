@@ -20,6 +20,7 @@ function statusEffect(lines, from, to) {
       .join(', ');
     if (!isOut(kind, from) && isOut(kind, to)) out.push(`Takes ${fmt(trees)} ${what} out of the yard (${list}).`);
     else if (isOut(kind, from) && !isOut(kind, to)) out.push(`Returns ${fmt(trees)} ${what} to the yard (${list}).`);
+    else if (kind === 'bank' && to === 'packed') out.push(`Bank boxes (${list}) stay in yard inventory, marked Ready for pickup, until the order is Delivered.`);
     else if (kind === 'bank' && !isOut(kind, to)) out.push(`Bank boxes (${list}) stay in yard inventory until the order is Delivered.`);
   }
   return out.length ? out : ['No change to yard inventory.'];
