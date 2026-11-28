@@ -1,5 +1,6 @@
 // Customer orders: create, edit, change status, delete (only before packing).
 import { planBoxes } from '../box-plan.js';
+import { deleteOldNotes } from './voice.js';
 import { json, HttpError, readJson, isUniqueViolation, nowIso } from '../http.js';
 import { requireAny } from '../auth.js';
 import { wholeNumber, text, optionalDate, requestId } from '../validate.js';
@@ -273,6 +274,7 @@ export async function deliveryAlerts(request, env) {
     `SELECT t.*, e.name AS employee_name FROM tote_returns t JOIN employees e ON e.id = t.employee_id
       WHERE t.unseen = 1 ORDER BY t.id DESC`,
   ).all();
+  await deleteOldNotes(env);
   const voice = await env.DB.prepare(
     `SELECT n.id, n.seconds, n.created_at, e.name AS employee_name FROM voice_notes n
        JOIN employees e ON e.id = n.employee_id WHERE n.unseen = 1 ORDER BY n.id DESC`,

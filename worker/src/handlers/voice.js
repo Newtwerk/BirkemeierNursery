@@ -6,6 +6,14 @@ import { wholeNumber, requestId } from '../validate.js';
 const MAX_BYTES = 1_500_000; // about 3 minutes of phone-quality speech; D1 rows hold up to 2 MB
 const MAX_SECONDS = 180;
 
+// Voice notes are kept for 7 days, then deleted to keep the database small. This runs
+// whenever voice notes or alerts are looked at or a new note is sent, so no scheduled job
+// (or anything to set up) is needed.
+export const KEEP_DAYS = 7;
+export function deleteOldNotes(env) {
+  return env.DB.prepare(`DELETE FROM voice_notes WHERE created_at < strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-${KEEP_DAYS} days')`).run();
+}
+
 function toBase64(bytes) {
   let s = '';
   for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
@@ -14,6 +22,7 @@ function toBase64(bytes) {
 
 // GET /api/voice-notes — the list, without the sound itself.
 export async function listNotes(request, env) {
+  await deleteOldNotes(env);
   const { results } = await env.DB.prepare(
     `SELECT n.id, n.employee_id, n.mime, n.seconds, n.created_at, n.unseen, e.name AS employee_name
        FROM voice_notes n JOIN employees e ON e.id = n.employee_id ORDER BY n.id DESC LIMIT 100`,
@@ -47,6 +56,7 @@ export async function createNote(request, env, employee) {
   } catch {
     throw new HttpError(400, 'The recording could not be read.');
   }
+  await deleteOldNotes(env);
   try {
     await env.DB.batch([
       env.DB.prepare('INSERT INTO voice_notes (employee_id, audio, mime, seconds, request_id) VALUES (?, ?, ?, ?, ?)')

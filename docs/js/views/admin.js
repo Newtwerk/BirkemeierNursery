@@ -1,8 +1,8 @@
 // Settings (Tyler only): varieties, employees, general settings.
-import { api } from '../api.js?v=5d2c67d53e17';
-import { session } from '../session.js?v=5d2c67d53e17';
-import { h, toast, field, chip, formatWhen, noTimes } from '../ui.js?v=5d2c67d53e17';
-import { refresh } from '../app.js?v=5d2c67d53e17';
+import { api } from '../api.js?v=85b824863f58';
+import { session } from '../session.js?v=85b824863f58';
+import { h, toast, field, chip, formatWhen, noTimes } from '../ui.js?v=85b824863f58';
+import { refresh } from '../app.js?v=85b824863f58';
 
 async function saveWith(button, action, message) {
   button.disabled = true;

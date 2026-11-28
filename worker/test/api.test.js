@@ -558,6 +558,10 @@ test('Voice notes for Nancy, and Rich gets the simple screen', async () => {
   assert.equal((await call('Rich', 'POST', `/api/voice-notes/${notes[0].id}/seen`, {})).status, 403);
   assert.equal((await call('Nancy', 'POST', `/api/voice-notes/${notes[0].id}/seen`, {})).status, 200);
   assert.equal((await call('Nancy', 'GET', '/api/delivery-alerts')).body.voice.length, 0);
+  // Notes older than 7 days are deleted automatically.
+  wrangler(['d1', 'execute', 'birkemeier-nursery', '--local', '--command',
+    `UPDATE voice_notes SET created_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-8 days') WHERE id = ${notes[0].id}`]);
+  assert.equal((await call('Nancy', 'GET', '/api/voice-notes')).body.notes.length, 0);
 });
 
 test('Clearing history (runs last: it empties the test database)', async () => {

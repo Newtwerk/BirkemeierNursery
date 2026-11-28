@@ -1,9 +1,9 @@
 // All voice notes for Nancy, newest first, each with a player.
-import { api } from '../api.js?v=5d2c67d53e17';
-import { session } from '../session.js?v=5d2c67d53e17';
-import { h, toast, formatWhen } from '../ui.js?v=5d2c67d53e17';
-import { render } from '../app.js?v=5d2c67d53e17';
-import { voicePlayer } from './home.js?v=5d2c67d53e17';
+import { api } from '../api.js?v=85b824863f58';
+import { session } from '../session.js?v=85b824863f58';
+import { h, toast, formatWhen } from '../ui.js?v=85b824863f58';
+import { render } from '../app.js?v=85b824863f58';
+import { voicePlayer } from './home.js?v=85b824863f58';
 
 export async function voiceNotesView() {
   const { notes } = await api.voiceNotes();
@@ -39,5 +39,6 @@ export async function voiceNotesView() {
   return h('section', { class: 'voice-notes' },
     h('a', { href: '#/orders', class: 'link' }, '← All orders'),
     h('h1', {}, 'Voice notes'),
+    h('p', { class: 'muted small' }, 'Voice notes are kept for 7 days, then deleted automatically.'),
     notes.length ? h('ul', { class: 'plain' }, notes.map(row)) : h('p', { class: 'muted center' }, 'No voice notes yet.'));
 }
