@@ -82,7 +82,7 @@ function listView(rows) {
   return h(
     'table',
     { class: 'inv-list' },
-    h('thead', {}, h('tr', {}, h('th', {}, 'Variety'), h('th', {}, 'Trees'), h('th', {}, 'Full boxes'), h('th', {}, 'Not promised'))),
+    h('thead', {}, h('tr', {}, h('th', {}, 'Variety'), h('th', {}, 'Trees'), h('th', {}, 'Bank boxes'), h('th', {}, 'Not promised'))),
     body,
   );
 }
@@ -99,7 +99,8 @@ function boxTable(boxes, reservedBoxes, loose, opened) {
   if (loose < 0) {
     rows.push(h('tr', { class: 'neg' }, h('td', { colSpan: 2 }, 'Missing trees'), h('td', {}, fmt(loose)), h('td', {}, '')));
   } else if (loose > 0) {
-    const label = opened ? (opened === 1 ? 'Opened box' : `${opened} opened boxes`) : 'Loose trees';
+    // Trees outside full bank boxes: what is left in opened boxes (custom boxes are filled from them).
+    const label = opened > 1 ? `${opened} opened boxes` : 'Opened box';
     rows.push(h('tr', { class: 'muted' }, h('td', { colSpan: 2 }, label), h('td', {}, fmt(loose)), h('td', {}, '')));
   }
   if (!rows.length) return h('p', { class: 'muted small' }, 'No bank boxes in the yard.');

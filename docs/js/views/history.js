@@ -1,7 +1,7 @@
 // History: every change to yard inventory, newest first, plus other changes.
 import { api } from '../api.js';
 import { session } from '../session.js';
-import { h, fill, fmt, chip, signed, formatWhen, openDialog, field, varietySelect, newRequestId, toast } from '../ui.js';
+import { h, fill, fmt, chip, dot, signed, formatWhen, openDialog, field, varietySelect, newRequestId, toast } from '../ui.js';
 import { render } from '../app.js';
 
 export async function historyView(params) {
@@ -42,10 +42,17 @@ export async function historyView(params) {
   }, session.varieties);
   filter.options[0].textContent = 'All varieties';
 
-  const list = h('ul', { class: 'plain history-list' });
+  const body = h('tbody');
+  const table = h(
+    'table',
+    { class: 'hist-table' },
+    h('colgroup', {}, h('col', { class: 'c-when' }), h('col', { class: 'c-var' }), h('col', { class: 'c-num' }), h('col', { class: 'c-who' }), h('col')),
+    h('thead', {}, h('tr', {}, h('th', {}, 'When'), h('th', {}, 'Variety'), h('th', { class: 'num' }, 'Trees'), h('th', {}, 'Who'), h('th', {}, 'What'))),
+    body,
+  );
   const moreBtn = h('button', { class: 'btn', onclick: loadMore }, 'Show older');
   function append(items) {
-    for (const r of items) list.append(row(r));
+    for (const r of items) body.append(...row(r));
   }
   async function loadMore() {
     moreBtn.disabled = true;
@@ -62,40 +69,128 @@ export async function historyView(params) {
   append(rows);
   moreBtn.hidden = !data.more;
 
+  const admin = session.can('is_admin');
   fill(root,
     tabs,
-    h('div', { class: 'toolbar' }, field('Variety', filter)),
+    h('div', { class: 'toolbar' }, field('Variety', filter),
+      admin && h('button', { class: 'btn small danger-outline', onclick: clearHistory }, 'Clear history…')),
     variety &&
       h('div', { class: 'card total-card' }, chip(variety), h('span', {}, ' in the yard now: '), h('strong', {}, fmt(data.total)),
         h('p', { class: 'muted small' }, 'This total is the sum of every row below (added minus removed).')),
-    rows.length ? list : h('p', { class: 'muted center' }, 'No inventory changes yet.'),
+    rows.length
+      ? [h('p', { class: 'muted small hist-tip' }, 'Tap a line for details' + (admin ? ', Fix or Delete.' : ' or to fix it.')), h('div', { class: 'hist-wrap' }, table)]
+      : h('p', { class: 'muted center' }, 'No inventory changes yet.'),
     moreBtn,
   );
   return root;
 }
 
+// "8:27a" for today, "11/27" for older days (full date and time when the row is opened).
+function shortWhen(iso) {
+  const d = new Date(iso);
+  const today = new Date();
+  if (d.toDateString() === today.toDateString()) {
+    return d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }).replace(/\s?([AP])M/i, (_, x) => x.toLowerCase());
+  }
+  const opts = { month: 'numeric', day: 'numeric' };
+  if (d.getFullYear() !== today.getFullYear()) opts.year = '2-digit';
+  return d.toLocaleDateString([], opts);
+}
+
+// Shorter wording for the one-line view; the full text shows when the row is opened.
+function shortWhat(r) {
+  const d = r.description || '';
+  if (r.kind === 'packed') return d.replace(/ = [\d,]+ trees$/, '').replace(/(\d) × (\d)/, '$1×$2').replace(/ trees \(custom quantity\)$/, ' (custom)');
+  return d.replace(/^Inventory adjustment/, 'Adjustment');
+}
+
+// One compact line per change. Tap a line to see everything about it.
 function row(r) {
-  const canFix = (r.kind === 'packed' || r.kind === 'pack_correction') && r.packing_entry_id && !r.superseded_by && session.can('can_pack');
-  return h(
-    'li',
-    { class: r.superseded_by ? 'struck-row' : '' },
-    h('span', { class: 'when' }, `${formatWhen(r.created_at)} · ${r.employee_name}`),
+  const isPacking = !!r.packing_entry_id;
+  const canFix = (r.kind === 'packed' || r.kind === 'pack_correction') && isPacking && !r.superseded_by && session.can('can_pack');
+  const canDelete = session.can('is_admin') && (isPacking || r.kind === 'adjustment');
+  const v = session.variety(r.variety_id);
+  const detail = h(
+    'tr',
+    { class: 'hist-detail', hidden: true },
     h(
-      'div',
-      { class: 'hist-main' },
-      chip(session.variety(r.variety_id)),
-      h('strong', { class: 'qty ' + (r.quantity < 0 ? 'neg' : 'pos') }, `${signed(r.quantity)} trees`),
-      h('span', {}, r.description),
-    ),
-    h(
-      'div',
-      { class: 'hist-extra' },
-      r.order_id && h('a', { href: `#/orders/${r.order_id}`, class: 'link' }, `Order: ${r.customer_name}`),
-      r.superseded_by && h('small', { class: 'muted' }, 'This entry was corrected (see the correction above).'),
-      r.entry_note && h('small', { class: 'muted' }, `Reason: ${r.entry_note}`),
-      canFix && h('button', { class: 'btn small', onclick: () => fixEntry(r) }, 'Fix this entry'),
+      'td',
+      { colspan: 5 },
+      h('div', {}, h('strong', {}, formatWhen(r.created_at)), ` · ${r.employee_name}`),
+      h('div', {}, r.description),
+      r.superseded_by && h('div', { class: 'muted' }, 'This entry was corrected (see the newer row).'),
+      r.entry_note && h('div', { class: 'muted' }, `Reason: ${r.entry_note}`),
+      (r.order_id || canFix || canDelete) &&
+        h(
+          'div',
+          { class: 'hist-acts' },
+          r.order_id && h('a', { href: `#/orders/${r.order_id}`, class: 'btn small' }, `Open order: ${r.customer_name}`),
+          canFix && h('button', { class: 'btn small', onclick: () => fixEntry(r) }, 'Fix this entry'),
+          canDelete && h('button', { class: 'btn small danger-outline', onclick: () => deleteEntry(r) }, 'Delete'),
+        ),
     ),
   );
+  const line = h(
+    'tr',
+    {
+      class: 'hist-line' + (r.superseded_by ? ' struck-row' : ''),
+      onclick: () => {
+        detail.hidden = !detail.hidden;
+        line.classList.toggle('open', !detail.hidden);
+      },
+    },
+    h('td', { class: 'when' }, shortWhen(r.created_at)),
+    h('td', { class: 'var' }, dot(v), v ? v.name : r.variety_name),
+    h('td', { class: 'num ' + (r.quantity < 0 ? 'neg' : r.quantity > 0 ? 'pos' : '') }, r.quantity ? signed(r.quantity) : 'Opened'),
+    h('td', { class: 'who' }, r.employee_name),
+    h('td', { class: 'what' }, shortWhat(r)),
+  );
+  return [line, detail];
+}
+
+// Administrators only. Deletes a packing entry (with its fixes) or a manual adjustment.
+async function deleteEntry(r) {
+  const isPacking = !!r.packing_entry_id;
+  const ok = await openDialog({
+    title: 'Delete this entry?',
+    body: [
+      h('p', {}, h('strong', {}, `${r.employee_name}: ${r.description}`)),
+      h('p', { class: 'muted small' }, isPacking
+        ? 'The packing entry and any fixes to it are removed, and their trees come off the yard total. This cannot be undone. A note is kept under "Other changes".'
+        : 'The adjustment is removed and the yard total goes back. This cannot be undone. A note is kept under "Other changes".'),
+    ],
+    confirmLabel: 'Delete',
+    danger: true,
+    onConfirm: () => api.deleteHistory(r.id),
+  });
+  if (ok) toast('Entry deleted');
+  render();
+}
+
+// Administrators only. Clears packing history, or everything to start fresh.
+async function clearHistory() {
+  let scope = 'packing';
+  const option = (value, title, text) =>
+    h('label', { class: 'radio-card' },
+      h('input', { type: 'radio', name: 'scope', value, checked: value === scope, onchange: () => (scope = value) }),
+      h('span', {}, h('strong', {}, title), h('br'), h('small', { class: 'muted' }, text)));
+  const confirmBox = h('input', { type: 'text', autocapitalize: 'characters', autocomplete: 'off', placeholder: 'CLEAR' });
+  const ok = await openDialog({
+    title: 'Clear history',
+    body: [
+      option('packing', 'Packing history only', 'Removes every packing entry and fix. Their trees come off the yard totals. Orders and manual adjustments stay.'),
+      option('everything', 'Everything (start fresh)', 'Removes all packing, orders, adjustments and changes. Every variety goes back to 0 trees. Employees, varieties and settings stay.'),
+      field('Type CLEAR to confirm', confirmBox, 'This cannot be undone.'),
+    ],
+    confirmLabel: 'Clear',
+    danger: true,
+    onConfirm: () => {
+      if (confirmBox.value.trim().toUpperCase() !== 'CLEAR') throw new Error('Type CLEAR in the box to confirm.');
+      return api.clearHistory(scope);
+    },
+  });
+  if (ok) toast('History cleared');
+  render();
 }
 
 // Correcting a packing entry: the original stays in History, and the difference

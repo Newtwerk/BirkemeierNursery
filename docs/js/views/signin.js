@@ -1,6 +1,7 @@
 // "Who are you?" — tap your name.
 import { session } from '../session.js';
-import { h } from '../ui.js';
+import { api } from '../api.js';
+import { h, field, openDialog } from '../ui.js';
 
 function roleText(e) {
   if (e.is_admin) return 'Administrator';
@@ -26,8 +27,13 @@ export function signInView(onDone) {
             'button',
             {
               class: 'name-btn',
-              onclick: () => {
-                session.signIn(e.id);
+              onclick: async () => {
+                let token = null;
+                if (e.is_admin) {
+                  token = await askPassword(e);
+                  if (!token) return;
+                }
+                session.signIn(e.id, token);
                 session.employee = e;
                 onDone();
               },
@@ -38,4 +44,16 @@ export function signInView(onDone) {
         ),
     ),
   );
+}
+
+// Administrators type their password. Returns the server's admin pass, or null if cancelled.
+function askPassword(e) {
+  const input = h('input', { type: 'password', inputMode: 'numeric', autocomplete: 'current-password', required: true });
+  setTimeout(() => input.focus(), 50);
+  return openDialog({
+    title: `Password for ${e.name}`,
+    body: field('Password', input),
+    confirmLabel: 'Sign in',
+    onConfirm: async () => (await api.login(e.id, input.value)).admin_token,
+  });
 }

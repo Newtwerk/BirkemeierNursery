@@ -6,14 +6,19 @@ import * as general from './handlers/general.js';
 import * as packing from './handlers/packing.js';
 import * as orders from './handlers/orders.js';
 import * as admin from './handlers/admin.js';
+import * as cleanup from './handlers/cleanup.js';
+import * as login from './handlers/login.js';
 
 // [method, path pattern, handler, needs a signed-in employee?]
 const routes = [
   ['GET', '/api/bootstrap', general.bootstrap, false],
+  ['POST', '/api/login', login.adminLogin, false],
   ['GET', '/api/inventory', general.inventory, true],
   ['POST', '/api/inventory/adjust', general.adjustInventory, true],
   ['GET', '/api/history', general.history, true],
   ['GET', '/api/changes', general.changeLog, true],
+  ['DELETE', '/api/history/:id', cleanup.deleteRow, true],
+  ['POST', '/api/history/clear', cleanup.clear, true],
 
   ['GET', '/api/packing/mine', packing.myEntries, true],
   ['POST', '/api/packing', packing.createEntry, true],
@@ -49,7 +54,7 @@ function corsHeaders(request, env) {
     ? {
         'Access-Control-Allow-Origin': origin,
         'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, OPTIONS',
-        'Access-Control-Allow-Headers': 'Content-Type, X-Employee-Id',
+        'Access-Control-Allow-Headers': 'Content-Type, X-Employee-Id, X-Admin-Token',
         'Access-Control-Max-Age': '86400',
         Vary: 'Origin',
       }
@@ -77,7 +82,7 @@ export default {
       response = await handle(request, env);
     } catch (err) {
       if (err instanceof HttpError) {
-        response = json({ error: err.message }, err.status);
+        response = json(err.code ? { error: err.message, code: err.code } : { error: err.message }, err.status);
       } else {
         console.error(err);
         response = json({ error: 'Something went wrong on the server. Nothing was saved. Please try again.' }, 500);

@@ -12,13 +12,14 @@ const BASE = `http://127.0.0.1:${PORT}`;
 const persist = mkdtempSync(join(tmpdir(), 'nursery-test-'));
 let server;
 let ids = {};
+let adminToken = null;
 
 const wrangler = (args) =>
   execFileSync('npx', ['wrangler', ...args, '--persist-to', persist], { stdio: 'pipe', cwd: new URL('..', import.meta.url) });
 
 before(async () => {
   wrangler(['d1', 'migrations', 'apply', 'birkemeier-nursery', '--local']);
-  server = spawn('npx', ['wrangler', 'dev', '--port', String(PORT), '--ip', '127.0.0.1', '--persist-to', persist], {
+  server = spawn('npx', ['wrangler', 'dev', '--port', String(PORT), '--ip', '127.0.0.1', '--persist-to', persist, '--var', 'ADMIN_PASSWORD:test-pass'], {
     cwd: new URL('..', import.meta.url),
     stdio: 'pipe',
     detached: true,
@@ -33,6 +34,12 @@ before(async () => {
   const boot = await (await fetch(`${BASE}/api/bootstrap`)).json();
   for (const e of boot.employees) ids[e.name] = e.id;
   for (const v of boot.varieties) ids[v.name] = v.id;
+  const login = await fetch(`${BASE}/api/login`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ employee_id: ids.Tyler, password: 'test-pass' }),
+  });
+  adminToken = (await login.json()).admin_token;
 });
 
 after(() => {
@@ -46,7 +53,11 @@ const rid = () => `test-${Date.now()}-${n++}-${Math.random().toString(36).slice(
 async function call(who, method, path, body) {
   const res = await fetch(BASE + path, {
     method,
-    headers: { 'content-type': 'application/json', ...(who ? { 'X-Employee-Id': String(ids[who]) } : {}) },
+    headers: {
+      'content-type': 'application/json',
+      ...(who ? { 'X-Employee-Id': String(ids[who]) } : {}),
+      ...(who === 'Tyler' ? { 'X-Admin-Token': adminToken } : {}),
+    },
     body: body ? JSON.stringify(body) : undefined,
   });
   return { status: res.status, body: await res.json() };
@@ -104,6 +115,7 @@ test('Main scenario: pack, order, packed, delivered', async () => {
   const kinds = h.body.rows.map((x) => [x.kind, x.quantity, x.employee_name]).reverse();
   assert.deepEqual(kinds, [
     ['packed', 2000, 'Trent'],
+    ['box_opened', 0, 'Nancy'],
     ['totes_packed', -200, 'Nancy'],
     ['bank_delivered', -1000, 'Nancy'],
   ]);
@@ -196,7 +208,7 @@ test('Changing an order after it was packed adjusts inventory with a record', as
   await call('Nancy', 'PUT', `/api/orders/${o.body.id}`, { version: 3, status: 'not_packed' });
   assert.equal((await yard('Yamhill')).in_yard, 1000);
   const detail = await call('Nancy', 'GET', `/api/orders/${o.body.id}`);
-  assert.deepEqual(detail.body.ledger.map((l) => l.quantity).reverse(), [-200, -100, 300]);
+  assert.deepEqual(detail.body.ledger.filter((l) => l.kind !== 'box_opened').map((l) => l.quantity).reverse(), [-200, -100, 300]);
   assert.ok(detail.body.changes.some((c) => c.description.includes('Contents changed')));
   // Now it can be deleted.
   const del = await call('Nancy', 'DELETE', `/api/orders/${o.body.id}`, { version: 4 });
@@ -308,4 +320,103 @@ test('Bank boxes are counted by their real size', async () => {
   });
   assert.equal(adj.status, 200);
   assert.deepEqual(await boxesOf('Theta'), { 500: 4 });
+});
+
+test('Opening bank boxes for custom boxes', async () => {
+  const boxesOf = async (name) =>
+    Object.fromEntries((await yard(name)).bank_boxes.map((b) => [b.box_size, b.boxes]));
+  // Two sizes of Newbie (added by the permissions test) in the yard.
+  const v = (await (await fetch(`${BASE}/api/bootstrap`)).json()).varieties.find((x) => x.name === 'Newbie').id;
+  ids.Newbie = v;
+  await call('Tyler', 'POST', '/api/packing', { request_id: rid(), variety_id: v, box_size: 500, boxes: 2 });
+  await call('Tyler', 'POST', '/api/packing', { request_id: rid(), variety_id: v, box_size: 400, boxes: 2 });
+  const order = async (trees) =>
+    (await call('Nancy', 'POST', '/api/orders', { request_id: rid(), customer_name: 'C', lines: [{ kind: 'tote', variety_id: v, trees }] })).body.id;
+
+  // 300 trees, person says a 400 box was opened: 100 left in it.
+  const a = await order(300);
+  await call('Nancy', 'PUT', `/api/orders/${a}`, { version: 1, status: 'packed', open_box_sizes: { [v]: 400 } });
+  assert.deepEqual(await boxesOf('Newbie'), { 500: 2, 400: 1 });
+  // 50 more: comes out of the opened box, nothing new opened.
+  const b = await order(50);
+  await call('Nancy', 'PUT', `/api/orders/${b}`, { version: 1, status: 'packed' });
+  assert.deepEqual(await boxesOf('Newbie'), { 500: 2, 400: 1 });
+  // 100 more: 50 left in the open box, so one more box opens; nothing chosen, standard size (600 for Newbie) not present, so the largest (500).
+  const c = await order(100);
+  await call('Nancy', 'PUT', `/api/orders/${c}`, { version: 1, status: 'packed' });
+  assert.deepEqual(await boxesOf('Newbie'), { 500: 1, 400: 1 });
+  assert.equal((await yard('Newbie')).in_yard, 1800 - 450);
+  const h = await call('Nancy', 'GET', `/api/history?order_id=${a}`);
+  assert.ok(h.body.rows.some((r) => r.kind === 'box_opened' && r.description.startsWith('Opened 1 bank box of 400')));
+  // Moving an order back does not double-count or break box numbers.
+  await call('Nancy', 'PUT', `/api/orders/${c}`, { version: 2, status: 'not_packed' });
+  assert.equal((await yard('Newbie')).in_yard, 1800 - 350);
+  assert.deepEqual(await boxesOf('Newbie'), { 500: 1, 400: 1 });
+});
+
+test('Administrator password', async () => {
+  const post = (body) =>
+    fetch(`${BASE}/api/login`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+  assert.ok(adminToken, 'right password gives an admin pass');
+  assert.equal((await post({ employee_id: ids.Tyler, password: 'wrong' })).status, 401);
+  assert.equal((await post({ employee_id: ids.Trent, password: 'test-pass' })).status, 400);
+  // Without a pass, or with a made-up one, Tyler is turned away.
+  const as = (token) =>
+    fetch(`${BASE}/api/inventory`, { headers: { 'X-Employee-Id': String(ids.Tyler), ...(token ? { 'X-Admin-Token': token } : {}) } });
+  const none = await as(null);
+  assert.equal(none.status, 401);
+  assert.equal((await none.json()).code, 'password');
+  const [id, exp] = adminToken.split('.');
+  assert.equal((await as(`${id}.${Number(exp) + 1000}.${adminToken.split('.')[2]}`)).status, 401);
+  assert.equal((await as(adminToken)).status, 200);
+  // Packers are not affected.
+  assert.equal((await call('Trent', 'GET', '/api/inventory')).status, 200);
+  // The lock-out state is never sent to the website.
+  const boot = await (await fetch(`${BASE}/api/bootstrap`)).json();
+  assert.ok(!Object.keys(boot.settings).some((k) => k.startsWith('_')));
+});
+
+test('Deleting history entries (administrator only)', async () => {
+  const before = (await yard('York')).in_yard;
+  await call('Loren', 'POST', '/api/packing', { request_id: rid(), variety_id: ids.York, box_size: 500, boxes: 3 });
+  const entry = (await call('Loren', 'GET', '/api/packing/mine')).body.recent[0];
+  await call('Loren', 'POST', `/api/packing/${entry.id}/correct`, { request_id: rid(), variety_id: ids.York, box_size: 500, boxes: 2 });
+  assert.equal((await yard('York')).in_yard, before + 1000);
+  const rows = (await call('Tyler', 'GET', `/api/history?variety_id=${ids.York}`)).body.rows;
+  const fixRow = rows.find((r) => r.kind === 'pack_correction');
+  // Packers and office staff cannot delete.
+  assert.equal((await call('Loren', 'DELETE', `/api/history/${fixRow.id}`)).status, 403);
+  assert.equal((await call('Nancy', 'DELETE', `/api/history/${fixRow.id}`)).status, 403);
+  // Deleting the fix row deletes the whole entry; the trees leave the total.
+  const del = await call('Tyler', 'DELETE', `/api/history/${fixRow.id}`);
+  assert.equal(del.status, 200);
+  assert.equal(del.body.trees, 1000);
+  assert.equal((await yard('York')).in_yard, before);
+  assert.equal((await call('Tyler', 'DELETE', `/api/history/${fixRow.id}`)).status, 404);
+  const changes = (await call('Tyler', 'GET', '/api/changes')).body.rows;
+  assert.match(changes[0].description, /Deleted Loren's packing entry #\d+ and its fixes \(1,000 York trees/);
+  // A manual adjustment can be deleted.
+  await call('Nancy', 'POST', '/api/inventory/adjust', { request_id: rid(), variety_id: ids.York, quantity: -7, reason: 'test' });
+  const adj = (await call('Tyler', 'GET', `/api/history?variety_id=${ids.York}`)).body.rows[0];
+  assert.equal((await call('Tyler', 'DELETE', `/api/history/${adj.id}`)).status, 200);
+  assert.equal((await yard('York')).in_yard, before);
+  // Rows from orders cannot be deleted here.
+  const orderRow = (await call('Tyler', 'GET', '/api/history')).body.rows.find((r) => r.order_id);
+  assert.equal((await call('Tyler', 'DELETE', `/api/history/${orderRow.id}`)).status, 400);
+});
+
+test('Clearing history (runs last: it empties the test database)', async () => {
+  assert.equal((await call('Nancy', 'POST', '/api/history/clear', { scope: 'everything', confirm: 'CLEAR' })).status, 403);
+  assert.equal((await call('Tyler', 'POST', '/api/history/clear', { scope: 'packing', confirm: 'nope' })).status, 400);
+  const ordersBefore = (await call('Tyler', 'GET', '/api/orders')).body.orders.length;
+  assert.equal((await call('Tyler', 'POST', '/api/history/clear', { scope: 'packing', confirm: 'CLEAR' })).status, 200);
+  const h = (await call('Tyler', 'GET', '/api/history')).body.rows;
+  assert.ok(h.length > 0 && h.every((r) => !r.packing_entry_id));
+  assert.equal((await call('Tyler', 'GET', '/api/orders')).body.orders.length, ordersBefore);
+  assert.equal((await call('Tyler', 'POST', '/api/history/clear', { scope: 'everything', confirm: 'CLEAR' })).status, 200);
+  assert.equal((await call('Tyler', 'GET', '/api/history')).body.rows.length, 0);
+  assert.equal((await call('Tyler', 'GET', '/api/orders')).body.orders.length, 0);
+  const inv = (await call('Tyler', 'GET', '/api/inventory')).body.inventory;
+  assert.ok(inv.every((r) => r.in_yard === 0 && r.bank_boxes.length === 0));
+  assert.equal((await call('Tyler', 'GET', '/api/changes')).body.rows.length, 1);
 });

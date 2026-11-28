@@ -43,6 +43,7 @@ async function loadShared() {
   session.varieties = data.varieties;
   session.settings = data.settings;
   session.employee = data.employees.find((e) => e.id === session.employeeId && e.active) || null;
+  if (session.employee?.is_admin && !session.adminToken) session.employee = null;
   if (!session.employee) session.signOut();
   document.getElementById('brand').textContent = session.settings.site_name || 'Birkemeier Nursery';
   document.title = session.settings.site_name || 'Birkemeier Nursery';
@@ -113,6 +114,11 @@ document.getElementById('switch').addEventListener('click', () => {
   render();
 });
 window.addEventListener('hashchange', render);
+window.addEventListener('nursery:signed-out', () => {
+  document.querySelectorAll('dialog').forEach((d) => d.remove());
+  toast('Please sign in again with your password.', 'error');
+  render();
+});
 // Coming back to the website after a while (e.g. phone was in a pocket): get fresh data.
 let hiddenAt = 0;
 document.addEventListener('visibilitychange', () => {
