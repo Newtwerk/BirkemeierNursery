@@ -50,7 +50,7 @@ function card(r) {
     h(
       'div',
       { class: 'inv-boxes' },
-      `${fmt(fullBoxes)} full box${fullBoxes === 1 ? '' : 'es'}`,
+      `${fmt(fullBoxes)} full bank box${fullBoxes === 1 ? '' : 'es'}`,
       leftover ? ` + ${fmt(leftover)} trees` : '',
       h('span', { class: 'muted' }, ` · ${fmt(size)} per box`),
     ),
