@@ -13,9 +13,6 @@ export async function inventoryView() {
     .map((r) => ({ ...r, variety: session.variety(r.variety_id) }))
     .filter((r) => r.variety && (r.variety.active || r.in_yard || r.reserved_bank || r.totes_to_pack));
 
-  const sum = (k) => rows.reduce((s, r) => s + r[k], 0);
-  const totalYard = sum('in_yard');
-  const totalPacked = sum('total_packed');
 
   // "List" fits every variety on one phone screen; "Details" shows the full cards.
   // The choice is remembered on this phone or computer.
@@ -36,12 +33,6 @@ export async function inventoryView() {
     h('h1', { class: 'page-title' }, 'Available Totebox Inventory'),
     h(
       'div',
-      { class: 'summary two' },
-      h('div', {}, h('span', { class: 'label' }, 'Available trees'), h('strong', {}, fmt(totalYard))),
-      h('div', {}, h('span', { class: 'label' }, 'Total packed'), h('strong', {}, fmt(totalPacked))),
-    ),
-    h(
-      'div',
       { class: 'filters' },
       h('button', { class: 'pill' + (mode === 'list' ? ' active' : ''), onclick: () => setMode('list') }, 'List'),
       h('button', { class: 'pill' + (mode === 'cards' ? ' active' : ''), onclick: () => setMode('cards') }, 'Details'),
@@ -53,8 +44,8 @@ export async function inventoryView() {
     h(
       'p',
       { class: 'muted small' },
-      '“Available trees” counts every tree physically in the yard, including bank boxes waiting for pickup. ',
-      '“Total packed” counts every tree ever packed, including trees already delivered. ',
+      '“Available trees” counts only trees in the yard that are not promised to an order (bank boxes or custom boxes) and not delivered. ',
+      '“Total packed” counts every tree ever packed of that variety, including trees already delivered. ',
       'Trees for a custom box are taken out when its order is marked Packed. Bank boxes are taken out when their order is marked Delivered. ',
       '“Promised to orders” is the bank boxes on open orders plus the bank boxes that will be opened to fill custom boxes not packed yet. ',
       '“Available bank boxes” is Total bank minus Promised to orders.',
@@ -208,7 +199,7 @@ function exportXlsx(rows) {
     lines.push([
       { v: v.name, fill: v.color_hex, color: textOn(v.color_hex), bold: true },
       cell(v.color_name),
-      cell(r.in_yard),
+      cell(availableTrees(r)),
       cell(boxes.reduce((s, b) => s + b.boxes, 0)),
       cell(promisedBank(r)),
       cell(availableBank(r)),
@@ -220,10 +211,6 @@ function exportXlsx(rows) {
       cell(v.standard_box_size),
     ]);
   }
-  const sum = (i) => lines.slice(1).reduce((s, l) => s + Number(l[i].v || 0), 0);
-  const bold = (v) => ({ v, bold: true });
-  const tot = (v) => ({ v, bold: true, center: true });
-  lines.push([bold('Total'), '', tot(sum(2)), tot(sum(3)), tot(sum(4)), tot(sum(5)), '', tot(sum(7)), tot(sum(8)), tot(sum(9)), tot(sum(10)), '']);
   const now = new Date();
   lines.push([]);
   lines.push([`Exported ${now.toLocaleString()} by ${session.employee?.name || ''}`]);
@@ -326,7 +313,7 @@ function listView(rows) {
         },
       },
       h('td', {}, chip(r.variety)),
-      h('td', { class: r.in_yard < 0 ? 'neg' : '' }, fmt(r.in_yard)),
+      h('td', { class: availableTrees(r) < 0 ? 'neg' : '' }, fmt(availableTrees(r))),
       h('td', {}, fmt(full), loose > 0 && h('small', { class: 'muted' }, ` +${fmt(loose)}`)),
       h('td', {}, fmt(promisedBank(r))),
       h('td', { class: 'avail-bank' + (avail < 0 ? ' neg' : '') }, fmt(avail)),
@@ -391,6 +378,12 @@ function boxState(r) {
   return { boxes, loose, opened };
 }
 
+// Trees in the yard that are not promised to any order (bank boxes or custom boxes).
+// Delivered trees have already left the yard.
+function availableTrees(r) {
+  return r.in_yard - r.reserved_bank - r.totes_to_pack;
+}
+
 function card(r) {
   const v = r.variety;
   const { boxes, loose, opened } = boxState(r);
@@ -401,8 +394,8 @@ function card(r) {
     'article',
     { class: 'inv-card', style: { borderLeftColor: v.color_hex } },
     h('div', { class: 'inv-head' }, chip(v), !v.active && h('small', { class: 'muted' }, ' (removed)')),
-    h('div', { class: 'inv-main' }, h('strong', { class: r.in_yard < 0 ? 'neg' : '' }, fmt(r.in_yard)), h('span', {}, ' available trees'),
-      h('small', { class: 'muted' }, ` · ${fmt(r.total_packed)} packed in total`)),
+    h('div', { class: 'inv-main' }, h('strong', { class: available < 0 ? 'neg' : '' }, fmt(available)), h('span', {}, ' available trees'),
+      h('small', { class: 'muted' }, ` · ${fmt(r.in_yard)} in the yard · ${fmt(r.total_packed)} packed in total`)),
     boxTable(boxes, r.reserved_boxes, loose, opened),
     h('div', { class: 'small' }, 'Available bank boxes: ', h('strong', { class: availableBank(r) < 0 ? 'neg' : '' }, fmt(availableBank(r))),
       h('span', { class: 'muted' }, ' (not promised to an order or needed for custom boxes)')),
