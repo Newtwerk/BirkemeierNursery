@@ -14,7 +14,6 @@ export async function inventoryView() {
 
   const sum = (k) => rows.reduce((s, r) => s + r[k], 0);
   const totalYard = sum('in_yard');
-  const totalReserved = sum('reserved_bank') + sum('totes_to_pack');
   const totalPacked = sum('total_packed');
 
   // "List" fits every variety on one phone screen; "Details" shows the full cards.
@@ -36,9 +35,8 @@ export async function inventoryView() {
     h('h1', { class: 'page-title' }, 'Available Totebox Inventory'),
     h(
       'div',
-      { class: 'summary' },
+      { class: 'summary two' },
       h('div', {}, h('span', { class: 'label' }, 'Available trees'), h('strong', {}, fmt(totalYard))),
-      h('div', {}, h('span', { class: 'label' }, 'Promised to orders'), h('strong', {}, fmt(totalReserved))),
       h('div', {}, h('span', { class: 'label' }, 'Total packed'), h('strong', {}, fmt(totalPacked))),
     ),
     h(
