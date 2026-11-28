@@ -43,9 +43,9 @@ export async function createEntry(request, env, employee) {
          VALUES (?, ?, ?, ?, ?, ?)`,
       ).bind(rid, employee.id, variety.id, q.box_size, q.boxes, q.trees),
       env.DB.prepare(
-        `INSERT INTO inventory_ledger (employee_id, variety_id, quantity, kind, description, packing_entry_id)
-         SELECT ?, ?, ?, 'packed', ?, id FROM packing_entries WHERE request_id = ?`,
-      ).bind(employee.id, variety.id, q.trees, `Packed ${describeQuantity(q)}`, rid),
+        `INSERT INTO inventory_ledger (employee_id, variety_id, quantity, kind, description, packing_entry_id, box_size, boxes)
+         SELECT ?, ?, ?, 'packed', ?, id, ?, ? FROM packing_entries WHERE request_id = ?`,
+      ).bind(employee.id, variety.id, q.trees, `Packed ${describeQuantity(q)}`, q.box_size, q.boxes, rid),
     ]);
   } catch (err) {
     if (isUniqueViolation(err, 'request_id')) return json({ ok: true, duplicate: true });
@@ -99,14 +99,20 @@ export async function correctEntry(request, env, employee, params) {
   const q = readQuantity(body, { allowZero: true });
 
   const label = `Correction to ${original.employee_name}'s packing entry #${original.id}` + (reason ? ` (${reason})` : '');
+  // Rows: [variety, trees, box size, boxes, description]. Same variety and box size gives one
+  // row with the difference; otherwise the original is taken back out and the new one put in.
   const ledgerRows = [];
-  if (variety.id === original.variety_id) {
-    if (q.trees !== original.trees) {
-      ledgerRows.push([variety.id, q.trees - original.trees, `${label}: ${fmt(original.trees)} → ${fmt(q.trees)} trees`]);
+  const before = describeQuantity(original);
+  const after = describeQuantity(q);
+  if (variety.id === original.variety_id && q.box_size === original.box_size) {
+    if (q.trees !== original.trees || q.boxes !== original.boxes) {
+      const boxDiff = q.box_size ? q.boxes - original.boxes : null;
+      ledgerRows.push([variety.id, q.trees - original.trees, q.box_size, boxDiff, `${label}: ${before} → ${after}`]);
     }
   } else {
-    ledgerRows.push([original.variety_id, -original.trees, `${label}: moved from ${original.variety_name} to ${variety.name}`]);
-    if (q.trees) ledgerRows.push([variety.id, q.trees, `${label}: moved from ${original.variety_name} to ${variety.name}`]);
+    const change = `${label}: ${original.variety_name} ${before} → ${variety.name} ${after}`;
+    ledgerRows.push([original.variety_id, -original.trees, original.box_size, original.boxes == null ? null : -original.boxes, change]);
+    if (q.trees) ledgerRows.push([variety.id, q.trees, q.box_size, q.boxes, change]);
   }
 
   // Written as one all-or-nothing batch. Each step only happens if the original
@@ -122,12 +128,12 @@ export async function correctEntry(request, env, employee, params) {
       rid,
       original.id,
     ),
-    ...ledgerRows.map(([varietyId, quantity, description]) =>
+    ...ledgerRows.map(([varietyId, quantity, boxSize, boxes, description]) =>
       env.DB.prepare(
-        `INSERT INTO inventory_ledger (employee_id, variety_id, quantity, kind, description, packing_entry_id)
-         SELECT ?, ?, ?, 'pack_correction', ?, ${newIdSql}
+        `INSERT INTO inventory_ledger (employee_id, variety_id, quantity, kind, description, packing_entry_id, box_size, boxes)
+         SELECT ?, ?, ?, 'pack_correction', ?, ${newIdSql}, ?, ?
           WHERE EXISTS (SELECT 1 FROM packing_entries WHERE id = ? AND superseded_by = ${newIdSql})`,
-      ).bind(employee.id, varietyId, quantity, description, rid, original.id, rid),
+      ).bind(employee.id, varietyId, quantity, description, rid, boxSize, boxes, original.id, rid),
     ),
   ];
 

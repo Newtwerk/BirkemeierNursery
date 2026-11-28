@@ -127,7 +127,7 @@ export async function updateOrder(request, env, employee, params) {
     env.DB.prepare('SELECT * FROM orders WHERE id = ? AND deleted_at IS NULL').bind(id),
     env.DB.prepare('SELECT * FROM order_lines WHERE order_id = ? ORDER BY id').bind(id),
     env.DB.prepare(
-      'SELECT variety_id, part, SUM(quantity) AS quantity FROM inventory_ledger WHERE order_id = ? GROUP BY variety_id, part',
+      'SELECT variety_id, part, box_size, SUM(quantity) AS quantity FROM inventory_ledger WHERE order_id = ? GROUP BY variety_id, part, box_size',
     ).bind(id),
   ]);
   const order = orderRes.results[0];
@@ -152,7 +152,6 @@ export async function updateOrder(request, env, employee, params) {
     toStatus: status,
     customer,
     orderId: id,
-    lines: newLines,
   });
 
   // What changed, in plain words, for the order's history.
@@ -191,9 +190,9 @@ export async function updateOrder(request, env, employee, params) {
   for (const a of adjustments) {
     statements.push(
       env.DB.prepare(
-        `INSERT INTO inventory_ledger (employee_id, variety_id, quantity, kind, description, order_id, part)
-         SELECT ?, ?, ?, ?, ?, ?, ? WHERE ${guard}`,
-      ).bind(employee.id, a.variety_id, a.quantity, a.kind, a.description, id, a.part, id, token),
+        `INSERT INTO inventory_ledger (employee_id, variety_id, quantity, kind, description, order_id, part, box_size, boxes)
+         SELECT ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE ${guard}`,
+      ).bind(employee.id, a.variety_id, a.quantity, a.kind, a.description, id, a.part, a.box_size, a.boxes, id, token),
     );
   }
   for (const [action, description] of changeNotes) {
