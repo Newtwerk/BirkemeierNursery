@@ -39,10 +39,22 @@ const boxList = (list) => list.map((b) => `${fmt(b.boxes)} × ${fmt(b.box_size)}
 function card(r) {
   const v = r.variety;
   // Real bank boxes by size, as packed (and minus those delivered).
-  const boxes = r.bank_boxes;
+  const recorded = r.bank_boxes.map((b) => ({ ...b }));
+  let loose = r.in_yard - recorded.reduce((s, b) => s + b.boxes * b.box_size, 0);
+  // Custom boxes are filled by taking trees out of a bank box. When more trees have left
+  // than the loose ones, show that many bank boxes as opened (standard size first, then
+  // the largest) and the trees still in them as an open box.
+  let opened = 0;
+  const order = [...recorded].sort((a, b) => (a.box_size === v.standard_box_size ? -1 : b.box_size === v.standard_box_size ? 1 : b.box_size - a.box_size));
+  for (const b of order) {
+    while (loose < 0 && b.boxes > 0) {
+      b.boxes -= 1;
+      opened += 1;
+      loose += b.box_size;
+    }
+  }
+  const boxes = recorded.filter((b) => b.boxes > 0);
   const boxCount = boxes.reduce((s, b) => s + b.boxes, 0);
-  const inBoxes = boxes.reduce((s, b) => s + b.boxes * b.box_size, 0);
-  const loose = r.in_yard - inBoxes;
   const reserved = r.reserved_bank + r.totes_to_pack;
   const available = r.in_yard - reserved;
 
@@ -55,11 +67,14 @@ function card(r) {
       'div',
       { class: 'inv-boxes' },
       boxCount
-        ? [`${fmt(boxCount)} bank box${boxCount === 1 ? '' : 'es'}`, h('span', { class: 'muted' }, ` (${boxList(boxes)})`)]
-        : 'No bank boxes',
+        ? [`${fmt(boxCount)} full bank box${boxCount === 1 ? '' : 'es'}`, h('span', { class: 'muted' }, ` (${boxList(boxes)})`)]
+        : 'No full bank boxes',
     ),
-    loose > 0 && h('div', { class: 'small' }, `+ ${fmt(loose)} loose trees`),
-    loose < 0 && h('div', { class: 'small warn' }, `${fmt(-loose)} trees fewer than the bank boxes hold (taken for custom boxes or adjusted)`),
+    loose > 0 &&
+      h('div', { class: 'small' }, opened
+        ? `+ ${fmt(loose)} trees left in ${opened === 1 ? 'an opened bank box' : `${opened} opened bank boxes`} (used for custom boxes)`
+        : `+ ${fmt(loose)} loose trees`),
+    loose < 0 && h('div', { class: 'small warn' }, `${fmt(-loose)} more trees have left than were packed. Check History or adjust the count.`),
     h('div', { class: 'muted small' }, `Standard box: ${fmt(v.standard_box_size)} trees`),
     reserved > 0 &&
       h(
