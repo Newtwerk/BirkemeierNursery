@@ -1,7 +1,8 @@
 // Inventory: what is physically in the yard right now, by variety.
 import { api } from '../api.js';
 import { session } from '../session.js';
-import { h, fmt, chip, toast, openDialog, field, newRequestId } from '../ui.js';
+import { h, fmt, chip, toast, openDialog, field, newRequestId, textOn } from '../ui.js';
+import { buildXlsx } from '../xlsx.js';
 import { refresh, render } from '../app.js';
 
 const VIEW_KEY = 'nursery.inventoryView';
@@ -44,7 +45,7 @@ export async function inventoryView() {
       { class: 'filters' },
       h('button', { class: 'pill' + (mode === 'list' ? ' active' : ''), onclick: () => setMode('list') }, 'List'),
       h('button', { class: 'pill' + (mode === 'cards' ? ' active' : ''), onclick: () => setMode('cards') }, 'Details'),
-      h('button', { class: 'pill export-btn', onclick: () => exportCsv(rows) }, '⬇ Export'),
+      h('button', { class: 'pill export-btn', onclick: () => exportXlsx(rows) }, '⬇ Export'),
     ),
     mode === 'list' ? listView(rows) : h('div', { class: 'inv-grid' }, rows.map(card)),
     orderCheck(rows),
@@ -58,40 +59,48 @@ export async function inventoryView() {
   );
 }
 
-// Downloads the inventory as a .csv file, which opens in Excel, Numbers and
-// Google Sheets (File → Import). Made in the browser from the numbers on screen.
-function exportCsv(rows) {
-  const esc = (v) => {
-    const t = String(v ?? '');
-    return /[",\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t;
+// Downloads the inventory as an Excel file (.xlsx) with each variety's color,
+// like the screen. Opens in Excel, Numbers and Google Sheets. Made in the browser
+// from the numbers on screen.
+function exportXlsx(rows) {
+  // A light wash of a color (mixed with white), for the rest of the row.
+  const tint = (hex, amount = 0.15) => {
+    const c = hex.replace('#', '');
+    return '#' + [0, 2, 4].map((i) => Math.round(255 - (255 - parseInt(c.slice(i, i + 2), 16)) * amount).toString(16).padStart(2, '0')).join('');
   };
+  const head = (v) => ({ v, bold: true, fill: '#2f5d34', color: '#ffffff' });
   const header = ['Variety', 'Color', 'Available trees', 'Full bank boxes', 'Bank boxes by size', 'Trees in opened boxes',
-    'Bank box trees promised to orders', 'Custom box trees still to pack', 'Total packed (all time)', 'Standard box size'];
+    'Bank box trees promised to orders', 'Custom box trees still to pack', 'Total packed (all time)', 'Standard box size'].map(head);
   const lines = [header];
   for (const r of rows) {
+    const v = r.variety;
     const { boxes, loose } = boxState(r);
+    const wash = tint(v.color_hex);
+    const cell = (x) => ({ v: x, fill: wash });
     lines.push([
-      r.variety.name,
-      r.variety.color_name,
-      r.in_yard,
-      boxes.reduce((s, b) => s + b.boxes, 0),
-      boxes.map((b) => `${b.boxes} x ${b.box_size}`).join('; '),
-      loose,
-      r.reserved_bank,
-      r.totes_to_pack,
-      r.total_packed,
-      r.variety.standard_box_size,
+      { v: v.name, fill: v.color_hex, color: textOn(v.color_hex), bold: true },
+      cell(v.color_name),
+      cell(r.in_yard),
+      cell(boxes.reduce((s, b) => s + b.boxes, 0)),
+      cell(boxes.map((b) => `${b.boxes} x ${b.box_size}`).join('; ')),
+      cell(loose),
+      cell(r.reserved_bank),
+      cell(r.totes_to_pack),
+      cell(r.total_packed),
+      cell(v.standard_box_size),
     ]);
   }
-  const sum = (i) => lines.slice(1).reduce((s, l) => s + Number(l[i] || 0), 0);
-  lines.push(['Total', '', sum(2), sum(3), '', sum(5), sum(6), sum(7), sum(8), '']);
+  const sum = (i) => lines.slice(1).reduce((s, l) => s + Number(l[i].v || 0), 0);
+  const bold = (v) => ({ v, bold: true });
+  lines.push([bold('Total'), '', bold(sum(2)), bold(sum(3)), '', bold(sum(5)), bold(sum(6)), bold(sum(7)), bold(sum(8)), '']);
   const now = new Date();
   lines.push([]);
   lines.push([`Exported ${now.toLocaleString()} by ${session.employee?.name || ''}`]);
-  const csv = '\ufeff' + lines.map((l) => l.map(esc).join(',')).join('\r\n');
+
+  const bytes = buildXlsx({ sheetName: 'Inventory', rows: lines, widths: [16, 10, 15, 15, 20, 17, 18, 18, 17, 13] });
   const stamp = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
-  const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
-  const a = h('a', { href: url, download: `Birkemeier inventory ${stamp}.csv` });
+  const url = URL.createObjectURL(new Blob([bytes], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
+  const a = h('a', { href: url, download: `Birkemeier inventory ${stamp}.xlsx` });
   document.body.append(a);
   a.click();
   a.remove();
