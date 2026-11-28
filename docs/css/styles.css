@@ -230,3 +230,12 @@ dialog h2 { margin-top: 0; }
 .toast.show { opacity: 1; }
 .toast.error { background: var(--red); }
 .error-card { border-color: var(--red); }
+
+/* Bank boxes by size on the Inventory page */
+.box-table { width: 100%; border-collapse: collapse; margin: 6px 0 8px; font-size: 0.92rem; }
+.box-table th { text-align: right; font-size: 0.75rem; font-weight: 600; color: var(--muted); padding: 2px 4px; border-bottom: 1px solid var(--line); }
+.box-table td { text-align: right; padding: 4px; border-bottom: 1px solid #eeece6; font-variant-numeric: tabular-nums; }
+.box-table th:first-child, .box-table td:first-child { text-align: left; }
+.box-table tfoot td { font-weight: 700; border-bottom: 0; }
+.box-table tr.muted td { color: var(--muted); }
+.box-table tr.neg td { color: var(--red); }
