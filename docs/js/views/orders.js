@@ -1,8 +1,8 @@
 // Customer Orders: the list.
-import { api } from '../api.js?v=3f6535ddd630';
-import { session } from '../session.js?v=3f6535ddd630';
-import { h, formatDate } from '../ui.js?v=3f6535ddd630';
-import { statusBadge, linesSummary } from '../orders-common.js?v=3f6535ddd630';
+import { api } from '../api.js?v=ca87a39b693a';
+import { session } from '../session.js?v=ca87a39b693a';
+import { h, formatDate } from '../ui.js?v=ca87a39b693a';
+import { statusBadge, linesSummary, toteLine } from '../orders-common.js?v=ca87a39b693a';
 
 const FILTERS = [
   ['open', 'Open', (o) => o.status !== 'delivered'],
@@ -61,6 +61,7 @@ export async function ordersView(params) {
                 h('div', { class: 'ol-top' }, h('strong', {}, o.customer_name), statusBadge(o.status)),
                 h('div', { class: 'ol-date muted' }, o.pickup_date ? `Pickup ${formatDate(o.pickup_date)}` : 'No pickup date', ` · #${o.id}`),
                 linesSummary(o.lines),
+                h('div', { class: 'small' }, toteLine(o.lines)),
               ),
             ),
           ),

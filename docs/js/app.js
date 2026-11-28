@@ -1,15 +1,15 @@
 // Starts the website: loads shared data, shows the sign-in screen or the
 // requested section, and draws the menu.
-import { api } from './api.js?v=3f6535ddd630';
-import { session } from './session.js?v=3f6535ddd630';
-import { h, errorBox, toast } from './ui.js?v=3f6535ddd630';
-import { signInView } from './views/signin.js?v=3f6535ddd630';
-import { packView } from './views/pack.js?v=3f6535ddd630';
-import { inventoryView } from './views/inventory.js?v=3f6535ddd630';
-import { ordersView } from './views/orders.js?v=3f6535ddd630';
-import { orderView } from './views/order.js?v=3f6535ddd630';
-import { historyView } from './views/history.js?v=3f6535ddd630';
-import { adminView } from './views/admin.js?v=3f6535ddd630';
+import { api } from './api.js?v=ca87a39b693a';
+import { session } from './session.js?v=ca87a39b693a';
+import { h, errorBox, toast } from './ui.js?v=ca87a39b693a';
+import { signInView } from './views/signin.js?v=ca87a39b693a';
+import { packView } from './views/pack.js?v=ca87a39b693a';
+import { inventoryView } from './views/inventory.js?v=ca87a39b693a';
+import { ordersView } from './views/orders.js?v=ca87a39b693a';
+import { orderView } from './views/order.js?v=ca87a39b693a';
+import { historyView } from './views/history.js?v=ca87a39b693a';
+import { adminView } from './views/admin.js?v=ca87a39b693a';
 
 const app = document.getElementById('app');
 

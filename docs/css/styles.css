@@ -337,3 +337,5 @@ button.pill { font: inherit; cursor: pointer; }
 .plan-card { border-left: 4px solid var(--green); }
 .plan-card ul { margin: 6px 0; }
 .plan-card li { padding: 4px 0; }
+.tote-info { margin: 12px 0; padding: 10px 12px; background: var(--green-light); border-radius: 8px; }
+.tote-info .bags, .tote-line .bags { color: #8a5a00; font-weight: 600; }

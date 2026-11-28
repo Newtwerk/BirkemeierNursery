@@ -1,6 +1,6 @@
 // Shared order wording, used by the order list and the order screen.
-import { session } from './session.js?v=3f6535ddd630';
-import { h, fmt, dot } from './ui.js?v=3f6535ddd630';
+import { session } from './session.js?v=ca87a39b693a';
+import { h, fmt, dot } from './ui.js?v=ca87a39b693a';
 
 export const STATUS = {
   not_packed: { label: 'Not Packed', cls: 'st-not' },
@@ -30,4 +30,25 @@ export function linesSummary(lines) {
     part('bank', (l) => `${l.boxes} ${session.variety(l.variety_id)?.name} box${l.boxes === 1 ? '' : 'es'} (${fmt(l.trees)} trees)`),
     !lines.length && h('span', { class: 'muted' }, 'No contents yet'),
   );
+}
+
+// Tote boxes going out with an order: one for each bank box, plus one for the custom
+// box when it holds 300 trees or more. Fewer custom trees (1 to 299) go in bags.
+export function toteCount(lines) {
+  const bankBoxes = lines.filter((l) => l.kind === 'bank').reduce((s, l) => s + (Number(l.boxes) || 0), 0);
+  const custom = lines.filter((l) => l.kind === 'tote').reduce((s, l) => s + (Number(l.trees) || 0), 0);
+  const customTote = custom > 299;
+  return { totes: bankBoxes + (customTote ? 1 : 0), bankBoxes, custom, customTote, bags: custom > 0 && !customTote };
+}
+
+export function toteLine(lines) {
+  const t = toteCount(lines);
+  if (!t.bankBoxes && !t.custom) return null;
+  const parts = [];
+  if (t.bankBoxes) parts.push(`${t.bankBoxes} for bank boxes`);
+  if (t.customTote) parts.push(`1 for the ${fmt(t.custom)} custom trees`);
+  return h('span', { class: 'tote-line' },
+    h('b', {}, `Total tote boxes: ${t.totes}`),
+    parts.length > 0 && ` (${parts.join(', ')})`,
+    t.bags && h('span', { class: 'bags' }, ` · Custom trees (${fmt(t.custom)}) go in bags`));
 }
