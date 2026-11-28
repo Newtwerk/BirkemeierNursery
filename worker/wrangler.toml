@@ -11,5 +11,5 @@ ALLOWED_ORIGINS = "https://newtwerk.github.io"
 binding = "DB"
 database_name = "birkemeier-nursery"
 # Replace with the id printed by: npx wrangler d1 create birkemeier-nursery
-database_id = "REPLACE_WITH_YOUR_DATABASE_ID"
+database_id = "60803525-2dfd-4deb-9775-a3fab5208f93"
 migrations_dir = "migrations"
