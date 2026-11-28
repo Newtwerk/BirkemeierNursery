@@ -45,7 +45,7 @@ export async function inventoryView() {
       'p',
       { class: 'muted small' },
       '“Available trees” counts only trees in the yard that are not promised to an order (bank boxes or custom boxes) and not delivered. ',
-      '“Total packed” counts every tree ever packed of that variety, including trees already delivered. ',
+      '“Total packed (2026)” counts every tree ever packed of that variety, including trees already delivered. ',
       'Trees for a custom box are taken out when its order is marked Packed. Bank boxes are taken out when their order is marked Delivered. ',
       '“Promised to orders” is the bank boxes on open orders plus the bank boxes that will be opened to fill custom boxes not packed yet. ',
       '“Available bank boxes” is Total bank minus Promised to orders.',
@@ -184,8 +184,8 @@ function exportXlsx(rows) {
     return '#' + [0, 2, 4].map((i) => Math.round(255 - (255 - parseInt(c.slice(i, i + 2), 16)) * amount).toString(16).padStart(2, '0')).join('');
   };
   const head = (v) => ({ v, bold: true, fill: '#2f5d34', color: '#ffffff', center: true });
-  const header = ['Variety', 'Color', 'Available trees', 'Total bank (boxes)', 'Bank boxes promised to orders', 'Available bank boxes', 'Bank boxes by size', 'Trees in opened boxes',
-    'Bank box trees promised to orders', 'Custom box trees still to pack', 'Total packed (all time)', 'Standard box size'].map(head);
+  const header = ['Variety', 'Color', 'Total bank (boxes)', 'Bank boxes promised to orders', 'Available bank boxes', 'Available trees', 'Bank boxes by size', 'Trees in opened boxes',
+    'Bank box trees promised to orders', 'Custom box trees still to pack', 'Total packed (2026)', 'Standard box size'].map(head);
   const lines = [header];
   for (const r of rows) {
     const v = r.variety;
@@ -195,10 +195,10 @@ function exportXlsx(rows) {
     lines.push([
       { v: v.name, fill: v.color_hex, color: textOn(v.color_hex), bold: true },
       cell(v.color_name),
-      cell(availableTrees(r)),
       cell(boxes.reduce((s, b) => s + b.boxes, 0)),
       cell(promisedBank(r)),
       cell(availableBank(r)),
+      cell(availableTrees(r)),
       cell(boxes.map((b) => boxesOf(b.boxes, b.box_size)).join('; ')),
       cell(loose),
       cell(r.reserved_bank),
@@ -211,7 +211,7 @@ function exportXlsx(rows) {
   lines.push([]);
   lines.push([`Exported ${now.toLocaleString()} by ${session.employee?.name || ''}`]);
 
-  const bytes = buildXlsx({ sheetName: 'Inventory', rows: lines, widths: [20, 12, 19, 19, 25, 23, 24, 21, 24, 24, 22, 17], fontSize: 14, rowHeight: 24 });
+  const bytes = buildXlsx({ sheetName: 'Inventory', rows: lines, widths: [20, 12, 19, 25, 23, 19, 24, 21, 24, 24, 22, 17], fontSize: 14, rowHeight: 24 });
   const stamp = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
   const url = URL.createObjectURL(new Blob([bytes], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
   const a = h('a', { href: url, download: `Birkemeier inventory ${stamp}.xlsx` });
@@ -309,10 +309,10 @@ function listView(rows) {
         },
       },
       h('td', {}, chip(r.variety)),
-      h('td', { class: availableTrees(r) < 0 ? 'neg' : '' }, fmt(availableTrees(r))),
       h('td', {}, fmt(full), loose > 0 && h('small', { class: 'muted' }, ` +${fmt(loose)}`)),
       h('td', {}, fmt(promisedBank(r))),
       h('td', { class: 'avail-bank' + (avail < 0 ? ' neg' : '') }, fmt(avail)),
+      h('td', { class: availableTrees(r) < 0 ? 'neg' : '' }, fmt(availableTrees(r))),
       h('td', {}, fmt(r.total_packed)),
     );
     body.append(row, detail);
@@ -320,7 +320,7 @@ function listView(rows) {
   return h(
     'table',
     { class: 'inv-list' },
-    h('thead', {}, h('tr', {}, h('th', {}, 'Variety'), h('th', {}, 'Available trees'), h('th', {}, 'Total bank'), h('th', {}, 'Promised to orders'), h('th', { class: 'avail-bank' }, 'Available bank boxes'), h('th', {}, 'Total packed'))),
+    h('thead', {}, h('tr', {}, h('th', {}, 'Variety'), h('th', {}, 'Total bank'), h('th', {}, 'Promised to orders'), h('th', { class: 'avail-bank' }, 'Available bank boxes'), h('th', {}, 'Available trees'), h('th', {}, 'Total packed (2026)'))),
     body,
   );
 }
@@ -391,7 +391,7 @@ function card(r) {
     { class: 'inv-card', style: { borderLeftColor: v.color_hex } },
     h('div', { class: 'inv-head' }, chip(v), !v.active && h('small', { class: 'muted' }, ' (removed)')),
     h('div', { class: 'inv-main' }, h('strong', { class: available < 0 ? 'neg' : '' }, fmt(available)), h('span', {}, ' available trees'),
-      h('small', { class: 'muted' }, ` · ${fmt(r.in_yard)} in the yard · ${fmt(r.total_packed)} packed in total`)),
+      h('small', { class: 'muted' }, ` · ${fmt(r.in_yard)} in the yard · ${fmt(r.total_packed)} packed (2026)`)),
     boxTable(boxes, r.reserved_boxes, loose, opened),
     h('div', { class: 'small' }, 'Available bank boxes: ', h('strong', { class: availableBank(r) < 0 ? 'neg' : '' }, fmt(availableBank(r))),
       h('span', { class: 'muted' }, ' (not promised to an order or needed for custom boxes)')),
