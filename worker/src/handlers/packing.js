@@ -87,6 +87,50 @@ export async function recentLarge(request, env, employee) {
   return json({ entries: results });
 }
 
+// GET /api/packing/daily?offset=<minutes>&day=YYYY-MM-DD
+// Trees packed per day (in the phone's time zone; offset is JavaScript's
+// getTimezoneOffset(), e.g. 480 for Pacific Standard Time). A corrected entry
+// counts on the day it was first packed, with its corrected numbers.
+// Returns: days [{ day, variety_id, trees, boxes, entries }] for the last 400 days,
+// and, when day is given, that day's entries.
+export async function daily(request, env) {
+  const url = new URL(request.url);
+  const offset = Number(url.searchParams.get('offset') || 0);
+  if (!Number.isInteger(offset) || Math.abs(offset) > 14 * 60) throw new HttpError(400, 'Bad time zone.');
+  const shift = `${-offset} minutes`;
+  const chain = `WITH RECURSIVE chain(id, first_at) AS (
+      SELECT id, created_at FROM packing_entries WHERE corrects_id IS NULL
+      UNION ALL
+      SELECT p.id, c.first_at FROM packing_entries p JOIN chain c ON p.corrects_id = c.id)`;
+  const days = await env.DB.prepare(
+    `${chain}
+     SELECT date(c.first_at, ?) AS day, p.variety_id, SUM(p.trees) AS trees, SUM(COALESCE(p.boxes, 0)) AS boxes, COUNT(*) AS entries
+       FROM packing_entries p JOIN chain c ON c.id = p.id
+      WHERE p.superseded_by IS NULL AND p.trees > 0 AND c.first_at >= strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-400 days')
+      GROUP BY day, p.variety_id
+      ORDER BY day DESC`,
+  )
+    .bind(shift)
+    .all();
+  let entries = [];
+  const day = url.searchParams.get('day');
+  if (day) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) throw new HttpError(400, 'Bad date.');
+    entries = (
+      await env.DB.prepare(
+        `${chain}
+         SELECT p.id, c.first_at, p.variety_id, p.box_size, p.boxes, p.trees, e.name AS employee_name, p.corrects_id
+           FROM packing_entries p JOIN chain c ON c.id = p.id JOIN employees e ON e.id = p.employee_id
+          WHERE p.superseded_by IS NULL AND p.trees > 0 AND date(c.first_at, ?) = ?
+          ORDER BY c.first_at`,
+      )
+        .bind(shift, day)
+        .all()
+    ).results;
+  }
+  return json({ days: days.results, entries });
+}
+
 // POST /api/packing/:id/correct — replaces an entry with corrected values.
 // The original stays in the database, marked as corrected, and the inventory
 // difference is recorded as its own history row.

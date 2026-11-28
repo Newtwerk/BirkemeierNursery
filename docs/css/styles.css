@@ -290,3 +290,11 @@ button.pill { font: inherit; cursor: pointer; }
 .check-table tr.short td { background: #fdf0ef; }
 .export-btn { margin-left: auto; }
 .dup-list { margin: 6px 0 10px; padding-left: 18px; } .dup-list li { margin: 4px 0; }
+.daily-pick { display: flex; gap: 8px; align-items: center; margin-bottom: 10px; }
+.daily-pick input[type="date"] { flex: 1; min-height: 44px; font-size: 1rem; }
+.daily-entries { margin: 10px 0; background: #fff; border: 1px solid var(--line); border-radius: var(--radius); padding: 8px 10px; }
+.daily-entries summary { cursor: pointer; font-weight: 600; }
+.daily-entries li { padding: 6px 0; border-bottom: 1px solid #eeece6; font-size: 0.92rem; }
+.daily-h { font-size: 1.1rem; margin: 16px 0 6px; }
+.daily-days tbody tr { cursor: pointer; }
+.daily-days tr.chosen td { background: var(--green-light); font-weight: 700; }

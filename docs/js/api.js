@@ -50,6 +50,7 @@ export const api = {
 
   myPacking: () => request('GET', '/api/packing/mine'),
   recentLargePacking: () => request('GET', '/api/packing/recent'),
+  dailyPacking: (params) => request('GET', '/api/packing/daily?' + new URLSearchParams(params)),
   pack: (body) => request('POST', '/api/packing', body),
   correctPacking: (id, body) => request('POST', `/api/packing/${id}/correct`, body),
 

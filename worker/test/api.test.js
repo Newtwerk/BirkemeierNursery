@@ -422,6 +422,22 @@ test('Recent large packing entries (double-entry warning)', async () => {
 });
 
 
+test('Daily packing totals', async () => {
+  const today = new Date().toISOString().slice(0, 10);
+  const get = () => call('Nancy', 'GET', `/api/packing/daily?offset=0&day=${today}`);
+  const before = (await get()).body;
+  const yamToday = (b) => b.days.find((d) => d.day === today && d.variety_id === ids.Yamhill)?.trees || 0;
+  const t0 = yamToday(before);
+  await call('Loren', 'POST', '/api/packing', { request_id: rid(), variety_id: ids.Yamhill, box_size: 500, boxes: 2 });
+  const entry = (await call('Loren', 'GET', '/api/packing/mine')).body.recent[0];
+  // A fix counts on the original day with the corrected number, not twice.
+  await call('Loren', 'POST', `/api/packing/${entry.id}/correct`, { request_id: rid(), variety_id: ids.Yamhill, box_size: 500, boxes: 3 });
+  const after = (await get()).body;
+  assert.equal(yamToday(after), t0 + 1500);
+  assert.ok(after.entries.some((e) => e.variety_id === ids.Yamhill && e.trees === 1500 && e.employee_name === 'Loren'));
+  assert.equal((await call('Nancy', 'GET', '/api/packing/daily?offset=0&day=bad')).status, 400);
+});
+
 test('Clearing history (runs last: it empties the test database)', async () => {
   assert.equal((await call('Nancy', 'POST', '/api/history/clear', { scope: 'everything', confirm: 'CLEAR' })).status, 403);
   assert.equal((await call('Tyler', 'POST', '/api/history/clear', { scope: 'packing', confirm: 'nope' })).status, 400);

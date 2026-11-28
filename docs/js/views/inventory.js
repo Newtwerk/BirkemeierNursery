@@ -45,10 +45,11 @@ export async function inventoryView() {
       { class: 'filters' },
       h('button', { class: 'pill' + (mode === 'list' ? ' active' : ''), onclick: () => setMode('list') }, 'List'),
       h('button', { class: 'pill' + (mode === 'cards' ? ' active' : ''), onclick: () => setMode('cards') }, 'Details'),
+      h('button', { class: 'pill' + (mode === 'daily' ? ' active' : ''), onclick: () => setMode('daily') }, 'Daily'),
       h('button', { class: 'pill export-btn', onclick: () => exportXlsx(rows) }, '⬇ Export'),
     ),
-    mode === 'list' ? listView(rows) : h('div', { class: 'inv-grid' }, rows.map(card)),
-    orderCheck(rows),
+    mode === 'daily' ? await dailyView() : mode === 'list' ? listView(rows) : h('div', { class: 'inv-grid' }, rows.map(card)),
+    mode !== 'daily' && orderCheck(rows),
     h(
       'p',
       { class: 'muted small' },
@@ -56,6 +57,83 @@ export async function inventoryView() {
       '“Total packed” counts every tree ever packed, including trees already delivered. ',
       'Trees for a custom box are taken out when its order is marked Packed. Bank boxes are taken out when their order is marked Delivered.',
     ),
+  );
+}
+
+// Daily packing: pick a day to see what was packed, by variety and entry,
+// plus a list of recent days with their totals. Days follow this phone's clock.
+let dailyDay = null;
+const localDay = (d = new Date()) =>
+  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+
+async function dailyView() {
+  dailyDay ||= localDay();
+  const data = await api.dailyPacking({ offset: new Date().getTimezoneOffset(), day: dailyDay });
+  const pick = (day) => {
+    dailyDay = day;
+    render();
+  };
+  const dayLabel = (ymd) => {
+    const [y, m, d] = ymd.split('-').map(Number);
+    return new Date(y, m - 1, d).toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' });
+  };
+
+  // The chosen day, per variety.
+  const today = data.days.filter((d) => d.day === dailyDay);
+  const dayTrees = today.reduce((s, d) => s + d.trees, 0);
+  const dayBoxes = today.reduce((s, d) => s + d.boxes, 0);
+  const picker = h('input', { type: 'date', value: dailyDay, max: localDay(), onchange: (e) => e.target.value && pick(e.target.value) });
+  const shift = (n) => {
+    const [y, m, d] = dailyDay.split('-').map(Number);
+    pick(localDay(new Date(y, m - 1, d + n)));
+  };
+
+  // Recent days with totals.
+  const byDay = new Map();
+  for (const d of data.days) {
+    const t = byDay.get(d.day) || { trees: 0, boxes: 0 };
+    t.trees += d.trees;
+    t.boxes += d.boxes;
+    byDay.set(d.day, t);
+  }
+
+  return h(
+    'div',
+    { class: 'daily' },
+    h('div', { class: 'daily-pick' },
+      h('button', { class: 'btn small', onclick: () => shift(-1), 'aria-label': 'Previous day' }, '‹'),
+      picker,
+      h('button', { class: 'btn small', onclick: () => shift(1), disabled: dailyDay >= localDay(), 'aria-label': 'Next day' }, '›')),
+    h('div', { class: 'summary two' },
+      h('div', {}, h('span', { class: 'label' }, `Trees packed ${dailyDay === localDay() ? 'today' : 'this day'}`), h('strong', {}, fmt(dayTrees))),
+      h('div', {}, h('span', { class: 'label' }, 'Bank boxes packed'), h('strong', {}, fmt(dayBoxes)))),
+    today.length
+      ? h('table', { class: 'inv-list' },
+          h('thead', {}, h('tr', {}, h('th', {}, 'Variety'), h('th', {}, 'Boxes'), h('th', {}, 'Trees'))),
+          h('tbody', {}, today.map((d) => {
+            const v = session.variety(d.variety_id);
+            return h('tr', { class: 'inv-row', style: { '--tint': (v?.color_hex || '#cccccc') + '1f' } },
+              h('td', {}, chip(v)), h('td', {}, d.boxes ? fmt(d.boxes) : '–'), h('td', {}, fmt(d.trees)));
+          })))
+      : h('p', { class: 'muted center' }, `Nothing packed on ${dayLabel(dailyDay)}.`),
+    data.entries.length > 0 &&
+      h('details', { class: 'daily-entries' },
+        h('summary', {}, `${data.entries.length} packing entr${data.entries.length === 1 ? 'y' : 'ies'} on this day`),
+        h('ul', { class: 'plain' }, data.entries.map((e) =>
+          h('li', {},
+            h('span', { class: 'muted' }, new Date(e.first_at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }), ' · ', e.employee_name, ' · '),
+            chip(session.variety(e.variety_id)), ' ',
+            e.boxes ? `${e.boxes} × ${fmt(e.box_size)} = ${fmt(e.trees)} trees` : `${fmt(e.trees)} trees (custom)`,
+            e.corrects_id && h('small', { class: 'muted' }, ' (fixed)'))))),
+    h('h2', { class: 'daily-h' }, 'Recent days'),
+    byDay.size
+      ? h('table', { class: 'box-table check-table daily-days' },
+          h('thead', {}, h('tr', {}, h('th', {}, 'Day'), h('th', {}, 'Bank boxes'), h('th', {}, 'Trees'))),
+          h('tbody', {}, [...byDay].slice(0, 60).map(([day, t]) =>
+            h('tr', { class: day === dailyDay ? 'chosen' : '', onclick: () => pick(day) },
+              h('td', {}, dayLabel(day)), h('td', {}, fmt(t.boxes)), h('td', {}, fmt(t.trees))))))
+      : h('p', { class: 'muted small' }, 'No packing recorded yet.'),
+    h('p', { class: 'muted small' }, 'Tap a day to see it. A fixed entry counts on the day it was first packed, with the corrected numbers.'),
   );
 }
 
