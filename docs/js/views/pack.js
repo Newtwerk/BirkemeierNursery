@@ -197,7 +197,7 @@ export async function packView() {
     updateTotal();
   }
 
-  // The button shows exactly what will be saved, e.g. "Finish packing" / "McDonald · 4 × 500 = 2,000 trees".
+  // The button shows exactly what will be saved, e.g. "Finish packing McDonald" / "4 × 500 = 2,000 trees".
   function updateTotal() {
     const btn = root.querySelector('#save-btn');
     const variety = session.variety(state.varietyId);
@@ -205,7 +205,7 @@ export async function packView() {
     if (state.saving) return fill(btn, 'Saving…');
     if (!variety) return fill(btn, 'Choose a variety');
     const detail = state.custom ? `${fmt(total())} trees (custom)` : `${state.boxes || 0} × ${fmt(state.boxSize)} = ${fmt(total())} trees`;
-    fill(btn, 'Finish packing', h('span', { class: 'save-total' }, `${variety.name} · ${detail}`));
+    fill(btn, `Finish packing ${variety.name}`, h('span', { class: 'save-total' }, detail));
   }
 
   function recentList() {
