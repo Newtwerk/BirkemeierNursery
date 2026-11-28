@@ -1,10 +1,10 @@
 // Customer Orders: the list.
-import { api } from '../api.js?v=bf5f5a61398a';
-import { session } from '../session.js?v=bf5f5a61398a';
-import { h, formatDate, toast } from '../ui.js?v=bf5f5a61398a';
-import { render } from '../app.js?v=bf5f5a61398a';
-import { recordToteReturn } from './returns.js?v=bf5f5a61398a';
-import { statusBadge, draftBadge, linesSummary, toteLine } from '../orders-common.js?v=bf5f5a61398a';
+import { api } from '../api.js?v=2efd4ea19b28';
+import { session } from '../session.js?v=2efd4ea19b28';
+import { h, formatDate, toast } from '../ui.js?v=2efd4ea19b28';
+import { render } from '../app.js?v=2efd4ea19b28';
+import { recordToteReturn } from './returns.js?v=2efd4ea19b28';
+import { statusBadge, draftBadge, linesSummary, toteLine } from '../orders-common.js?v=2efd4ea19b28';
 
 const FILTERS = [
   ['open', 'Open', (o) => o.status !== 'delivered'],
@@ -32,6 +32,11 @@ export async function ordersView(params) {
   const search = (params.q || '').toLowerCase();
   const shown = orders.filter(active[2]).filter((o) => !search || o.customer_name.toLowerCase().includes(search));
   if (active[0] === 'delivered' || active[0] === 'all') shown.sort((a, b) => b.id - a.id);
+  // Delivered orders with new delivery notes come first.
+  if (active[0] === 'delivered') shown.sort((a, b) => (b.delivery_notes_unseen || 0) - (a.delivery_notes_unseen || 0));
+  // Red count on the Delivered tab for the people who get delivery alerts (Nancy).
+  const alertsFor = session.employee?.delivery_alerts || session.can('is_admin');
+  const unseenDelivered = alertsFor ? orders.filter((o) => o.status === 'delivered' && o.delivery_notes_unseen).length : 0;
 
   const searchBox = h('input', {
     type: 'search',
@@ -64,6 +69,7 @@ export async function ordersView(params) {
           { href: `#/orders?show=${key}`, class: 'pill' + (key === active[0] ? ' active' : '') },
           label,
           key !== 'all' && key !== 'delivered' && h('span', { class: 'count' }, orders.filter(test).length),
+          key === 'delivered' && unseenDelivered > 0 && h('span', { class: 'count alert-count', title: 'New delivery notes' }, `${unseenDelivered} new`),
         ),
       ),
     ),

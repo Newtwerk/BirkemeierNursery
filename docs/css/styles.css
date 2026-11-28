@@ -396,5 +396,6 @@ button.pill { font: inherit; cursor: pointer; }
 .delivery-card .note-text { white-space: pre-wrap; font-weight: 600; }
 .delivery-card.unseen .note-text, .red-flag { color: #c0392b; font-weight: 800; }
 .badge.st-alert { background: #c0392b; color: #fff; }
+.pill .count.alert-count { background: #c0392b; color: #fff; font-weight: 800; }
 .unseen-row td { background: #fdecea; color: #a61b0f; }
 .order-log .tag-order_tote_return { background: #fdecea; color: #a61b0f; }
