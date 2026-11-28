@@ -34,11 +34,27 @@ export async function inventoryView() {
   );
 }
 
+const boxList = (list) => list.map((b) => `${fmt(b.boxes)} × ${fmt(b.box_size)}`).join(' + ');
+
 function card(r) {
   const v = r.variety;
-  const size = v.standard_box_size;
-  const fullBoxes = r.in_yard > 0 ? Math.floor(r.in_yard / size) : 0;
-  const leftover = r.in_yard > 0 ? r.in_yard - fullBoxes * size : 0;
+  // Real bank boxes by size, as packed (and minus those delivered).
+  const recorded = r.bank_boxes.map((b) => ({ ...b }));
+  let loose = r.in_yard - recorded.reduce((s, b) => s + b.boxes * b.box_size, 0);
+  // Custom boxes are filled by taking trees out of a bank box. When more trees have left
+  // than the loose ones, show that many bank boxes as opened (standard size first, then
+  // the largest) and the trees still in them as an open box.
+  let opened = 0;
+  const order = [...recorded].sort((a, b) => (a.box_size === v.standard_box_size ? -1 : b.box_size === v.standard_box_size ? 1 : b.box_size - a.box_size));
+  for (const b of order) {
+    while (loose < 0 && b.boxes > 0) {
+      b.boxes -= 1;
+      opened += 1;
+      loose += b.box_size;
+    }
+  }
+  const boxes = recorded.filter((b) => b.boxes > 0);
+  const boxCount = boxes.reduce((s, b) => s + b.boxes, 0);
   const reserved = r.reserved_bank + r.totes_to_pack;
   const available = r.in_yard - reserved;
 
@@ -50,17 +66,23 @@ function card(r) {
     h(
       'div',
       { class: 'inv-boxes' },
-      `${fmt(fullBoxes)} full bank box${fullBoxes === 1 ? '' : 'es'}`,
-      leftover ? ` + ${fmt(leftover)} trees` : '',
-      h('span', { class: 'muted' }, ` · ${fmt(size)} per box`),
+      boxCount
+        ? [`${fmt(boxCount)} full bank box${boxCount === 1 ? '' : 'es'}`, h('span', { class: 'muted' }, ` (${boxList(boxes)})`)]
+        : 'No full bank boxes',
     ),
+    loose > 0 &&
+      h('div', { class: 'small' }, opened
+        ? `+ ${fmt(loose)} trees left in ${opened === 1 ? 'an opened bank box' : `${opened} opened bank boxes`} (used for custom boxes)`
+        : `+ ${fmt(loose)} loose trees`),
+    loose < 0 && h('div', { class: 'small warn' }, `${fmt(-loose)} more trees have left than were packed. Check History or adjust the count.`),
+    h('div', { class: 'muted small' }, `Standard box: ${fmt(v.standard_box_size)} trees`),
     reserved > 0 &&
       h(
         'dl',
         { class: 'inv-detail' },
-        r.reserved_bank > 0 && [h('dt', {}, 'Trees in bank boxes for orders'), h('dd', {}, fmt(r.reserved_bank))],
+        r.reserved_bank > 0 && [h('dt', {}, `Bank boxes for orders (${boxList(r.reserved_boxes)})`), h('dd', {}, fmt(r.reserved_bank))],
         r.totes_to_pack > 0 && [h('dt', {}, 'Trees still to pack into custom boxes'), h('dd', {}, fmt(r.totes_to_pack))],
-        h('dt', {}, 'Not promised'),
+        h('dt', {}, 'Trees not promised'),
         h('dd', { class: available < 0 ? 'neg' : '' }, fmt(available)),
       ),
     available < 0 && h('p', { class: 'warn small' }, 'More trees are promised than are in the yard.'),
@@ -69,7 +91,7 @@ function card(r) {
       { class: 'inv-actions' },
       h('a', { class: 'btn small', href: `#/history?variety_id=${v.id}` }, 'History'),
       session.can('can_pack') && h('button', { class: 'btn small', onclick: () => changeBoxSize(v) }, 'Box size'),
-      session.can('can_manage_orders') && h('button', { class: 'btn small', onclick: () => adjust(v, r.in_yard) }, 'Adjust count'),
+      session.can('can_manage_orders') && h('button', { class: 'btn small', onclick: () => adjust(v, r) }, 'Adjust count'),
     ),
   );
 }
@@ -90,21 +112,36 @@ async function changeBoxSize(v) {
   }
 }
 
-async function adjust(v, current) {
-  const direction = h('select', {}, h('option', { value: '-1' }, 'Remove trees'), h('option', { value: '1' }, 'Add trees'));
+async function adjust(v, r) {
+  const what = h('select', {}, h('option', { value: 'boxes' }, 'Bank boxes'), h('option', { value: 'trees' }, 'Loose trees'));
+  const direction = h('select', {}, h('option', { value: '-1' }, 'Remove'), h('option', { value: '1' }, 'Add'));
   const qty = h('input', { type: 'number', inputMode: 'numeric', min: 1, required: true });
+  const size = h('input', { type: 'number', inputMode: 'numeric', min: 1, value: v.standard_box_size });
+  const sizeField = field('Trees per box', size);
+  const qtyField = field('How many boxes', qty);
+  what.onchange = () => {
+    sizeField.hidden = what.value !== 'boxes';
+    qtyField.querySelector('.label').textContent = what.value === 'boxes' ? 'How many boxes' : 'How many trees';
+  };
   const reason = h('input', { type: 'text', required: true, maxLength: 300, placeholder: 'e.g. recount, damaged trees' });
   const requestId = newRequestId();
   const ok = await openDialog({
     title: `Adjust ${v.name} count`,
     body: [
-      h('p', { class: 'muted small' }, `Currently ${fmt(current)} in the yard. Use this only to correct the count; packing and orders change it automatically.`),
+      h('p', { class: 'muted small' }, `Currently ${fmt(r.in_yard)} trees in the yard. Use this only to correct the count; packing and orders change it automatically.`),
+      field('What', what),
       field('Change', direction),
-      field('Number of trees', qty),
+      qtyField,
+      sizeField,
       field('Reason (shown in History)', reason),
     ],
-    onConfirm: () =>
-      api.adjustInventory({ request_id: requestId, variety_id: v.id, quantity: Number(direction.value) * Number(qty.value), reason: reason.value }),
+    onConfirm: () => {
+      const sign = Number(direction.value);
+      const body = { request_id: requestId, variety_id: v.id, reason: reason.value };
+      if (what.value === 'boxes') Object.assign(body, { boxes: sign * Number(qty.value), box_size: Number(size.value) });
+      else body.quantity = sign * Number(qty.value);
+      return api.adjustInventory(body);
+    },
   });
   if (ok) {
     toast('Adjustment saved');

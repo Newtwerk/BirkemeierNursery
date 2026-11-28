@@ -65,7 +65,8 @@ export async function render() {
   window.scrollTo(0, 0);
   if (!session.employee) {
     document.getElementById('topbar').hidden = true;
-    app.replaceChildren(signInView(() => go(homeFor())));
+    // After choosing a name, continue to the screen in the link (e.g. from a QR code).
+    app.replaceChildren(signInView(() => render()));
     return;
   }
   const { parts, params } = parseHash();

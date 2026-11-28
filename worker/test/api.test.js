@@ -110,7 +110,7 @@ test('Main scenario: pack, order, packed, delivered', async () => {
   assert.equal(h.body.total, 800);
   const descriptions = h.body.rows.map((x) => x.description);
   assert.ok(descriptions.includes('Trees packed into custom box for Smith (order #1)'));
-  assert.ok(descriptions.includes('2 bank boxes delivered to Smith (order #1)'));
+  assert.ok(descriptions.includes('2 bank boxes of 500 delivered to Smith (order #1)'));
 });
 
 test('Double-tapped Save on packing counts once', async () => {
@@ -263,4 +263,49 @@ test('Permissions are enforced by the server', async () => {
   // Tyler can add a variety.
   const v = await call('Tyler', 'POST', '/api/varieties', { name: 'Newbie', color_name: 'Teal', color_hex: '#14b8a6', standard_box_size: 600 });
   assert.equal(v.status, 200);
+});
+
+test('Bank boxes are counted by their real size', async () => {
+  const boxesOf = async (name) =>
+    Object.fromEntries((await yard(name)).bank_boxes.map((b) => [b.box_size, b.boxes]));
+  await call('Trent', 'POST', '/api/packing', { request_id: rid(), variety_id: ids.Theta, box_size: 500, boxes: 3 });
+  await call('Trent', 'PUT', `/api/varieties/${ids.Theta}/box-size`, { box_size: 400 });
+  await call('Loren', 'POST', '/api/packing', { request_id: rid(), variety_id: ids.Theta, box_size: 400, boxes: 2 });
+  assert.deepEqual(await boxesOf('Theta'), { 500: 3, 400: 2 });
+  const inv = await yard('Theta');
+  assert.equal(inv.in_yard, 137 + 1500 + 800); // 137 loose trees from the custom-quantity test
+
+  // Deliver an order with 1 box of 500 and 1 box of 400.
+  const o = await call('Nancy', 'POST', '/api/orders', {
+    request_id: rid(), customer_name: 'Mixed',
+    lines: [
+      { kind: 'bank', variety_id: ids.Theta, boxes: 1, box_size: 500 },
+      { kind: 'bank', variety_id: ids.Theta, boxes: 1, box_size: 400 },
+    ],
+  });
+  let reserved = (await yard('Theta')).reserved_boxes;
+  assert.deepEqual(reserved.map((b) => [b.box_size, b.boxes]), [[500, 1], [400, 1]]);
+  await call('Nancy', 'PUT', `/api/orders/${o.body.id}`, { version: 1, status: 'delivered' });
+  assert.deepEqual(await boxesOf('Theta'), { 500: 2, 400: 1 });
+  const h = await call('Nancy', 'GET', `/api/history?order_id=${o.body.id}`);
+  assert.deepEqual(h.body.rows.map((r) => r.description).sort(), [
+    '1 bank box of 400 delivered to Mixed (order #' + o.body.id + ')',
+    '1 bank box of 500 delivered to Mixed (order #' + o.body.id + ')',
+  ]);
+
+  // Correct Loren's entry: it was really 2 boxes of 500, not 400.
+  const mine = await call('Loren', 'GET', '/api/packing/mine');
+  const entry = mine.body.recent.find((e) => e.variety_id === ids.Theta);
+  const fix = await call('Loren', 'POST', `/api/packing/${entry.id}/correct`, {
+    request_id: rid(), variety_id: ids.Theta, box_size: 500, boxes: 2,
+  });
+  assert.equal(fix.status, 200);
+  assert.deepEqual(await boxesOf('Theta'), { 500: 4, 400: -1 });
+
+  // A recount adjustment in bank boxes.
+  const adj = await call('Nancy', 'POST', '/api/inventory/adjust', {
+    request_id: rid(), variety_id: ids.Theta, boxes: 1, box_size: 400, reason: 'recount',
+  });
+  assert.equal(adj.status, 200);
+  assert.deepEqual(await boxesOf('Theta'), { 500: 4 });
 });

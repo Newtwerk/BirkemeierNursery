@@ -34,7 +34,27 @@ export async function inventory(request, env) {
        FROM varieties v
       ORDER BY v.sort_order, v.name`,
   ).all();
-  return json({ inventory: results });
+  // Real bank boxes in the yard, by variety and size.
+  const boxes = await env.DB.prepare(
+    `SELECT variety_id, box_size, SUM(boxes) AS boxes FROM inventory_ledger
+      WHERE boxes IS NOT NULL GROUP BY variety_id, box_size HAVING SUM(boxes) != 0 ORDER BY box_size DESC`,
+  ).all();
+  // Bank boxes promised to orders that are not delivered yet, by variety and size.
+  const reserved = await env.DB.prepare(
+    `SELECT ol.variety_id, ol.box_size, SUM(ol.boxes) AS boxes FROM order_lines ol JOIN orders o ON o.id = ol.order_id
+      WHERE ol.kind = 'bank' AND o.status IN ('not_packed','packed') AND o.deleted_at IS NULL
+      GROUP BY ol.variety_id, ol.box_size ORDER BY ol.box_size DESC`,
+  ).all();
+  const group = (rows) => {
+    const m = {};
+    for (const r of rows) (m[r.variety_id] ||= []).push({ box_size: r.box_size, boxes: r.boxes });
+    return m;
+  };
+  const inYard = group(boxes.results);
+  const promised = group(reserved.results);
+  return json({
+    inventory: results.map((r) => ({ ...r, bank_boxes: inYard[r.variety_id] || [], reserved_boxes: promised[r.variety_id] || [] })),
+  });
 }
 
 // Inventory history, newest first. Optional filters: variety_id, order_id, before_id.
@@ -106,17 +126,33 @@ export async function adjustInventory(request, env, employee) {
   const body = await readJson(request);
   const rid = requestId(body.request_id);
   const varietyId = wholeNumber(body.variety_id, 'Variety');
-  const quantity = wholeNumber(body.quantity, 'Change', { min: -1_000_000, max: 1_000_000 });
+  // Either a number of loose trees, or a number of bank boxes of a given size.
+  let quantity, boxSize = null, boxes = null;
+  if (body.boxes != null && body.boxes !== '') {
+    boxes = wholeNumber(body.boxes, 'Number of boxes', { min: -1000, max: 1000 });
+    boxSize = wholeNumber(body.box_size, 'Box size', { max: 10_000 });
+    quantity = boxes * boxSize;
+  } else {
+    quantity = wholeNumber(body.quantity, 'Change', { min: -1_000_000, max: 1_000_000 });
+  }
   if (quantity === 0) throw new HttpError(400, 'The change cannot be zero.');
   const reason = text(body.reason, 'Reason', { required: true, max: 300 });
   const variety = await env.DB.prepare('SELECT id FROM varieties WHERE id = ?').bind(varietyId).first();
   if (!variety) throw new HttpError(400, 'Unknown variety.');
   try {
     await env.DB.prepare(
-      `INSERT INTO inventory_ledger (employee_id, variety_id, quantity, kind, description, request_id)
-       VALUES (?, ?, ?, 'adjustment', ?, ?)`,
+      `INSERT INTO inventory_ledger (employee_id, variety_id, quantity, kind, description, request_id, box_size, boxes)
+       VALUES (?, ?, ?, 'adjustment', ?, ?, ?, ?)`,
     )
-      .bind(employee.id, varietyId, quantity, `Inventory adjustment: ${reason}`, rid)
+      .bind(
+        employee.id,
+        varietyId,
+        quantity,
+        `Inventory adjustment${boxes ? ` (${boxes > 0 ? '+' : '−'}${Math.abs(boxes)} bank box${Math.abs(boxes) === 1 ? '' : 'es'} of ${boxSize})` : ''}: ${reason}`,
+        rid,
+        boxSize,
+        boxes,
+      )
       .run();
   } catch (err) {
     if (isUniqueViolation(err, 'request_id')) return json({ ok: true, duplicate: true });

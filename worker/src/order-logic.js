@@ -26,72 +26,80 @@ function partIsOut(part, status) {
   return false;
 }
 
-const key = (varietyId, part) => `${varietyId}|${part}`;
+// Bank boxes are kept apart by box size, so "2 boxes of 500" and "2 boxes of 400"
+// are never mixed up. Custom box trees have no box size.
+const key = (varietyId, part, boxSize) => `${varietyId}|${part}|${part === 'bank' && boxSize ? boxSize : ''}`;
 
-// lines: [{ kind: 'tote'|'bank', variety_id, trees }]
-// returns Map "varietyId|part" -> signed quantity the order should have applied (<= 0)
+// lines: [{ kind: 'tote'|'bank', variety_id, trees, box_size }]
+// returns Map "varietyId|part|boxSize" -> signed quantity the order should have applied (<= 0)
 export function desiredEffect(lines, status) {
   const effect = new Map();
   for (const line of lines) {
     if (!partIsOut(line.kind, status)) continue;
-    const k = key(line.variety_id, line.kind);
+    const k = key(line.variety_id, line.kind, line.box_size);
     effect.set(k, (effect.get(k) || 0) - line.trees);
   }
   return effect;
 }
 
-// rows: [{ variety_id, part, quantity }] already in the ledger for this order
+// rows: [{ variety_id, part, box_size, quantity }] already in the ledger for this order
 export function currentEffect(rows) {
   const effect = new Map();
   for (const row of rows) {
-    const k = key(row.variety_id, row.part);
+    const k = key(row.variety_id, row.part, row.box_size);
     effect.set(k, (effect.get(k) || 0) + row.quantity);
   }
   return effect;
 }
 
 // Returns the ledger rows needed to move from the current effect to the desired one.
-export function planAdjustments(current, desired, { fromStatus, toStatus, customer, orderId, lines = [] }) {
+// Bank box rows also say how many boxes (of which size) left or came back.
+export function planAdjustments(current, desired, { fromStatus, toStatus, customer, orderId }) {
   const keys = new Set([...current.keys(), ...desired.keys()]);
   const rows = [];
   for (const k of [...keys].sort()) {
-    const [varietyId, part] = k.split('|');
+    const [varietyId, part, size] = k.split('|');
     const quantity = (desired.get(k) || 0) - (current.get(k) || 0);
     if (quantity === 0) continue;
+    const boxSize = size ? Number(size) : null;
+    const boxes = boxSize && quantity % boxSize === 0 ? quantity / boxSize : null;
     rows.push({
       variety_id: Number(varietyId),
       part,
       quantity,
-      ...describe(part, quantity, { fromStatus, toStatus, customer, orderId, varietyId: Number(varietyId), lines }),
+      box_size: boxes == null ? null : boxSize,
+      boxes,
+      ...describe(part, quantity, { fromStatus, toStatus, customer, orderId, boxSize, boxes }),
     });
   }
   return rows;
 }
 
-function describe(part, quantity, { fromStatus, toStatus, customer, orderId, varietyId, lines }) {
+const boxWords = (n, size) => `${Math.abs(n)} bank box${Math.abs(n) === 1 ? '' : 'es'} of ${size}`;
+
+function describe(part, quantity, { fromStatus, toStatus, customer, orderId, boxSize, boxes }) {
   const who = `${customer} (order #${orderId})`;
   const statusChanged = fromStatus !== toStatus;
   const wasOut = partIsOut(part, fromStatus);
   const nowOut = partIsOut(part, toStatus);
+  const what = part === 'bank' && boxes ? boxWords(boxes, boxSize) : PART_LABELS[part];
 
   if (statusChanged && !wasOut && nowOut && quantity < 0) {
     if (part === 'tote') {
       return { kind: 'totes_packed', description: `Trees packed into custom box for ${who}` };
     }
-    const boxes = lines.filter((l) => l.kind === 'bank' && l.variety_id === varietyId).reduce((s, l) => s + (l.boxes || 0), 0);
-    const boxText = boxes ? `${boxes} bank box${boxes === 1 ? '' : 'es'}` : 'Bank boxes';
-    return { kind: 'bank_delivered', description: `${boxText} delivered to ${who}` };
+    return { kind: 'bank_delivered', description: `${boxes ? boxWords(boxes, boxSize) : 'Bank boxes'} delivered to ${who}` };
   }
   if (statusChanged && wasOut && !nowOut) {
     return {
       kind: 'order_change',
-      description: `${who} moved from ${STATUS_LABELS[fromStatus]} back to ${STATUS_LABELS[toStatus]}: ${PART_LABELS[part]} returned to the yard`,
+      description: `${who} moved from ${STATUS_LABELS[fromStatus]} back to ${STATUS_LABELS[toStatus]}: ${what} returned to the yard`,
     };
   }
   const direction = quantity < 0 ? 'more trees taken from the yard' : 'trees returned to the yard';
   return {
     kind: 'order_change',
-    description: `${who} ${PART_LABELS[part]} changed after ${STATUS_LABELS[toStatus].toLowerCase()}: ${direction}`,
+    description: `${who} ${what} changed after ${STATUS_LABELS[toStatus].toLowerCase()}: ${direction}`,
   };
 }
 
