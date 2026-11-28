@@ -82,7 +82,6 @@ async function dailyView() {
 
   // The chosen day, per variety.
   const today = data.days.filter((d) => d.day === dailyDay);
-  const dayTrees = today.reduce((s, d) => s + d.trees, 0);
   const dayBoxes = today.reduce((s, d) => s + d.boxes, 0);
   const picker = h('input', { type: 'date', value: dailyDay, max: localDay(), onchange: (e) => e.target.value && pick(e.target.value) });
   const shift = (n) => {
@@ -95,7 +94,6 @@ async function dailyView() {
   const sizeTotals = new Map();
   for (const d of daySizes) sizeTotals.set(d.box_size, (sizeTotals.get(d.box_size) || 0) + d.boxes);
   const bankTrees = (list) => list.reduce((s, d) => s + d.boxes * d.box_size, 0);
-  const customTrees = dayTrees - bankTrees(daySizes);
 
   // Recent days with totals, and boxes of each size.
   const byDay = new Map();
@@ -139,18 +137,16 @@ async function dailyView() {
       h('button', { class: 'btn small', onclick: () => shift(-1), 'aria-label': 'Previous day' }, '‹'),
       picker,
       h('button', { class: 'btn small', onclick: () => shift(1), disabled: dailyDay >= localDay(), 'aria-label': 'Next day' }, '›')),
-    h('div', { class: 'summary two' },
-      h('div', {}, h('span', { class: 'label' }, `Trees packed ${dailyDay === localDay() ? 'today' : 'this day'}`), h('strong', {}, fmt(dayTrees))),
-      h('div', {}, h('span', { class: 'label' }, 'Bank boxes packed'), h('strong', {}, fmt(dayBoxes)))),
+    h('div', { class: 'summary one' },
+      h('div', {}, h('span', { class: 'label' }, `Bank boxes packed ${dailyDay === localDay() ? 'today' : 'this day'}`), h('strong', {}, fmt(dayBoxes)))),
     today.length > 0 && [
       h('h2', { class: 'daily-h' }, 'Boxes packed by size'),
       h('table', { class: 'box-table check-table size-table' },
-        h('thead', {}, h('tr', {}, h('th', {}, 'Box size'), h('th', {}, 'Boxes'), h('th', {}, 'Trees'))),
+        h('thead', {}, h('tr', {}, h('th', {}, 'Box size'), h('th', {}, 'Boxes'))),
         h('tbody', {},
           [...sizeTotals].sort((x, y) => x[0] - y[0]).map(([size, boxes]) =>
-            h('tr', {}, h('td', {}, h('strong', {}, `${fmt(size)} tree box`)), num(boxes), num(boxes * size))),
-          customTrees > 0 && h('tr', {}, h('td', {}, h('strong', {}, 'Custom boxes')), num(null), num(customTrees)),
-          h('tr', { class: 'sub-total' }, h('td', {}, 'Total'), num(dayBoxes), num(dayTrees)))),
+            h('tr', {}, h('td', {}, h('strong', {}, `${fmt(size)} tree box`)), num(boxes))),
+          sizeTotals.size > 1 && h('tr', { class: 'sub-total' }, h('td', {}, 'Total'), num(dayBoxes)))),
       h('h2', { class: 'daily-h' }, 'By variety'),
       h('table', { class: 'inv-list daily-varieties' },
         h('thead', {}, h('tr', {}, h('th', {}, 'Variety'), h('th', {}, 'Box size'), h('th', {}, 'Boxes'), h('th', {}, 'Trees'))),
@@ -169,10 +165,10 @@ async function dailyView() {
     h('h2', { class: 'daily-h' }, 'Recent days'),
     byDay.size
       ? h('table', { class: 'box-table check-table daily-days' },
-          h('thead', {}, h('tr', {}, h('th', {}, 'Day'), allSizes.map((s) => h('th', {}, `${fmt(s)} boxes`)), h('th', {}, 'Trees'))),
+          h('thead', {}, h('tr', {}, h('th', {}, 'Day'), allSizes.map((s) => h('th', {}, `${fmt(s)} boxes`)))),
           h('tbody', {}, [...byDay].slice(0, 60).map(([day, t]) =>
             h('tr', { class: day === dailyDay ? 'chosen' : '', onclick: () => pick(day) },
-              h('td', {}, dayLabel(day)), allSizes.map((s) => num(t.sizes.get(s))), num(t.trees)))))
+              h('td', {}, dayLabel(day)), allSizes.map((s) => num(t.sizes.get(s)))))))
       : h('p', { class: 'muted small' }, 'No packing recorded yet.'),
     h('p', { class: 'muted small' }, 'Tap a day to see it. A fixed entry counts on the day it was first packed, with the corrected numbers.'),
   );
