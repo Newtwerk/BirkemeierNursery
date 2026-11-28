@@ -44,6 +44,7 @@ export async function inventoryView() {
       { class: 'filters' },
       h('button', { class: 'pill' + (mode === 'list' ? ' active' : ''), onclick: () => setMode('list') }, 'List'),
       h('button', { class: 'pill' + (mode === 'cards' ? ' active' : ''), onclick: () => setMode('cards') }, 'Details'),
+      h('button', { class: 'pill export-btn', onclick: () => exportCsv(rows) }, '⬇ Export'),
     ),
     mode === 'list' ? listView(rows) : h('div', { class: 'inv-grid' }, rows.map(card)),
     orderCheck(rows),
@@ -55,6 +56,47 @@ export async function inventoryView() {
       'Trees for a custom box are taken out when its order is marked Packed. Bank boxes are taken out when their order is marked Delivered.',
     ),
   );
+}
+
+// Downloads the inventory as a .csv file, which opens in Excel, Numbers and
+// Google Sheets (File → Import). Made in the browser from the numbers on screen.
+function exportCsv(rows) {
+  const esc = (v) => {
+    const t = String(v ?? '');
+    return /[",\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t;
+  };
+  const header = ['Variety', 'Color', 'Available trees', 'Full bank boxes', 'Bank boxes by size', 'Trees in opened boxes',
+    'Bank box trees promised to orders', 'Custom box trees still to pack', 'Total packed (all time)', 'Standard box size'];
+  const lines = [header];
+  for (const r of rows) {
+    const { boxes, loose } = boxState(r);
+    lines.push([
+      r.variety.name,
+      r.variety.color_name,
+      r.in_yard,
+      boxes.reduce((s, b) => s + b.boxes, 0),
+      boxes.map((b) => `${b.boxes} x ${b.box_size}`).join('; '),
+      loose,
+      r.reserved_bank,
+      r.totes_to_pack,
+      r.total_packed,
+      r.variety.standard_box_size,
+    ]);
+  }
+  const sum = (i) => lines.slice(1).reduce((s, l) => s + Number(l[i] || 0), 0);
+  lines.push(['Total', '', sum(2), sum(3), '', sum(5), sum(6), sum(7), sum(8), '']);
+  const now = new Date();
+  lines.push([]);
+  lines.push([`Exported ${now.toLocaleString()} by ${session.employee?.name || ''}`]);
+  const csv = '\ufeff' + lines.map((l) => l.map(esc).join(',')).join('\r\n');
+  const stamp = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+  const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+  const a = h('a', { href: url, download: `Birkemeier inventory ${stamp}.csv` });
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 10000);
+  toast('Inventory exported');
 }
 
 // "Do we have enough for every open order?" For each variety with open orders

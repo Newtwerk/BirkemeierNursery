@@ -288,3 +288,4 @@ button.pill { font: inherit; cursor: pointer; }
 .check-table td.status { text-align: left; color: var(--green); font-weight: 600; font-size: 0.85rem; }
 .check-table tr.short td.status { color: var(--red); }
 .check-table tr.short td { background: #fdf0ef; }
+.export-btn { margin-left: auto; }
