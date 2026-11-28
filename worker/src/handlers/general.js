@@ -20,8 +20,10 @@ export async function bootstrap(request, env) {
   });
 }
 
-// Trees in the yard per variety, plus what is promised to orders (Not Packed)
-// and what is in bank boxes waiting for pickup (Packed, not yet Delivered).
+// Trees in the yard per variety, plus what is promised to orders. Only Not Packed
+// orders count as promised (Tyler, 2026-11-28): once an order is Packed its bank
+// boxes stay in the yard until Delivered but are no longer counted as promised.
+// ready_bank / ready_boxes (Packed, not yet Delivered) are returned for information.
 export async function inventory(request, env) {
   const { results } = await env.DB.prepare(
     `SELECT v.id AS variety_id,

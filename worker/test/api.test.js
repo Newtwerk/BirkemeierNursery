@@ -90,7 +90,7 @@ test('Main scenario: pack, order, packed, delivered', async () => {
   assert.equal(inv.reserved_bank, 1000);
   assert.equal(inv.totes_to_pack, 200);
 
-  // 5-7. Packed: minus 200, bank boxes still in the yard, now "ready for pickup" instead of promised.
+  // 5-7. Packed: minus 200, bank boxes still in the yard, no longer counted as promised.
   let r = await call('Nancy', 'PUT', `/api/orders/${orderId}`, { version: 1, status: 'packed' });
   assert.equal(r.status, 200);
   inv = await yard('McDonald');
