@@ -1,7 +1,7 @@
 // One customer order: create, edit, change status, see its history.
 import { api } from '../api.js';
 import { session } from '../session.js';
-import { h, fill, fmt, chip, dot, toast, openDialog, field, varietySelect, newRequestId, formatWhen, signed } from '../ui.js';
+import { h, fill, fmt, chip, dot, toast, openDialog, field, varietySelect, newRequestId, formatWhen, signed, boxesOf, noTimes } from '../ui.js';
 import { STATUS, statusBadge } from '../orders-common.js';
 import { go, render } from '../app.js';
 
@@ -229,7 +229,7 @@ export async function orderView(idParam) {
         type: 'number', inputMode: 'numeric', min: 1, placeholder: 'Boxes', value: b.boxes, class: 'qty',
         oninput: (e) => { b.boxes = e.target.value; markDirty(); updateTotal(); },
       }),
-      h('span', { class: 'unit' }, 'boxes ×'),
+      h('span', { class: 'unit' }, 'boxes of'),
       sizeInput,
       totalEl,
       h('button', { class: 'btn small ghost', title: 'Remove line', onclick: () => { form.banks.splice(i, 1); markDirty(); draw(); } }, '✕'),
@@ -273,7 +273,7 @@ export async function orderView(idParam) {
         if (!items.length) return null;
         return [
           h('h3', {}, kind === 'tote' ? 'Custom box' : 'Bank boxes'),
-          h('ul', { class: 'plain' }, items.map((l) => h('li', {}, chip(session.variety(l.variety_id)), kind === 'tote' ? ` ${fmt(l.trees)} trees` : ` ${l.boxes} box${l.boxes === 1 ? '' : 'es'} × ${fmt(l.box_size)} = ${fmt(l.trees)} trees`))),
+          h('ul', { class: 'plain' }, items.map((l) => h('li', {}, chip(session.variety(l.variety_id)), kind === 'tote' ? ` ${fmt(l.trees)} trees` : ` ${boxesOf(l.boxes, l.box_size)} = ${fmt(l.trees)} trees`))),
         ];
       }),
       order.notes && h('p', { class: 'muted' }, order.notes),
@@ -303,8 +303,8 @@ export async function orderView(idParam) {
 
   function historyPanel() {
     const items = [
-      ...data.ledger.map((l) => ({ at: l.created_at, who: l.employee_name, node: [chip(session.variety(l.variety_id)), h('strong', { class: l.quantity < 0 ? 'neg' : 'pos' }, l.quantity ? ` ${signed(l.quantity)} trees ` : ' Box opened '), l.description] })),
-      ...data.changes.map((c) => ({ at: c.created_at, who: c.employee_name, node: [c.description] })),
+      ...data.ledger.map((l) => ({ at: l.created_at, who: l.employee_name, node: [chip(session.variety(l.variety_id)), h('strong', { class: l.quantity < 0 ? 'neg' : 'pos' }, l.quantity ? ` ${signed(l.quantity)} trees ` : ' Box opened '), noTimes(l.description)] })),
+      ...data.changes.map((c) => ({ at: c.created_at, who: c.employee_name, node: [noTimes(c.description)] })),
     ].sort((a, b) => (a.at < b.at ? 1 : -1));
     if (!items.length) return null;
     return h(

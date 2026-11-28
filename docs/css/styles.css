@@ -306,3 +306,10 @@ button.pill { font: inherit; cursor: pointer; }
   .inv-list .chip { font-size: 0.8rem; padding: 3px 7px; }
   .inv-list > tbody > tr > td small { font-size: 0.7rem; }
 }
+
+/* Daily: boxes by size */
+.daily td.num, .daily th { text-align: center; }
+.daily th:first-child, .daily td:first-child { text-align: left; }
+.daily .sub-total td { font-weight: 700; border-top: 1px solid var(--line, #ddd); }
+.daily .size-table td { font-size: 1.05rem; }
+.daily-varieties tr.cont td { border-top: none; }

@@ -2,7 +2,7 @@
 // Choose variety → box size → number of boxes → Save. Everything else is automatic.
 import { api } from '../api.js';
 import { session } from '../session.js';
-import { h, fill, fmt, chip, textOn, toast, formatWhen, newRequestId, openDialog } from '../ui.js';
+import { h, fill, fmt, chip, textOn, toast, formatWhen, newRequestId, openDialog, boxesOf } from '../ui.js';
 
 export async function packView() {
   const mine = await api.myPacking();
@@ -59,10 +59,10 @@ export async function packView() {
             h('p', {}, 'Another entry of more than 2 bank boxes was saved in the last 5 minutes:'),
             h('ul', { class: 'dup-list' }, recent.entries.map((e) => {
               const mins = Math.max(0, Math.round((Date.now() - new Date(e.created_at)) / 60000));
-              return h('li', {}, h('strong', {}, `${e.variety_name}: ${e.boxes} × ${fmt(e.box_size)}`),
+              return h('li', {}, h('strong', {}, `${e.variety_name}: ${boxesOf(e.boxes, e.box_size)}`),
                 ` by ${e.employee_name}, ${mins < 1 ? 'just now' : `${mins} min ago`}`);
             })),
-            h('p', { class: 'muted small' }, `You are about to add ${variety.name}: ${state.boxes} × ${fmt(state.boxSize)}. Only add it if it's a different batch.`),
+            h('p', { class: 'muted small' }, `You are about to add ${variety.name}: ${boxesOf(state.boxes, state.boxSize)}. Only add it if it's a different batch.`),
           ],
           confirmLabel: 'Add anyway',
         });
@@ -222,14 +222,14 @@ export async function packView() {
     updateTotal();
   }
 
-  // The button shows exactly what will be saved, e.g. "Finish packing McDonald" / "4 × 500 = 2,000 trees".
+  // The button shows exactly what will be saved, e.g. "Finish packing McDonald" / "4 boxes of 500 = 2,000 trees".
   function updateTotal() {
     const btn = root.querySelector('#save-btn');
     const variety = session.variety(state.varietyId);
     if (!btn) return;
     if (state.saving) return fill(btn, 'Saving…');
     if (!variety) return fill(btn, 'Choose a variety');
-    const detail = state.custom ? `${fmt(total())} trees (custom)` : `${state.boxes || 0} × ${fmt(state.boxSize)} = ${fmt(total())} trees`;
+    const detail = state.custom ? `${fmt(total())} trees (custom)` : `${boxesOf(state.boxes || 0, state.boxSize)} = ${fmt(total())} trees`;
     fill(btn, `Finish packing ${variety.name}`, h('span', { class: 'save-total' }, detail));
   }
 
@@ -248,7 +248,7 @@ export async function packView() {
             { class: e.superseded_by ? 'struck' : '' },
             h('span', { class: 'when' }, formatWhen(e.created_at)),
             chip(session.variety(e.variety_id)),
-            ` ${e.boxes ? `${e.boxes} × ${fmt(e.box_size)} = ` : ''}${fmt(e.trees)}`,
+            ` ${e.boxes ? `${boxesOf(e.boxes, e.box_size)} = ` : ''}${fmt(e.trees)}`,
             e.superseded_by && h('small', {}, ' corrected'),
           ),
         ),

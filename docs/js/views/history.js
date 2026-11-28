@@ -1,7 +1,7 @@
 // History: every change to yard inventory, newest first, plus other changes.
 import { api } from '../api.js';
 import { session } from '../session.js';
-import { h, fill, fmt, chip, dot, signed, formatWhen, openDialog, field, varietySelect, newRequestId, toast } from '../ui.js';
+import { h, fill, fmt, chip, dot, signed, formatWhen, openDialog, field, varietySelect, newRequestId, toast, boxesOf, noTimes } from '../ui.js';
 import { render } from '../app.js';
 
 export async function historyView(params) {
@@ -23,7 +23,7 @@ export async function historyView(params) {
       rows.length
         ? h('ul', { class: 'plain history-list' }, rows.map((r) =>
             h('li', {}, h('span', { class: 'when' }, `${formatWhen(r.created_at)} · ${r.employee_name || ''}`),
-              h('div', {}, r.description, r.order_id && [' ', h('a', { href: `#/orders/${r.order_id}`, class: 'link' }, 'Open order')])),
+              h('div', {}, noTimes(r.description), r.order_id && [' ', h('a', { href: `#/orders/${r.order_id}`, class: 'link' }, 'Open order')])),
           ))
         : h('p', { class: 'muted center' }, 'Nothing yet.'),
     );
@@ -99,8 +99,8 @@ function shortWhen(iso) {
 
 // Shorter wording for the one-line view; the full text shows when the row is opened.
 function shortWhat(r) {
-  const d = r.description || '';
-  if (r.kind === 'packed') return d.replace(/ = [\d,]+ trees$/, '').replace(/(\d) × (\d)/, '$1×$2').replace(/ trees \(custom quantity\)$/, ' (custom)');
+  const d = noTimes(r.description);
+  if (r.kind === 'packed') return d.replace(/ = [\d,]+ trees$/, '').replace(/ trees \(custom quantity\)$/, ' (custom)');
   return d.replace(/^Inventory adjustment/, 'Adjustment');
 }
 
@@ -117,7 +117,7 @@ function row(r) {
       'td',
       { colspan: 5 },
       h('div', {}, h('strong', {}, formatWhen(r.created_at)), ` · ${r.employee_name}`),
-      h('div', {}, r.description),
+      h('div', {}, noTimes(r.description)),
       r.superseded_by && h('div', { class: 'muted' }, 'This entry was corrected (see the newer row).'),
       r.entry_note && h('div', { class: 'muted' }, `Reason: ${r.entry_note}`),
       (r.order_id || canFix || canDelete) &&
@@ -154,7 +154,7 @@ async function deleteEntry(r) {
   const ok = await openDialog({
     title: 'Delete this entry?',
     body: [
-      h('p', {}, h('strong', {}, `${r.employee_name}: ${r.description}`)),
+      h('p', {}, h('strong', {}, `${r.employee_name}: ${noTimes(r.description)}`)),
       h('p', { class: 'muted small' }, isPacking
         ? 'The packing entry and any fixes to it are removed, and their trees come off the yard total. This cannot be undone. A note is kept under "Other changes".'
         : 'The adjustment is removed and the yard total goes back. This cannot be undone. A note is kept under "Other changes".'),
@@ -208,7 +208,7 @@ async function fixEntry(r) {
   const ok = await openDialog({
     title: 'Fix packing entry',
     body: [
-      h('p', { class: 'muted small' }, `Originally: ${fmt(r.entry_trees)} trees${custom ? '' : ` (${r.entry_boxes} × ${fmt(r.entry_box_size)})`}. Enter the correct values. Enter 0 boxes or 0 trees if the entry should not have been made.`),
+      h('p', { class: 'muted small' }, `Originally: ${fmt(r.entry_trees)} trees${custom ? '' : ` (${boxesOf(r.entry_boxes, r.entry_box_size)})`}. Enter the correct values. Enter 0 boxes or 0 trees if the entry should not have been made.`),
       field('Variety', select),
       custom ? field('Number of trees', trees) : [field('Number of boxes', boxes), field('Trees per box', size)],
       field('Reason (optional)', reason),

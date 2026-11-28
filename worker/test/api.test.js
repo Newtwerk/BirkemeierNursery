@@ -435,6 +435,8 @@ test('Daily packing totals', async () => {
   const after = (await get()).body;
   assert.equal(yamToday(after), t0 + 1500);
   assert.ok(after.entries.some((e) => e.variety_id === ids.Yamhill && e.trees === 1500 && e.employee_name === 'Loren'));
+  const yam500 = (b) => b.sizes.find((d) => d.day === today && d.variety_id === ids.Yamhill && d.box_size === 500)?.boxes || 0;
+  assert.equal(yam500(after), yam500(before) + 3);
   assert.equal((await call('Nancy', 'GET', '/api/packing/daily?offset=0&day=bad')).status, 400);
 });
 

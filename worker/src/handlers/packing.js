@@ -17,7 +17,7 @@ function readQuantity(body, { allowZero = false } = {}) {
 }
 
 function describeQuantity(q) {
-  return q.boxes == null ? `${fmt(q.trees)} trees (custom quantity)` : `${q.boxes} × ${fmt(q.box_size)} = ${fmt(q.trees)} trees`;
+  return q.boxes == null ? `${fmt(q.trees)} trees (custom quantity)` : `${q.boxes} box${q.boxes === 1 ? '' : 'es'} of ${fmt(q.box_size)} = ${fmt(q.trees)} trees`;
 }
 
 async function activeVariety(env, id) {
@@ -112,6 +112,18 @@ export async function daily(request, env) {
   )
     .bind(shift)
     .all();
+  // Bank boxes per day, variety and box size (e.g. 6 boxes of 500 and 3 of 600).
+  const sizes = await env.DB.prepare(
+    `${chain}
+     SELECT date(c.first_at, ?) AS day, p.variety_id, p.box_size, SUM(p.boxes) AS boxes
+       FROM packing_entries p JOIN chain c ON c.id = p.id
+      WHERE p.superseded_by IS NULL AND p.boxes > 0 AND p.box_size IS NOT NULL
+        AND c.first_at >= strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-400 days')
+      GROUP BY day, p.variety_id, p.box_size
+      ORDER BY day DESC, p.box_size`,
+  )
+    .bind(shift)
+    .all();
   let entries = [];
   const day = url.searchParams.get('day');
   if (day) {
@@ -128,7 +140,7 @@ export async function daily(request, env) {
         .all()
     ).results;
   }
-  return json({ days: days.results, entries });
+  return json({ days: days.results, sizes: sizes.results, entries });
 }
 
 // POST /api/packing/:id/correct — replaces an entry with corrected values.

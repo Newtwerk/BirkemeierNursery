@@ -103,7 +103,7 @@ function describe(part, quantity, { fromStatus, toStatus, customer, orderId, box
   };
 }
 
-// Short human summary of an order's contents, e.g. "Totes: 200 McDonald · Bank: 2 × 500 York"
+// Short human summary of an order's contents, e.g. "Totes: 200 McDonald · Bank boxes: 2 boxes of 500 York"
 export function summarizeLines(lines, varietyName) {
   const totes = lines.filter((l) => l.kind === 'tote').map((l) => `${l.trees} ${varietyName(l.variety_id)} trees`);
   const banks = lines

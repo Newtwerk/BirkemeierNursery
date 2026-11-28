@@ -19,6 +19,11 @@ export function h(tag, attrs = {}, ...children) {
 
 export const fmt = (n) => Number(n || 0).toLocaleString('en-US');
 
+// "4 boxes of 500". The site never writes counts with a times sign.
+export const boxesOf = (n, size) => `${fmt(n)} box${Number(n) === 1 ? '' : 'es'} of ${fmt(size)}`;
+// Older saved notes say "4 × 500"; show them the same way.
+export const noTimes = (text) => String(text ?? '').replace(/(\d[\d,]*) ?[×x] ?(\d[\d,]*)/g, (_, n, s) => boxesOf(n.replace(/,/g, ''), s.replace(/,/g, '')));
+
 export function signed(n) {
   return (n > 0 ? '+' : n < 0 ? '−' : '') + fmt(Math.abs(n));
 }
