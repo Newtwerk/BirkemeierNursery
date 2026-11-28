@@ -325,3 +325,7 @@ button.pill { font: inherit; cursor: pointer; }
 .order-log .tag-order_created { background: var(--green-light); color: var(--green); }
 .order-log .tag-order_deleted { background: #fde7e7; color: var(--red); }
 .order-log .tag-order_status { background: #e5eefa; color: var(--blue); }
+.inv-list > thead > tr > th.avail-bank { color: var(--green); }
+.inv-list > tbody > tr > td.avail-bank { color: var(--green); font-weight: 800; }
+.inv-list > tbody > tr > td.avail-bank.neg { color: var(--red); }
+.site-version { text-align: center; font-size: 0.72rem; color: var(--muted); margin: 18px 0 4px; }

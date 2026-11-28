@@ -55,10 +55,21 @@ export async function inventoryView() {
       { class: 'muted small' },
       '“Available trees” counts every tree physically in the yard, including bank boxes waiting for pickup. ',
       '“Total packed” counts every tree ever packed, including trees already delivered. ',
-      'Trees for a custom box are taken out when its order is marked Packed. Bank boxes are taken out when their order is marked Delivered.',
+      'Trees for a custom box are taken out when its order is marked Packed. Bank boxes are taken out when their order is marked Delivered. ',
+      '“Promised to orders” is the bank boxes on open orders plus the bank boxes that will be opened to fill custom boxes not packed yet. ',
+      '“Available bank boxes” is Total bank minus Promised to orders.',
     ),
+    h('p', { class: 'site-version' }, `Website version ${siteVersion()}`),
   );
 }
+
+const siteVersion = () => {
+  try {
+    return localStorage.getItem('nursery.siteVersion')?.slice(0, 7) || 'unknown';
+  } catch {
+    return 'unknown';
+  }
+};
 
 // Daily packing: pick a day to see what was packed, by variety and entry,
 // plus a list of recent days with their totals. Days follow this phone's clock.
@@ -186,7 +197,7 @@ function exportXlsx(rows) {
     return '#' + [0, 2, 4].map((i) => Math.round(255 - (255 - parseInt(c.slice(i, i + 2), 16)) * amount).toString(16).padStart(2, '0')).join('');
   };
   const head = (v) => ({ v, bold: true, fill: '#2f5d34', color: '#ffffff', center: true });
-  const header = ['Variety', 'Color', 'Available trees', 'Total bank (boxes)', 'Available bank boxes', 'Bank boxes by size', 'Trees in opened boxes',
+  const header = ['Variety', 'Color', 'Available trees', 'Total bank (boxes)', 'Bank boxes promised to orders', 'Available bank boxes', 'Bank boxes by size', 'Trees in opened boxes',
     'Bank box trees promised to orders', 'Custom box trees still to pack', 'Total packed (all time)', 'Standard box size'].map(head);
   const lines = [header];
   for (const r of rows) {
@@ -199,6 +210,7 @@ function exportXlsx(rows) {
       cell(v.color_name),
       cell(r.in_yard),
       cell(boxes.reduce((s, b) => s + b.boxes, 0)),
+      cell(promisedBank(r)),
       cell(availableBank(r)),
       cell(boxes.map((b) => boxesOf(b.boxes, b.box_size)).join('; ')),
       cell(loose),
@@ -211,12 +223,12 @@ function exportXlsx(rows) {
   const sum = (i) => lines.slice(1).reduce((s, l) => s + Number(l[i].v || 0), 0);
   const bold = (v) => ({ v, bold: true });
   const tot = (v) => ({ v, bold: true, center: true });
-  lines.push([bold('Total'), '', tot(sum(2)), tot(sum(3)), tot(sum(4)), '', tot(sum(6)), tot(sum(7)), tot(sum(8)), tot(sum(9)), '']);
+  lines.push([bold('Total'), '', tot(sum(2)), tot(sum(3)), tot(sum(4)), tot(sum(5)), '', tot(sum(7)), tot(sum(8)), tot(sum(9)), tot(sum(10)), '']);
   const now = new Date();
   lines.push([]);
   lines.push([`Exported ${now.toLocaleString()} by ${session.employee?.name || ''}`]);
 
-  const bytes = buildXlsx({ sheetName: 'Inventory', rows: lines, widths: [20, 12, 19, 19, 23, 24, 21, 24, 24, 22, 17], fontSize: 14, rowHeight: 24 });
+  const bytes = buildXlsx({ sheetName: 'Inventory', rows: lines, widths: [20, 12, 19, 19, 25, 23, 24, 21, 24, 24, 22, 17], fontSize: 14, rowHeight: 24 });
   const stamp = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
   const url = URL.createObjectURL(new Blob([bytes], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
   const a = h('a', { href: url, download: `Birkemeier inventory ${stamp}.xlsx` });
@@ -280,13 +292,19 @@ function orderCheck(rows) {
 // Bank boxes free for new orders: full bank boxes in the yard, minus the bank
 // boxes promised to open orders, minus the boxes that will have to be opened to
 // fill the custom boxes still to pack (after using the trees in already-opened boxes).
-function availableBank(r) {
-  const { boxes, loose } = boxState(r);
-  const full = boxes.reduce((s, b) => s + b.boxes, 0);
+// Bank boxes promised to orders: the bank boxes on open orders, plus the boxes
+// that will have to be opened to fill custom boxes not packed yet.
+function promisedBank(r) {
+  const { loose } = boxState(r);
   const promised = r.reserved_boxes.reduce((s, b) => s + b.boxes, 0);
   const customShort = Math.max(0, r.totes_to_pack - Math.max(0, loose));
   const toOpen = customShort > 0 ? Math.ceil(customShort / (r.variety.standard_box_size || 500)) : 0;
-  return full - promised - toOpen;
+  return promised + toOpen;
+}
+
+function availableBank(r) {
+  const full = boxState(r).boxes.reduce((s, b) => s + b.boxes, 0);
+  return full - promisedBank(r);
 }
 
 function listView(rows) {
@@ -295,7 +313,7 @@ function listView(rows) {
     const { boxes, loose } = boxState(r);
     const full = boxes.reduce((s, b) => s + b.boxes, 0);
     const avail = availableBank(r);
-    const detail = h('tr', { class: 'inv-detail-row', hidden: true }, h('td', { colSpan: 5 }, card(r)));
+    const detail = h('tr', { class: 'inv-detail-row', hidden: true }, h('td', { colSpan: 6 }, card(r)));
     const row = h(
       'tr',
       {
@@ -310,7 +328,8 @@ function listView(rows) {
       h('td', {}, chip(r.variety)),
       h('td', { class: r.in_yard < 0 ? 'neg' : '' }, fmt(r.in_yard)),
       h('td', {}, fmt(full), loose > 0 && h('small', { class: 'muted' }, ` +${fmt(loose)}`)),
-      h('td', { class: avail < 0 ? 'neg' : '' }, fmt(avail)),
+      h('td', {}, fmt(promisedBank(r))),
+      h('td', { class: 'avail-bank' + (avail < 0 ? ' neg' : '') }, fmt(avail)),
       h('td', {}, fmt(r.total_packed)),
     );
     body.append(row, detail);
@@ -318,7 +337,7 @@ function listView(rows) {
   return h(
     'table',
     { class: 'inv-list' },
-    h('thead', {}, h('tr', {}, h('th', {}, 'Variety'), h('th', {}, 'Available trees'), h('th', {}, 'Total bank'), h('th', {}, 'Available bank boxes'), h('th', {}, 'Total packed'))),
+    h('thead', {}, h('tr', {}, h('th', {}, 'Variety'), h('th', {}, 'Available trees'), h('th', {}, 'Total bank'), h('th', {}, 'Promised to orders'), h('th', { class: 'avail-bank' }, 'Available bank boxes'), h('th', {}, 'Total packed'))),
     body,
   );
 }
