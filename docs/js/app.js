@@ -1,16 +1,17 @@
 // Starts the website: loads shared data, shows the sign-in screen or the
 // requested section, and draws the menu.
-import { api } from './api.js?v=aeb5ca10d26b';
-import { session } from './session.js?v=aeb5ca10d26b';
-import { h, errorBox, toast } from './ui.js?v=aeb5ca10d26b';
-import { signInView } from './views/signin.js?v=aeb5ca10d26b';
-import { packView } from './views/pack.js?v=aeb5ca10d26b';
-import { inventoryView } from './views/inventory.js?v=aeb5ca10d26b';
-import { ordersView } from './views/orders.js?v=aeb5ca10d26b';
-import { orderView } from './views/order.js?v=aeb5ca10d26b';
-import { historyView } from './views/history.js?v=aeb5ca10d26b';
-import { adminView } from './views/admin.js?v=aeb5ca10d26b';
-import { showTag, tagFromLink } from './box-tag.js?v=aeb5ca10d26b';
+import { api } from './api.js?v=bf5f5a61398a';
+import { session } from './session.js?v=bf5f5a61398a';
+import { h, errorBox, toast } from './ui.js?v=bf5f5a61398a';
+import { signInView } from './views/signin.js?v=bf5f5a61398a';
+import { packView } from './views/pack.js?v=bf5f5a61398a';
+import { inventoryView } from './views/inventory.js?v=bf5f5a61398a';
+import { ordersView } from './views/orders.js?v=bf5f5a61398a';
+import { orderView } from './views/order.js?v=bf5f5a61398a';
+import { historyView } from './views/history.js?v=bf5f5a61398a';
+import { adminView } from './views/admin.js?v=bf5f5a61398a';
+import { returnsView } from './views/returns.js?v=bf5f5a61398a';
+import { showTag, tagFromLink } from './box-tag.js?v=bf5f5a61398a';
 
 const app = document.getElementById('app');
 
@@ -97,7 +98,7 @@ export async function render({ keepScroll = false } = {}) {
   const views = {
     pack: () => packView(),
     inventory: () => inventoryView(),
-    orders: () => (parts[1] ? orderView(parts[1], { scan: parts[2] === 'scan' }) : ordersView(params)),
+    orders: () => (parts[1] === 'returns' ? returnsView() : parts[1] ? orderView(parts[1], { scan: parts[2] === 'scan' }) : ordersView(params)),
     history: () => historyView(params),
     admin: () => adminView(),
   };
@@ -121,17 +122,30 @@ export async function showAlerts() {
     return;
   }
   let alerts = [];
+  let returns = [];
   try {
-    ({ alerts } = await api.deliveryAlerts());
+    ({ alerts, returns = [] } = await api.deliveryAlerts());
   } catch {
     return;
   }
-  box.hidden = !alerts.length;
+  const seenButton = (mark) =>
+    h('button', { class: 'btn small', onclick: async (e) => {
+      e.target.disabled = true;
+      try {
+        await mark();
+        render({ keepScroll: true });
+      } catch (err) {
+        toast(err.message, 'error');
+        e.target.disabled = false;
+      }
+    } }, 'Mark as seen');
+  const total = alerts.length + returns.length;
+  box.hidden = !total;
   box.replaceChildren(
-    alerts.length
+    total
       ? h('div', { class: 'alert-box', role: 'alert' },
-          h('h2', {}, `⚠ New delivery note${alerts.length === 1 ? '' : 's'} (${alerts.length})`),
-          h('ul', {}, alerts.map((a) =>
+          alerts.length > 0 && h('h2', {}, `⚠ New delivery note${alerts.length === 1 ? '' : 's'} (${alerts.length})`),
+          alerts.length > 0 && h('ul', {}, alerts.map((a) =>
             h('li', {},
               h('a', { href: `#/orders/${a.id}` }, `${a.customer_name} #${a.id}`),
               h('div', { class: 'note' }, a.delivery_notes),
@@ -144,7 +158,13 @@ export async function showAlerts() {
                   toast(err.message, 'error');
                   e.target.disabled = false;
                 }
-              } }, 'Mark as seen')))))
+              } }, 'Mark as seen')))),
+          returns.length > 0 && h('h2', {}, `⚠ New tote return${returns.length === 1 ? '' : 's'} (${returns.length})`),
+          returns.length > 0 && h('ul', {}, returns.map((r) =>
+            h('li', {},
+              h('a', { href: '#/orders/returns' }, `${r.customer_name} returned ${r.totes} tote${r.totes === 1 ? '' : 's'}`),
+              h('div', { class: 'note' }, `Recorded by ${r.employee_name}${r.notes ? ` · ${r.notes}` : ''}`),
+              seenButton(() => api.toteReturnSeen(r.id))))))
       : '',
   );
 }

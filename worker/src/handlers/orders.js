@@ -269,7 +269,11 @@ export async function deliveryAlerts(request, env) {
     `SELECT id, customer_name, delivery_notes, updated_at FROM orders
       WHERE delivery_notes_unseen = 1 AND deleted_at IS NULL AND draft_by IS NULL ORDER BY updated_at DESC`,
   ).all();
-  return json({ alerts: results });
+  const returns = await env.DB.prepare(
+    `SELECT t.*, e.name AS employee_name FROM tote_returns t JOIN employees e ON e.id = t.employee_id
+      WHERE t.unseen = 1 ORDER BY t.id DESC`,
+  ).all();
+  return json({ alerts: results, returns: returns.results });
 }
 
 // POST /api/orders/:id/notes-seen — someone who gets delivery alerts has read the notes.

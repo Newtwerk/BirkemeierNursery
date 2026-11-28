@@ -521,6 +521,24 @@ test('Delivery notes are flagged until marked seen', async () => {
   assert.ok(hist.includes('order_notes_seen'));
 });
 
+test('Tote returns are recorded and flagged until seen', async () => {
+  assert.equal((await call('Trent', 'POST', '/api/tote-returns', { request_id: rid(), customer_name: 'Bob', totes: 0 })).status, 400);
+  const req = rid();
+  assert.equal((await call('Trent', 'POST', '/api/tote-returns', { request_id: req, customer_name: 'Bob', totes: 3, notes: 'two broken' })).status, 200);
+  await call('Trent', 'POST', '/api/tote-returns', { request_id: req, customer_name: 'Bob', totes: 3 }); // double tap
+  const list = (await call('Nancy', 'GET', '/api/tote-returns')).body.returns.filter((r) => r.customer_name === 'Bob');
+  assert.equal(list.length, 1);
+  assert.equal(list[0].employee_name, 'Trent');
+  let alerts = (await call('Nancy', 'GET', '/api/delivery-alerts')).body.returns;
+  assert.ok(alerts.some((r) => r.id === list[0].id));
+  assert.equal((await call('Trent', 'POST', `/api/tote-returns/${list[0].id}/seen`, {})).status, 403);
+  assert.equal((await call('Nancy', 'POST', `/api/tote-returns/${list[0].id}/seen`, {})).status, 200);
+  alerts = (await call('Nancy', 'GET', '/api/delivery-alerts')).body.returns;
+  assert.ok(!alerts.some((r) => r.id === list[0].id));
+  const hist = (await call('Tyler', 'GET', '/api/changes?kind=orders')).body.rows.map((r) => r.action);
+  assert.ok(hist.includes('order_tote_return') && hist.includes('order_tote_seen'));
+});
+
 test('Clearing history (runs last: it empties the test database)', async () => {
   assert.equal((await call('Nancy', 'POST', '/api/history/clear', { scope: 'everything', confirm: 'CLEAR' })).status, 403);
   assert.equal((await call('Tyler', 'POST', '/api/history/clear', { scope: 'packing', confirm: 'nope' })).status, 400);

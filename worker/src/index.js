@@ -5,6 +5,7 @@ import { identify } from './auth.js';
 import * as general from './handlers/general.js';
 import * as packing from './handlers/packing.js';
 import * as orders from './handlers/orders.js';
+import * as totes from './handlers/totes.js';
 import * as admin from './handlers/admin.js';
 import * as cleanup from './handlers/cleanup.js';
 import * as login from './handlers/login.js';
@@ -31,6 +32,9 @@ const routes = [
   ['POST', '/api/orders/share-drafts', orders.shareDrafts, true],
   ['POST', '/api/orders/:id/notes-seen', orders.deliveryNotesSeen, true],
   ['GET', '/api/delivery-alerts', orders.deliveryAlerts, true],
+  ['GET', '/api/tote-returns', totes.listReturns, true],
+  ['POST', '/api/tote-returns', totes.createReturn, true],
+  ['POST', '/api/tote-returns/:id/seen', totes.returnSeen, true],
   ['GET', '/api/orders/:id', orders.getOrder, true],
   ['PUT', '/api/orders/:id', orders.updateOrder, true],
   ['DELETE', '/api/orders/:id', orders.deleteOrder, true],
