@@ -539,6 +539,27 @@ test('Tote returns are recorded and flagged until seen', async () => {
   assert.ok(hist.includes('order_tote_return') && hist.includes('order_tote_seen'));
 });
 
+test('Voice notes for Nancy, and Rich gets the simple screen', async () => {
+  const boot = await (await fetch(`${BASE}/api/bootstrap`)).json();
+  assert.equal(boot.employees.find((e) => e.name === 'Rich').simple_home, 1);
+  const sound = Buffer.from('fake-audio-bytes-'.repeat(50)).toString('base64');
+  const req = rid();
+  assert.equal((await call('Rich', 'POST', '/api/voice-notes', { request_id: req, audio: sound, mime: 'audio/mp4', seconds: 7.4 })).status, 200);
+  await call('Rich', 'POST', '/api/voice-notes', { request_id: req, audio: sound, mime: 'audio/mp4', seconds: 7 }); // double tap
+  assert.equal((await call('Rich', 'POST', '/api/voice-notes', { request_id: rid(), audio: sound, mime: 'text/html', seconds: 3 })).status, 400);
+  const notes = (await call('Nancy', 'GET', '/api/voice-notes')).body.notes;
+  assert.equal(notes.length, 1);
+  assert.equal(notes[0].seconds, 7);
+  assert.equal(notes[0].employee_name, 'Rich');
+  const got = (await call('Nancy', 'GET', `/api/voice-notes/${notes[0].id}`)).body;
+  assert.equal(got.mime, 'audio/mp4');
+  assert.equal(got.audio, sound);
+  assert.ok((await call('Nancy', 'GET', '/api/delivery-alerts')).body.voice.some((v) => v.id === notes[0].id));
+  assert.equal((await call('Rich', 'POST', `/api/voice-notes/${notes[0].id}/seen`, {})).status, 403);
+  assert.equal((await call('Nancy', 'POST', `/api/voice-notes/${notes[0].id}/seen`, {})).status, 200);
+  assert.equal((await call('Nancy', 'GET', '/api/delivery-alerts')).body.voice.length, 0);
+});
+
 test('Clearing history (runs last: it empties the test database)', async () => {
   assert.equal((await call('Nancy', 'POST', '/api/history/clear', { scope: 'everything', confirm: 'CLEAR' })).status, 403);
   assert.equal((await call('Tyler', 'POST', '/api/history/clear', { scope: 'packing', confirm: 'nope' })).status, 400);

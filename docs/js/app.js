@@ -1,22 +1,26 @@
 // Starts the website: loads shared data, shows the sign-in screen or the
 // requested section, and draws the menu.
-import { api } from './api.js?v=2efd4ea19b28';
-import { session } from './session.js?v=2efd4ea19b28';
-import { h, errorBox, toast } from './ui.js?v=2efd4ea19b28';
-import { signInView } from './views/signin.js?v=2efd4ea19b28';
-import { packView } from './views/pack.js?v=2efd4ea19b28';
-import { inventoryView } from './views/inventory.js?v=2efd4ea19b28';
-import { ordersView } from './views/orders.js?v=2efd4ea19b28';
-import { orderView } from './views/order.js?v=2efd4ea19b28';
-import { historyView } from './views/history.js?v=2efd4ea19b28';
-import { adminView } from './views/admin.js?v=2efd4ea19b28';
-import { returnsView } from './views/returns.js?v=2efd4ea19b28';
-import { showTag, tagFromLink } from './box-tag.js?v=2efd4ea19b28';
+import { api } from './api.js?v=0db203d8b78e';
+import { session } from './session.js?v=0db203d8b78e';
+import { h, errorBox, toast, formatWhen } from './ui.js?v=0db203d8b78e';
+import { signInView } from './views/signin.js?v=0db203d8b78e';
+import { packView } from './views/pack.js?v=0db203d8b78e';
+import { inventoryView } from './views/inventory.js?v=0db203d8b78e';
+import { ordersView } from './views/orders.js?v=0db203d8b78e';
+import { orderView } from './views/order.js?v=0db203d8b78e';
+import { historyView } from './views/history.js?v=0db203d8b78e';
+import { adminView } from './views/admin.js?v=0db203d8b78e';
+import { returnsView } from './views/returns.js?v=0db203d8b78e';
+import { homeView, voicePlayer } from './views/home.js?v=0db203d8b78e';
+import { voiceNotesView } from './views/voice-notes.js?v=0db203d8b78e';
+import { showTag, tagFromLink } from './box-tag.js?v=0db203d8b78e';
 
 const app = document.getElementById('app');
 
 // [hash, label, who can see it]
+const simple = () => !!session.employee?.simple_home;
 const SECTIONS = [
+  ['home', 'Home', simple],
   ['pack', 'Pack Trees', () => session.can('can_pack')],
   ['inventory', 'Inventory', () => true],
   ['orders', 'Customer Orders', () => true],
@@ -25,6 +29,7 @@ const SECTIONS = [
 ];
 
 function homeFor() {
+  if (simple()) return 'home';
   return session.can('can_pack') ? 'pack' : 'inventory';
 }
 
@@ -54,7 +59,8 @@ async function loadShared() {
 function drawNav(current) {
   const nav = document.getElementById('nav');
   nav.replaceChildren(
-    ...SECTIONS.filter(([, , visible]) => visible()).map(([key, label]) =>
+    // The simple screen (Rich) shows only its own tab.
+    ...SECTIONS.filter(([key, , visible]) => visible() && (!simple() || key === 'home')).map(([key, label]) =>
       h('a', { href: `#/${key}`, class: current === key ? 'active' : '' }, label),
     ),
   );
@@ -96,9 +102,10 @@ export async function render({ keepScroll = false } = {}) {
   drawNav(section);
   showAlerts();
   const views = {
+    home: () => homeView(),
     pack: () => packView(),
     inventory: () => inventoryView(),
-    orders: () => (parts[1] === 'returns' ? returnsView() : parts[1] ? orderView(parts[1], { scan: parts[2] === 'scan' }) : ordersView(params)),
+    orders: () => (parts[1] === 'returns' ? returnsView() : parts[1] === 'voice' ? voiceNotesView() : parts[1] ? orderView(parts[1], { scan: parts[2] === 'scan' }) : ordersView(params)),
     history: () => historyView(params),
     admin: () => adminView(),
   };
@@ -123,8 +130,9 @@ export async function showAlerts() {
   }
   let alerts = [];
   let returns = [];
+  let voice = [];
   try {
-    ({ alerts, returns = [] } = await api.deliveryAlerts());
+    ({ alerts, returns = [], voice = [] } = await api.deliveryAlerts());
   } catch {
     return;
   }
@@ -139,7 +147,7 @@ export async function showAlerts() {
         e.target.disabled = false;
       }
     } }, 'Mark as seen');
-  const total = alerts.length + returns.length;
+  const total = alerts.length + returns.length + voice.length;
   box.hidden = !total;
   box.replaceChildren(
     total
@@ -159,6 +167,25 @@ export async function showAlerts() {
                   e.target.disabled = false;
                 }
               } }, 'Mark as seen')))),
+          voice.length > 0 && h('h2', {}, `⚠ New voice note${voice.length === 1 ? '' : 's'} (${voice.length})`),
+          voice.length > 0 && h('ul', {}, voice.map((v) => {
+            const slot = h('div', { class: 'voice-slot' });
+            const play = h('button', { class: 'btn small primary', onclick: async () => {
+              play.disabled = true;
+              try {
+                const player = await voicePlayer(v.id);
+                slot.replaceChildren(player);
+                player.play().catch(() => {});
+              } catch (err) {
+                toast(err.message, 'error');
+                play.disabled = false;
+              }
+            } }, '▶ Play');
+            return h('li', {},
+              h('a', { href: '#/orders/voice' }, `From ${v.employee_name} · ${v.seconds} sec · ${formatWhen(v.created_at)}`),
+              h('div', { class: 'row-btns' }, play, seenButton(() => api.voiceNoteSeen(v.id))),
+              slot);
+          })),
           returns.length > 0 && h('h2', {}, `⚠ New tote return${returns.length === 1 ? '' : 's'} (${returns.length})`),
           returns.length > 0 && h('ul', {}, returns.map((r) =>
             h('li', {},

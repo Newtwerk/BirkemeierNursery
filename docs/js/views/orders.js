@@ -1,10 +1,10 @@
 // Customer Orders: the list.
-import { api } from '../api.js?v=2efd4ea19b28';
-import { session } from '../session.js?v=2efd4ea19b28';
-import { h, formatDate, toast } from '../ui.js?v=2efd4ea19b28';
-import { render } from '../app.js?v=2efd4ea19b28';
-import { recordToteReturn } from './returns.js?v=2efd4ea19b28';
-import { statusBadge, draftBadge, linesSummary, toteLine } from '../orders-common.js?v=2efd4ea19b28';
+import { api } from '../api.js?v=0db203d8b78e';
+import { session } from '../session.js?v=0db203d8b78e';
+import { h, formatDate, toast } from '../ui.js?v=0db203d8b78e';
+import { render } from '../app.js?v=0db203d8b78e';
+import { recordToteReturn } from './returns.js?v=0db203d8b78e';
+import { statusBadge, draftBadge, linesSummary, toteLine } from '../orders-common.js?v=0db203d8b78e';
 
 const FILTERS = [
   ['open', 'Open', (o) => o.status !== 'delivered'],
@@ -54,6 +54,7 @@ export async function ordersView(params) {
       session.can('can_manage_orders') && h('a', { class: 'btn primary', href: '#/orders/new' }, '+ New order'),
       h('button', { class: 'btn', onclick: () => recordToteReturn(orders.map((o) => o.customer_name)) }, '↩ Tote return'),
       h('a', { class: 'btn', href: '#/orders/returns' }, 'Tote returns list'),
+      (session.employee?.delivery_alerts || session.can('is_admin')) && h('a', { class: 'btn', href: '#/orders/voice' }, 'Voice notes'),
       searchBox,
     ),
     drafts.length > 0 &&

@@ -397,5 +397,10 @@ button.pill { font: inherit; cursor: pointer; }
 .delivery-card.unseen .note-text, .red-flag { color: #c0392b; font-weight: 800; }
 .badge.st-alert { background: #c0392b; color: #fff; }
 .pill .count.alert-count { background: #c0392b; color: #fff; font-weight: 800; }
+.home h1 { margin-top: 4px; }
+.home-btn { width: 100%; min-height: 96px; font-size: 1.5rem; font-weight: 800; margin: 8px 0; }
+.voice-card audio, .voice-slot audio { width: 100%; margin: 8px 0; }
+.rec-live { color: #c0392b; font-weight: 800; font-size: 1.3rem; margin: 0; }
+.rec-clock { font-size: 3rem; font-weight: 800; text-align: center; font-variant-numeric: tabular-nums; }
 .unseen-row td { background: #fdecea; color: #a61b0f; }
 .order-log .tag-order_tote_return { background: #fdecea; color: #a61b0f; }

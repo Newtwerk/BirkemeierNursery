@@ -103,11 +103,12 @@ function readEmployee(body) {
     can_manage_orders: body.can_manage_orders === undefined ? 1 : flag(body.can_manage_orders),
     active: body.active === undefined ? 1 : flag(body.active),
     delivery_alerts: body.delivery_alerts === undefined ? null : flag(body.delivery_alerts),
+    simple_home: body.simple_home === undefined ? null : flag(body.simple_home),
   };
 }
 
 function describePerms(e) {
-  const list = [e.is_admin && 'administrator', e.can_pack && 'packing', e.can_manage_orders && 'orders', e.delivery_alerts && 'delivery note alerts'].filter(Boolean);
+  const list = [e.is_admin && 'administrator', e.can_pack && 'packing', e.can_manage_orders && 'orders', e.delivery_alerts && 'delivery note alerts', e.simple_home && 'simple screen'].filter(Boolean);
   return list.length ? list.join(', ') : 'view only';
 }
 
@@ -118,9 +119,9 @@ export async function createEmployee(request, env, employee) {
   try {
     await env.DB.batch([
       env.DB.prepare(
-        `INSERT INTO employees (name, is_admin, can_pack, can_manage_orders, active, delivery_alerts, sort_order)
-         VALUES (?, ?, ?, ?, ?, ?, (SELECT COALESCE(MAX(sort_order), 0) + 1 FROM employees))`,
-      ).bind(e.name, e.is_admin, e.can_pack, e.can_manage_orders, e.active, e.delivery_alerts || 0),
+        `INSERT INTO employees (name, is_admin, can_pack, can_manage_orders, active, delivery_alerts, simple_home, sort_order)
+         VALUES (?, ?, ?, ?, ?, ?, ?, (SELECT COALESCE(MAX(sort_order), 0) + 1 FROM employees))`,
+      ).bind(e.name, e.is_admin, e.can_pack, e.can_manage_orders, e.active, e.delivery_alerts || 0, e.simple_home || 0),
       log(env, employee, 'employee_added', `Employee ${e.name} added (${describePerms(e)})`),
     ]);
   } catch (err) {
@@ -142,10 +143,10 @@ export async function updateEmployee(request, env, employee, params) {
   const statements = [
     env.DB.prepare(
       `UPDATE employees SET name = ?, is_admin = ?, can_pack = ?, can_manage_orders = ?, active = ?,
-                            delivery_alerts = COALESCE(?, delivery_alerts)
+                            delivery_alerts = COALESCE(?, delivery_alerts), simple_home = COALESCE(?, simple_home)
         WHERE id = ?
           AND ((? = 1 AND ? = 1) OR EXISTS (SELECT 1 FROM employees WHERE id != ? AND is_admin = 1 AND active = 1))`,
-    ).bind(e.name, e.is_admin, e.can_pack, e.can_manage_orders, e.active, e.delivery_alerts, id, e.is_admin, e.active, id),
+    ).bind(e.name, e.is_admin, e.can_pack, e.can_manage_orders, e.active, e.delivery_alerts, e.simple_home, id, e.is_admin, e.active, id),
   ];
   let results;
   try {

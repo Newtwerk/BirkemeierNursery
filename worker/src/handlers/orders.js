@@ -273,7 +273,11 @@ export async function deliveryAlerts(request, env) {
     `SELECT t.*, e.name AS employee_name FROM tote_returns t JOIN employees e ON e.id = t.employee_id
       WHERE t.unseen = 1 ORDER BY t.id DESC`,
   ).all();
-  return json({ alerts: results, returns: returns.results });
+  const voice = await env.DB.prepare(
+    `SELECT n.id, n.seconds, n.created_at, e.name AS employee_name FROM voice_notes n
+       JOIN employees e ON e.id = n.employee_id WHERE n.unseen = 1 ORDER BY n.id DESC`,
+  ).all();
+  return json({ alerts: results, returns: returns.results, voice: voice.results });
 }
 
 // POST /api/orders/:id/notes-seen — someone who gets delivery alerts has read the notes.

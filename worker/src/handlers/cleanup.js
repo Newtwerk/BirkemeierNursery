@@ -92,6 +92,7 @@ export async function clear(request, env, employee) {
       env.DB.prepare('DELETE FROM order_lines'),
       env.DB.prepare('DELETE FROM change_log'),
       env.DB.prepare('DELETE FROM tote_returns'),
+      env.DB.prepare('DELETE FROM voice_notes'),
       env.DB.prepare('DELETE FROM orders'),
       log(env, employee, 'Cleared all history and orders (started fresh)'),
     ]);

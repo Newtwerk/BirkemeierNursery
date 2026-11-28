@@ -8,7 +8,7 @@ import { wholeNumber, text, requestId } from '../validate.js';
 export async function bootstrap(request, env) {
   const [employees, varieties, settings] = await env.DB.batch([
     env.DB.prepare(
-      'SELECT id, name, is_admin, can_pack, can_manage_orders, delivery_alerts, active FROM employees ORDER BY sort_order, name',
+      'SELECT id, name, is_admin, can_pack, can_manage_orders, delivery_alerts, simple_home, active FROM employees ORDER BY sort_order, name',
     ),
     env.DB.prepare('SELECT * FROM varieties ORDER BY sort_order, name'),
     env.DB.prepare('SELECT key, value FROM settings'),
