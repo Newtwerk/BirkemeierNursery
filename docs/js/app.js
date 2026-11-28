@@ -1,19 +1,19 @@
 // Starts the website: loads shared data, shows the sign-in screen or the
 // requested section, and draws the menu.
-import { api } from './api.js?v=0db203d8b78e';
-import { session } from './session.js?v=0db203d8b78e';
-import { h, errorBox, toast, formatWhen } from './ui.js?v=0db203d8b78e';
-import { signInView } from './views/signin.js?v=0db203d8b78e';
-import { packView } from './views/pack.js?v=0db203d8b78e';
-import { inventoryView } from './views/inventory.js?v=0db203d8b78e';
-import { ordersView } from './views/orders.js?v=0db203d8b78e';
-import { orderView } from './views/order.js?v=0db203d8b78e';
-import { historyView } from './views/history.js?v=0db203d8b78e';
-import { adminView } from './views/admin.js?v=0db203d8b78e';
-import { returnsView } from './views/returns.js?v=0db203d8b78e';
-import { homeView, voicePlayer } from './views/home.js?v=0db203d8b78e';
-import { voiceNotesView } from './views/voice-notes.js?v=0db203d8b78e';
-import { showTag, tagFromLink } from './box-tag.js?v=0db203d8b78e';
+import { api } from './api.js?v=5d2c67d53e17';
+import { session } from './session.js?v=5d2c67d53e17';
+import { h, errorBox, toast, formatWhen } from './ui.js?v=5d2c67d53e17';
+import { signInView } from './views/signin.js?v=5d2c67d53e17';
+import { packView } from './views/pack.js?v=5d2c67d53e17';
+import { inventoryView } from './views/inventory.js?v=5d2c67d53e17';
+import { ordersView } from './views/orders.js?v=5d2c67d53e17';
+import { orderView } from './views/order.js?v=5d2c67d53e17';
+import { historyView } from './views/history.js?v=5d2c67d53e17';
+import { adminView } from './views/admin.js?v=5d2c67d53e17';
+import { returnsView } from './views/returns.js?v=5d2c67d53e17';
+import { homeView, voicePlayer } from './views/home.js?v=5d2c67d53e17';
+import { voiceNotesView } from './views/voice-notes.js?v=5d2c67d53e17';
+import { showTag, tagFromLink } from './box-tag.js?v=5d2c67d53e17';
 
 const app = document.getElementById('app');
 
@@ -95,7 +95,10 @@ export async function render({ keepScroll = false } = {}) {
   const { parts, params } = parseHash();
   let section = parts[0];
   const allowed = SECTIONS.find(([key, , visible]) => key === section && visible());
-  if (!allowed) {
+  // Simple screen (Rich): always the voice note screen, whatever page the phone was on
+  // before (e.g. Pack Trees after switching names). Only a box tag's QR code opens an order.
+  const qrScan = parts[0] === 'orders' && parts[2] === 'scan';
+  if (!allowed || (simple() && section !== 'home' && !qrScan)) {
     section = homeFor();
     history.replaceState(null, '', `#/${section}`);
   }
