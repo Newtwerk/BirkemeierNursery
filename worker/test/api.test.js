@@ -109,6 +109,8 @@ test('Main scenario: pack, order, packed, delivered', async () => {
   inv = await yard('McDonald');
   assert.equal(inv.in_yard, 800);
   assert.equal(inv.reserved_bank, 0);
+  // Total packed still counts the delivered and custom box trees.
+  assert.equal(inv.total_packed, 2000);
 
   // 11. History shows the three records.
   const h = await call('Nancy', 'GET', `/api/history?variety_id=${ids.McDonald}`);

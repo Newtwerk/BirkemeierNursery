@@ -15,6 +15,7 @@ export async function inventoryView() {
   const sum = (k) => rows.reduce((s, r) => s + r[k], 0);
   const totalYard = sum('in_yard');
   const totalReserved = sum('reserved_bank') + sum('totes_to_pack');
+  const totalPacked = sum('total_packed');
 
   // "List" fits every variety on one phone screen; "Details" shows the full cards.
   // The choice is remembered on this phone or computer.
@@ -32,12 +33,13 @@ export async function inventoryView() {
   return h(
     'section',
     { class: 'inventory' },
+    h('h1', { class: 'page-title' }, 'Available Totebox Inventory'),
     h(
       'div',
       { class: 'summary' },
-      h('div', {}, h('span', { class: 'label' }, 'Trees in the yard'), h('strong', {}, fmt(totalYard))),
+      h('div', {}, h('span', { class: 'label' }, 'Available trees'), h('strong', {}, fmt(totalYard))),
       h('div', {}, h('span', { class: 'label' }, 'Promised to orders'), h('strong', {}, fmt(totalReserved))),
-      h('div', {}, h('span', { class: 'label' }, 'Not promised'), h('strong', {}, fmt(totalYard - totalReserved))),
+      h('div', {}, h('span', { class: 'label' }, 'Total packed'), h('strong', {}, fmt(totalPacked))),
     ),
     h(
       'div',
@@ -49,7 +51,8 @@ export async function inventoryView() {
     h(
       'p',
       { class: 'muted small' },
-      '“In the yard” counts every tree physically here, including bank boxes waiting for pickup. ',
+      '“Available trees” counts every tree physically in the yard, including bank boxes waiting for pickup. ',
+      '“Total packed” counts every tree ever packed, including trees already delivered. ',
       'Trees for a custom box are taken out when its order is marked Packed. Bank boxes are taken out when their order is marked Delivered.',
     ),
   );
@@ -61,7 +64,6 @@ function listView(rows) {
   for (const r of rows) {
     const { boxes, loose } = boxState(r);
     const full = boxes.reduce((s, b) => s + b.boxes, 0);
-    const available = r.in_yard - r.reserved_bank - r.totes_to_pack;
     const detail = h('tr', { class: 'inv-detail-row', hidden: true }, h('td', { colSpan: 4 }, card(r)));
     const row = h(
       'tr',
@@ -75,14 +77,14 @@ function listView(rows) {
       h('td', {}, chip(r.variety)),
       h('td', { class: r.in_yard < 0 ? 'neg' : '' }, fmt(r.in_yard)),
       h('td', {}, fmt(full), loose > 0 && h('small', { class: 'muted' }, ` +${fmt(loose)}`)),
-      h('td', { class: available < 0 ? 'neg' : '' }, fmt(available)),
+      h('td', {}, fmt(r.total_packed)),
     );
     body.append(row, detail);
   }
   return h(
     'table',
     { class: 'inv-list' },
-    h('thead', {}, h('tr', {}, h('th', {}, 'Variety'), h('th', {}, 'Trees'), h('th', {}, 'Bank boxes'), h('th', {}, 'Not promised'))),
+    h('thead', {}, h('tr', {}, h('th', {}, 'Variety'), h('th', {}, 'Available trees'), h('th', {}, 'Bank boxes'), h('th', {}, 'Total packed'))),
     body,
   );
 }
@@ -146,7 +148,8 @@ function card(r) {
     'article',
     { class: 'inv-card', style: { borderLeftColor: v.color_hex } },
     h('div', { class: 'inv-head' }, chip(v), !v.active && h('small', { class: 'muted' }, ' (removed)')),
-    h('div', { class: 'inv-main' }, h('strong', { class: r.in_yard < 0 ? 'neg' : '' }, fmt(r.in_yard)), h('span', {}, ' trees in yard')),
+    h('div', { class: 'inv-main' }, h('strong', { class: r.in_yard < 0 ? 'neg' : '' }, fmt(r.in_yard)), h('span', {}, ' available trees'),
+      h('small', { class: 'muted' }, ` · ${fmt(r.total_packed)} packed in total`)),
     boxTable(boxes, r.reserved_boxes, loose, opened),
     h('div', { class: 'muted small' }, `Standard box: ${fmt(v.standard_box_size)} trees`),
     reserved > 0 &&
@@ -155,8 +158,6 @@ function card(r) {
         { class: 'inv-detail' },
         r.reserved_bank > 0 && [h('dt', {}, 'Trees in bank boxes for orders'), h('dd', {}, fmt(r.reserved_bank))],
         r.totes_to_pack > 0 && [h('dt', {}, 'Trees still to pack into custom boxes'), h('dd', {}, fmt(r.totes_to_pack))],
-        h('dt', {}, 'Trees not promised'),
-        h('dd', { class: available < 0 ? 'neg' : '' }, fmt(available)),
       ),
     available < 0 && h('p', { class: 'warn small' }, 'More trees are promised than are in the yard.'),
     h(

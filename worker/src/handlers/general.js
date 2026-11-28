@@ -25,6 +25,9 @@ export async function inventory(request, env) {
   const { results } = await env.DB.prepare(
     `SELECT v.id AS variety_id,
             COALESCE((SELECT SUM(l.quantity) FROM inventory_ledger l WHERE l.variety_id = v.id), 0) AS in_yard,
+            -- Every tree ever packed (packing entries and their fixes), whether still in the yard or delivered.
+            COALESCE((SELECT SUM(l.quantity) FROM inventory_ledger l
+                       WHERE l.variety_id = v.id AND l.packing_entry_id IS NOT NULL), 0) AS total_packed,
             COALESCE((SELECT SUM(ol.trees) FROM order_lines ol JOIN orders o ON o.id = ol.order_id
                        WHERE ol.variety_id = v.id AND ol.kind = 'bank'
                          AND o.status IN ('not_packed','packed') AND o.deleted_at IS NULL), 0) AS reserved_bank,

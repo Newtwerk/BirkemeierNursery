@@ -278,3 +278,4 @@ button.pill { font: inherit; cursor: pointer; }
 .btn.danger-outline { color: var(--red); border-color: var(--red); background: #fff; }
 .radio-card { display: flex; gap: 10px; align-items: flex-start; padding: 10px; border: 1px solid var(--line); border-radius: 8px; margin-bottom: 8px; }
 .radio-card input { margin-top: 3px; width: 20px; height: 20px; }
+.page-title { font-size: 1.3rem; margin: 2px 0 10px; }
