@@ -330,3 +330,10 @@ button.pill { font: inherit; cursor: pointer; }
 .inv-list > tbody > tr > td.avail-bank { color: var(--green); font-weight: 800; }
 .inv-list > tbody > tr > td.avail-bank.neg { color: var(--red); }
 .site-version { text-align: center; font-size: 0.72rem; color: var(--muted); margin: 18px 0 4px; }
+.inv-list .per-size { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; font-size: 0.78rem; white-space: nowrap; }
+.inv-list > tbody > tr.inv-row.short > td:first-child { box-shadow: inset 4px 0 0 var(--red); }
+.warn-card { border-left: 4px solid var(--red); background: #fff4f2; }
+.warn-card ul { margin: 6px 0; }
+.plan-card { border-left: 4px solid var(--green); }
+.plan-card ul { margin: 6px 0; }
+.plan-card li { padding: 4px 0; }

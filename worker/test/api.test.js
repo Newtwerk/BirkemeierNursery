@@ -348,17 +348,30 @@ test('Opening bank boxes for custom boxes', async () => {
   const b = await order(50);
   await call('Nancy', 'PUT', `/api/orders/${b}`, { version: 1, status: 'packed' });
   assert.deepEqual(await boxesOf('Newbie'), { 500: 2, 400: 1 });
-  // 100 more: 50 left in the open box, so one more box opens; nothing chosen, standard size (600 for Newbie) not present, so the largest (500).
+  // 100 more: 50 left in the open box, so one more box opens; nothing chosen, so the size
+  // that leaves the fewest trees over (400 leaves 350, 500 would leave 450).
   const c = await order(100);
   await call('Nancy', 'PUT', `/api/orders/${c}`, { version: 1, status: 'packed' });
-  assert.deepEqual(await boxesOf('Newbie'), { 500: 1, 400: 1 });
+  assert.deepEqual(await boxesOf('Newbie'), { 500: 2 });
   assert.equal((await yard('Newbie')).in_yard, 1800 - 450);
   const h = await call('Nancy', 'GET', `/api/history?order_id=${a}`);
   assert.ok(h.body.rows.some((r) => r.kind === 'box_opened' && r.description.startsWith('Opened 1 bank box of 400')));
   // Moving an order back does not double-count or break box numbers.
   await call('Nancy', 'PUT', `/api/orders/${c}`, { version: 2, status: 'not_packed' });
   assert.equal((await yard('Newbie')).in_yard, 1800 - 350);
-  assert.deepEqual(await boxesOf('Newbie'), { 500: 1, 400: 1 });
+  assert.deepEqual(await boxesOf('Newbie'), { 500: 2 });
+  // Order c went back to Not Packed, so 450 trees are loose. 1,250 trees needs 800 more:
+  // 1 of 500 and 1 of 400 (100 over) beats 2 of 500 (200 over).
+  await call('Tyler', 'POST', '/api/packing', { request_id: rid(), variety_id: v, box_size: 400, boxes: 1 });
+  const d = await order(1250);
+  await call('Nancy', 'PUT', `/api/orders/${d}`, { version: 1, status: 'packed' });
+  assert.deepEqual(await boxesOf('Newbie'), { 500: 1 });
+  // A confirmed mix is used exactly, even when another mix would fit better.
+  await call('Tyler', 'POST', '/api/packing', { request_id: rid(), variety_id: v, box_size: 500, boxes: 1 });
+  await call('Tyler', 'POST', '/api/packing', { request_id: rid(), variety_id: v, box_size: 400, boxes: 1 });
+  const e = await order(900);
+  await call('Nancy', 'PUT', `/api/orders/${e}`, { version: 1, status: 'packed', open_box_sizes: { [v]: { 500: 2 } } });
+  assert.deepEqual(await boxesOf('Newbie'), { 400: 1 });
 });
 
 test('Administrator password', async () => {

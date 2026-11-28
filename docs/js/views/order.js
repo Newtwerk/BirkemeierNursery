@@ -4,6 +4,8 @@ import { session } from '../session.js';
 import { h, fill, fmt, chip, dot, toast, openDialog, field, varietySelect, newRequestId, formatWhen, signed, boxesOf, noTimes } from '../ui.js';
 import { STATUS, statusBadge } from '../orders-common.js';
 import { go, render } from '../app.js';
+import { bankBySize } from './inventory.js';
+import { planBoxes, planText, fillBoxes } from '../box-plan.js';
 
 const isOut = (kind, status) => (kind === 'tote' ? status !== 'not_packed' : status === 'delivered');
 
@@ -27,7 +29,7 @@ function statusEffect(lines, from, to) {
 
 export async function orderView(idParam) {
   const isNew = idParam === 'new';
-  const data = isNew ? null : await api.order(idParam);
+  const [data, inv] = await Promise.all([isNew ? null : api.order(idParam), api.inventory().catch(() => null)]);
   const order = data?.order;
   const canEdit = session.can('can_manage_orders');
   const root = h('section', { class: 'order' });
@@ -107,9 +109,53 @@ export async function orderView(idParam) {
     }
   }
 
-  // When custom box trees leave the yard and the opened bank box doesn't have enough
-  // left, a new bank box gets opened. Only if that variety has bank boxes of more than
-  // one size in the yard, ask which size was brought to the shed.
+  // Which whole bank boxes to open for a custom box of `trees` trees of one variety:
+  // first the trees left in already-opened boxes, then the mix of box sizes that leaves
+  // the fewest trees over (boxes not promised to bank box orders first).
+  function customPlan(inventory, varietyId, trees) {
+    const row = inventory.find((r) => r.variety_id === varietyId);
+    if (!row) return null;
+    const stock = row.bank_boxes.filter((b) => b.boxes > 0);
+    const loose = Math.max(0, row.in_yard - stock.reduce((s, b) => s + b.boxes * b.box_size, 0));
+    const need = trees - loose;
+    if (need <= 0) return { loose, need: 0, plan: null };
+    const held = (size) => row.reserved_boxes.find((b) => b.box_size === size)?.boxes || 0;
+    const free = stock.map((b) => ({ ...b, boxes: Math.max(0, b.boxes - held(b.box_size)) }));
+    let plan = planBoxes(need, free);
+    if (plan.short) plan = planBoxes(need, stock);
+    return { loose, need, plan, stock };
+  }
+
+  function planSentence({ loose, plan }, trees) {
+    if (!plan) return `Use ${fmt(trees)} of the ${fmt(loose)} trees left in opened boxes. No new box needs to be opened.`;
+    const start = loose > 0 ? `Use the ${fmt(loose)} trees left in opened boxes, then open ` : 'Open ';
+    if (!plan.boxes.length) return 'There are no bank boxes of this variety in the yard to open.';
+    const end = plan.short
+      ? `. That is still ${fmt(plan.short)} trees short.`
+      : plan.leftover
+        ? `. ${fmt(plan.leftover)} trees will be left in the opened box.`
+        : '. Nothing will be left over.';
+    return start + planText(plan) + end;
+  }
+
+  // Custom box suggestions for this order, one line per variety.
+  function packingPlan() {
+    if (!order || !inv || order.status !== 'not_packed') return null;
+    const totes = new Map();
+    for (const l of order.lines.filter((x) => x.kind === 'tote')) totes.set(l.variety_id, (totes.get(l.variety_id) || 0) + l.trees);
+    if (!totes.size) return null;
+    return h('div', { class: 'card plan-card' },
+      h('strong', {}, 'Which bank boxes to open for the custom box'),
+      h('ul', { class: 'plain' }, [...totes].map(([vid, trees]) => {
+        const p = customPlan(inv.inventory, vid, trees);
+        return p && h('li', {}, chip(session.variety(vid)), ` ${fmt(trees)} trees: `, planSentence(p, trees));
+      })),
+      h('p', { class: 'muted small' }, 'Picked to open as few boxes as possible and leave the fewest loose trees, from boxes not promised to other orders.'));
+  }
+
+  // When custom box trees leave the yard and the opened boxes don't have enough left,
+  // bank boxes get opened. Show which ones (the suggested mix), and let the person pick
+  // a single size instead if that's what was actually brought to the shed.
   async function boxSizeQuestions(to) {
     if (isOut('tote', order.status) || !isOut('tote', to)) return [];
     const totes = new Map();
@@ -118,19 +164,22 @@ export async function orderView(idParam) {
     const { inventory } = await api.inventory();
     const questions = [];
     for (const [varietyId, trees] of totes) {
-      const inv = inventory.find((r) => r.variety_id === varietyId);
-      if (!inv) continue;
-      const sizes = inv.bank_boxes.filter((b) => b.boxes > 0);
-      const left = inv.in_yard - sizes.reduce((s, b) => s + b.boxes * b.box_size, 0);
-      if (trees <= left || sizes.length < 2) continue;
+      const p = customPlan(inventory, varietyId, trees);
+      if (!p || !p.plan || !p.plan.boxes.length) continue;
       const v = session.variety(varietyId);
+      const mix = Object.fromEntries(p.plan.boxes.map((b) => [b.box_size, b.boxes]));
+      const sizes = p.stock.filter((b) => b.boxes > 0);
       const select = h(
         'select',
-        { required: true },
-        h('option', { value: '' }, 'Choose box size…'),
-        sizes.map((b) => h('option', { value: b.box_size, selected: b.box_size === v.standard_box_size }, `${fmt(b.box_size)} trees (${b.boxes} in yard)`)),
+        {},
+        h('option', { value: 'plan', selected: true }, `Suggested: ${planText(p.plan)}`),
+        sizes.length > 1 && sizes.map((b) => h('option', { value: b.box_size }, `Only boxes of ${fmt(b.box_size)} (${b.boxes} in yard)`)),
       );
-      questions.push({ varietyId, select, node: field(`Which size ${v.name} bank box was opened for the custom box?`, select) });
+      questions.push({
+        varietyId,
+        value: () => (select.value === 'plan' ? mix : Number(select.value)),
+        node: field(`${v.name}: bank boxes opened for the custom box`, select, planSentence(p, trees)),
+      });
     }
     return questions;
   }
@@ -148,10 +197,7 @@ export async function orderView(idParam) {
       confirmLabel: `Mark ${STATUS[to].label}`,
       onConfirm: () => {
         const open_box_sizes = {};
-        for (const q of questions) {
-          if (!q.select.value) throw new Error('Choose which bank box size was opened.');
-          open_box_sizes[q.varietyId] = Number(q.select.value);
-        }
+        for (const q of questions) open_box_sizes[q.varietyId] = q.value();
         return api.updateOrder(order.id, { version: order.version, status: to, open_box_sizes });
       },
     });
@@ -173,6 +219,42 @@ export async function orderView(idParam) {
     }
   }
 
+  // More than 400 custom trees: move as many as fit into whole bank boxes that are in
+  // the yard and not promised to other orders (best mix of sizes), and leave the rest as
+  // custom trees. E.g. 1,222 McDonald with boxes of 600: 2 bank boxes of 600 and 22 trees.
+  function toBankBoxes(t) {
+    const trees = Number(t.trees);
+    if (!t.variety_id || !(trees > 400) || !inv) return;
+    const row = inv.inventory.find((r) => r.variety_id === t.variety_id);
+    if (!row) return;
+    // Boxes already on this order (saved or just added) are not free for this line again.
+    const onForm = (size) => form.banks.filter((b) => b.variety_id === t.variety_id && Number(b.box_size) === size).reduce((s, b) => s + (Number(b.boxes) || 0), 0);
+    const saved = (size) => (order?.lines || []).filter((l) => l.kind === 'bank' && l.variety_id === t.variety_id && l.box_size === size).reduce((s, l) => s + l.boxes, 0);
+    const held = (size) => (row.reserved_boxes.find((b) => b.box_size === size)?.boxes || 0) - saved(size) + onForm(size);
+    const free = row.bank_boxes.map((b) => ({ box_size: b.box_size, boxes: Math.max(0, b.boxes - held(b.box_size)) }));
+    const fill = fillBoxes(trees, free);
+    const v = session.variety(t.variety_id);
+    if (!fill.boxes.length) {
+      toast(`No free ${v.name} bank boxes in the yard to move these trees into.`, 'error');
+      return;
+    }
+    for (const b of fill.boxes) {
+      const line = form.banks.find((x) => x.variety_id === t.variety_id && Number(x.box_size) === b.box_size);
+      if (line) line.boxes = (Number(line.boxes) || 0) + b.boxes;
+      else {
+        const blank = form.banks.findIndex((x) => !x.variety_id && !x.boxes);
+        if (blank >= 0) form.banks.splice(blank, 1);
+        form.banks.push({ variety_id: t.variety_id, boxes: b.boxes, box_size: b.box_size });
+      }
+    }
+    const rest = trees - fill.trees;
+    t.trees = rest || '';
+    if (!rest) form.totes.splice(form.totes.indexOf(t), 1);
+    markDirty();
+    draw();
+    toast(`Moved ${fmt(fill.trees)} ${v.name} trees into ${planText(fill)} (bank boxes).` + (rest ? ` ${fmt(rest)} trees stay in the custom box.` : ''));
+  }
+
   function toteRow(t, i) {
     const swatch = dot(session.variety(t.variety_id));
     return h(
@@ -185,14 +267,17 @@ export async function orderView(idParam) {
           t.variety_id = Number(e.target.value) || null;
           swatch.style.background = session.variety(t.variety_id)?.color_hex || '#ccc';
           markDirty();
+          toBankBoxes(t);
         },
       }, session.varieties),
       h('input', {
-        type: 'number', inputMode: 'numeric', min: 1, placeholder: 'Trees', value: t.trees, class: 'qty',
+        type: 'number', inputMode: 'numeric', min: 1, placeholder: 'Trees', value: t.trees, class: 'qty', enterKeyHint: 'done',
         oninput: (e) => { t.trees = e.target.value; markDirty(); },
+        onchange: () => toBankBoxes(t),
+        onkeydown: (e) => { if (e.key === 'Enter') { e.preventDefault(); e.target.blur(); } },
       }),
       h('span', { class: 'unit' }, 'trees'),
-      h('button', { class: 'btn small ghost', title: 'Remove line', onclick: () => { form.totes.splice(i, 1); markDirty(); draw(); } }, '✕'),
+      h('button', { class: 'btn small ghost', title: 'Remove line', onclick: () => { form.totes.splice(i, 1); markDirty(); draw(); } }, 'Remove'),
     );
   }
 
@@ -232,7 +317,7 @@ export async function orderView(idParam) {
       h('span', { class: 'unit' }, 'boxes of'),
       sizeInput,
       totalEl,
-      h('button', { class: 'btn small ghost', title: 'Remove line', onclick: () => { form.banks.splice(i, 1); markDirty(); draw(); } }, '✕'),
+      h('button', { class: 'btn small ghost', title: 'Remove line', onclick: () => { form.banks.splice(i, 1); markDirty(); draw(); } }, 'Remove'),
     );
   }
 
@@ -315,11 +400,39 @@ export async function orderView(idParam) {
     );
   }
 
+  // Bank boxes of the sizes this order needs that are not in the yard. A box of another
+  // size can't stand in. Only for orders not delivered yet (they hold their boxes).
+  function bankWarning() {
+    if (!order || !inv || order.status === 'delivered') return null;
+    const need = new Map();
+    for (const l of order.lines.filter((l) => l.kind === 'bank')) {
+      const key = `${l.variety_id}:${l.box_size}`;
+      need.set(key, { variety_id: l.variety_id, size: l.box_size, boxes: (need.get(key)?.boxes || 0) + l.boxes });
+    }
+    const short = [];
+    for (const n of need.values()) {
+      const row = inv.inventory.find((r) => r.variety_id === n.variety_id);
+      const variety = session.variety(n.variety_id);
+      if (!row || !variety) continue;
+      const x = bankBySize({ ...row, variety }).find((b) => b.size === n.size);
+      const avail = x ? x.avail : -n.boxes;
+      if (avail < 0) short.push({ ...n, variety, free: Math.max(0, avail + n.boxes) });
+    }
+    if (!short.length) return null;
+    return h('div', { class: 'card warn-card' },
+      h('strong', {}, 'Not enough bank boxes of the right size'),
+      h('ul', { class: 'plain' }, short.map((x) =>
+        h('li', {}, chip(x.variety), ` needs ${boxesOf(x.boxes, x.size)}, but only ${fmt(x.free)} ${x.free === 1 ? 'is' : 'are'} free in the yard.`))),
+      h('p', { class: 'muted small' }, 'Boxes of another size can’t be used instead. Pack more boxes of this size, or change the order.'));
+  }
+
   function draw() {
     fill(root,
       h('a', { href: '#/orders', class: 'link' }, '← All orders'),
       h('h1', {}, isNew ? 'New order' : `${order.customer_name}`, !isNew && h('small', { class: 'muted' }, ` #${order.id}`)),
       !isNew && statusPanel(),
+      bankWarning(),
+      packingPlan(),
       canEdit ? editForm() : order ? readOnlyContents() : h('p', {}, 'Only office staff can create orders.'),
       !isNew && historyPanel(),
       !isNew && canEdit && order.status === 'not_packed' && h('button', { class: 'btn danger small', onclick: remove }, 'Delete order'),

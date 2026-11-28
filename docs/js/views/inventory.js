@@ -48,7 +48,7 @@ export async function inventoryView() {
       '“Total packed (2026)” counts every tree ever packed of that variety, including trees already delivered. ',
       'Trees for a custom box are taken out when its order is marked Packed. Bank boxes are taken out when their order is marked Delivered. ',
       '“Promised to orders” is the bank boxes on open orders plus the bank boxes that will be opened to fill custom boxes not packed yet. ',
-      '“Available bank boxes” is Total bank minus Promised to orders.',
+      '“Available bank boxes” is Total bank minus Promised to orders, counted for each box size, because a box of one size can’t be used for an order that needs another size. A red number means that size is short.',
     ),
     h('p', { class: 'site-version' }, `Website version ${siteVersion()}`),
   );
@@ -196,8 +196,8 @@ function exportXlsx(rows) {
       { v: v.name, fill: v.color_hex, color: textOn(v.color_hex), bold: true },
       cell(v.color_name),
       cell(boxes.reduce((s, b) => s + b.boxes, 0)),
-      cell(promisedBank(r)),
-      cell(availableBank(r)),
+      cell(perSizeText(r, 'promised')),
+      { ...cell(perSizeText(r, 'avail')), ...(bankShort(r) ? { color: '#b42318', bold: true } : {}) },
       cell(availableTrees(r)),
       cell(boxes.map((b) => boxesOf(b.boxes, b.box_size)).join('; ')),
       cell(loose),
@@ -275,32 +275,59 @@ function orderCheck(rows) {
 // Bank boxes free for new orders: full bank boxes in the yard, minus the bank
 // boxes promised to open orders, minus the boxes that will have to be opened to
 // fill the custom boxes still to pack (after using the trees in already-opened boxes).
-// Bank boxes promised to orders: the bank boxes on open orders, plus the boxes
-// that will have to be opened to fill custom boxes not packed yet.
-function promisedBank(r) {
-  const { loose } = boxState(r);
-  const promised = r.reserved_boxes.reduce((s, b) => s + b.boxes, 0);
+// Bank boxes by size: how many are in the yard, how many are promised to open
+// orders, and how many are left. A box of one size can't stand in for another, so
+// each size is counted on its own. Boxes that will be opened to fill custom boxes
+// not packed yet come out of the standard size first, then any size with boxes free.
+export function bankBySize(r) {
+  const v = r.variety;
+  const { boxes, loose } = boxState(r);
+  const sizes = [...new Set([...boxes, ...r.reserved_boxes].map((b) => b.box_size))].sort((a, b) => b - a);
+  const count = (list, size) => list.find((b) => b.box_size === size)?.boxes || 0;
+  const list = sizes.map((size) => ({ size, have: count(boxes, size), promised: count(r.reserved_boxes, size) }));
   const customShort = Math.max(0, r.totes_to_pack - Math.max(0, loose));
-  const toOpen = customShort > 0 ? Math.ceil(customShort / (r.variety.standard_box_size || 500)) : 0;
-  return promised + toOpen;
+  let toOpen = customShort > 0 ? Math.ceil(customShort / (v.standard_box_size || 500)) : 0;
+  const free = (x) => x.have - x.promised;
+  while (toOpen > 0) {
+    let pick = list.find((x) => x.size === v.standard_box_size && free(x) > 0) || list.find((x) => free(x) > 0);
+    if (!pick) {
+      pick = list.find((x) => x.size === v.standard_box_size);
+      if (!pick) list.push((pick = { size: v.standard_box_size, have: 0, promised: 0 }));
+    }
+    pick.promised += 1;
+    toOpen -= 1;
+  }
+  return list.map((x) => ({ ...x, avail: free(x) })).sort((a, b) => b.size - a.size);
 }
 
-function availableBank(r) {
-  const full = boxState(r).boxes.reduce((s, b) => s + b.boxes, 0);
-  return full - promisedBank(r);
+// True when any box size has more promised than is in the yard.
+const bankShort = (r) => bankBySize(r).some((x) => x.avail < 0);
+
+// "−1 of 600, 1 of 500" when more than one size is involved, otherwise one number.
+function perSize(r, key) {
+  const list = bankBySize(r).filter((x) => (key === 'promised' ? x.promised : x.have || x.promised));
+  if (list.length <= 1) {
+    const n = list[0]?.[key] || 0;
+    return h('span', { class: n < 0 ? 'neg' : '' }, fmt(n));
+  }
+  return h('span', { class: 'per-size' }, list.map((x) => h('span', { class: x[key] < 0 ? 'neg' : '' }, `${fmt(x[key])} of ${fmt(x.size)}`)));
 }
+const perSizeText = (r, key) => {
+  const list = bankBySize(r).filter((x) => (key === 'promised' ? x.promised : x.have || x.promised));
+  return list.length <= 1 ? list[0]?.[key] || 0 : list.map((x) => `${x[key]} of ${x.size}`).join(', ');
+};
 
 function listView(rows) {
   const body = h('tbody');
   for (const r of rows) {
     const { boxes, loose } = boxState(r);
     const full = boxes.reduce((s, b) => s + b.boxes, 0);
-    const avail = availableBank(r);
+    const short = bankShort(r);
     const detail = h('tr', { class: 'inv-detail-row', hidden: true }, h('td', { colSpan: 6 }, card(r)));
     const row = h(
       'tr',
       {
-        class: 'inv-row',
+        class: 'inv-row' + (short ? ' short' : ''),
         // A light wash of the variety's color across the whole row.
         style: { '--tint': r.variety.color_hex + '1f' },
         onclick: () => {
@@ -310,8 +337,8 @@ function listView(rows) {
       },
       h('td', {}, chip(r.variety)),
       h('td', {}, fmt(full), loose > 0 && h('small', { class: 'muted' }, ` +${fmt(loose)}`)),
-      h('td', {}, fmt(promisedBank(r))),
-      h('td', { class: 'avail-bank' + (avail < 0 ? ' neg' : '') }, fmt(avail)),
+      h('td', {}, perSize(r, 'promised')),
+      h('td', { class: 'avail-bank' }, perSize(r, 'avail')),
       h('td', { class: availableTrees(r) < 0 ? 'neg' : '' }, fmt(availableTrees(r))),
       h('td', {}, fmt(r.total_packed)),
     );
@@ -326,29 +353,25 @@ function listView(rows) {
 }
 
 // Small table of full bank boxes by size, with how many are promised to orders.
-function boxTable(boxes, reservedBoxes, loose, opened) {
-  const sizes = [...new Set([...boxes, ...reservedBoxes].map((b) => b.box_size))].sort((a, b) => b - a);
-  const count = (list, size) => list.find((b) => b.box_size === size)?.boxes || 0;
-  const rows = sizes.map((size) => {
-    const n = count(boxes, size);
-    const promised = count(reservedBoxes, size);
-    return h('tr', {}, h('td', {}, `${fmt(size)} trees`), h('td', {}, fmt(n)), h('td', {}, fmt(n * size)), h('td', {}, promised ? fmt(promised) : '–'));
-  });
+function boxTable(r, boxes, loose, opened) {
+  const rows = bankBySize(r).map((x) =>
+    h('tr', { class: x.avail < 0 ? 'neg' : '' }, h('td', {}, `${fmt(x.size)} trees`), h('td', {}, fmt(x.have)), h('td', {}, fmt(x.have * x.size)),
+      h('td', {}, x.promised ? fmt(x.promised) : '–'), h('td', {}, h('strong', {}, fmt(x.avail)))));
   if (loose < 0) {
-    rows.push(h('tr', { class: 'neg' }, h('td', { colSpan: 2 }, 'Missing trees'), h('td', {}, fmt(loose)), h('td', {}, '')));
+    rows.push(h('tr', { class: 'neg' }, h('td', { colSpan: 2 }, 'Missing trees'), h('td', {}, fmt(loose)), h('td', {}, ''), h('td', {}, '')));
   } else if (loose > 0) {
     // Trees outside full bank boxes: what is left in opened boxes (custom boxes are filled from them).
     const label = opened > 1 ? `${opened} opened boxes` : 'Opened box';
-    rows.push(h('tr', { class: 'muted' }, h('td', { colSpan: 2 }, label), h('td', {}, fmt(loose)), h('td', {}, '')));
+    rows.push(h('tr', { class: 'muted' }, h('td', { colSpan: 2 }, label), h('td', {}, fmt(loose)), h('td', {}, ''), h('td', {}, '')));
   }
   if (!rows.length) return h('p', { class: 'muted small' }, 'No bank boxes in the yard.');
   const total = boxes.reduce((s, b) => s + b.boxes, 0);
   return h(
     'table',
     { class: 'box-table' },
-    h('thead', {}, h('tr', {}, h('th', {}, 'Bank box'), h('th', {}, 'Boxes'), h('th', {}, 'Trees'), h('th', {}, 'For orders'))),
+    h('thead', {}, h('tr', {}, h('th', {}, 'Bank box'), h('th', {}, 'Boxes'), h('th', {}, 'Trees'), h('th', {}, 'For orders'), h('th', {}, 'Available'))),
     h('tbody', {}, rows),
-    rows.length > 1 && h('tfoot', {}, h('tr', {}, h('td', {}, 'Total'), h('td', {}, fmt(total)), h('td', {}, fmt(boxes.reduce((s, b) => s + b.boxes * b.box_size, 0) + loose)), h('td', {}, ''))),
+    rows.length > 1 && h('tfoot', {}, h('tr', {}, h('td', {}, 'Total'), h('td', {}, fmt(total)), h('td', {}, fmt(boxes.reduce((s, b) => s + b.boxes * b.box_size, 0) + loose)), h('td', {}, ''), h('td', {}, ''))),
   );
 }
 
@@ -392,8 +415,8 @@ function card(r) {
     h('div', { class: 'inv-head' }, chip(v), !v.active && h('small', { class: 'muted' }, ' (removed)')),
     h('div', { class: 'inv-main' }, h('strong', { class: available < 0 ? 'neg' : '' }, fmt(available)), h('span', {}, ' available trees'),
       h('small', { class: 'muted' }, ` · ${fmt(r.in_yard)} in the yard · ${fmt(r.total_packed)} packed (2026)`)),
-    boxTable(boxes, r.reserved_boxes, loose, opened),
-    h('div', { class: 'small' }, 'Available bank boxes: ', h('strong', { class: availableBank(r) < 0 ? 'neg' : '' }, fmt(availableBank(r))),
+    boxTable(r, boxes, loose, opened),
+    h('div', { class: 'small' }, 'Available bank boxes: ', h('strong', {}, perSize(r, 'avail')),
       h('span', { class: 'muted' }, ' (not promised to an order or needed for custom boxes)')),
     h('div', { class: 'muted small' }, `Standard box: ${fmt(v.standard_box_size)} trees`),
     reserved > 0 &&
@@ -404,6 +427,7 @@ function card(r) {
         r.totes_to_pack > 0 && [h('dt', {}, 'Trees still to pack into custom boxes'), h('dd', {}, fmt(r.totes_to_pack))],
       ),
     available < 0 && h('p', { class: 'warn small' }, 'More trees are promised than are in the yard.'),
+    bankShort(r) && h('p', { class: 'warn small' }, `Not enough bank boxes of ${bankBySize(r).filter((b) => b.avail < 0).map((b) => fmt(b.size)).join(' and ')} for the open orders. A box of another size can't be used instead.`),
     h(
       'div',
       { class: 'inv-actions' },

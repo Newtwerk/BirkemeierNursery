@@ -1,4 +1,5 @@
 // Customer orders: create, edit, change status, delete (only before packing).
+import { planBoxes } from '../box-plan.js';
 import { json, HttpError, readJson, isUniqueViolation, nowIso } from '../http.js';
 import { requireAny } from '../auth.js';
 import { wholeNumber, text, optionalDate, requestId } from '../validate.js';
@@ -256,31 +257,67 @@ async function planBoxOpenings(env, adjustments, chosenSizes, varieties, custome
   const openings = [];
   for (const a of adjustments) {
     if (a.part !== 'tote' || a.quantity >= 0) continue;
-    const [trees, boxes] = await env.DB.batch([
+    const [trees, boxes, promised] = await env.DB.batch([
       env.DB.prepare('SELECT COALESCE(SUM(quantity), 0) AS n FROM inventory_ledger WHERE variety_id = ?').bind(a.variety_id),
       env.DB.prepare(
         `SELECT box_size, SUM(boxes) AS n FROM inventory_ledger WHERE variety_id = ? AND boxes IS NOT NULL
           GROUP BY box_size HAVING SUM(boxes) > 0`,
+      ).bind(a.variety_id),
+      env.DB.prepare(
+        `SELECT ol.box_size, SUM(ol.boxes) AS n FROM order_lines ol JOIN orders o ON o.id = ol.order_id
+          WHERE ol.variety_id = ? AND ol.kind = 'bank' AND o.status IN ('not_packed','packed') AND o.deleted_at IS NULL
+          GROUP BY ol.box_size`,
       ).bind(a.variety_id),
     ]);
     const inBoxes = boxes.results.reduce((s, b) => s + b.n * b.box_size, 0);
     let short = -a.quantity - (trees.results[0].n - inBoxes);
     if (short <= 0) continue;
     const variety = varieties.get(a.variety_id);
-    const chosen = Number(chosenSizes[a.variety_id]) || null;
-    const order = [...boxes.results].sort((x, y) => {
-      const rank = (b) => (b.box_size === chosen ? 0 : b.box_size === variety.standard_box_size ? 1 : 2);
-      return rank(x) - rank(y) || y.box_size - x.box_size;
-    });
-    for (const b of order) {
-      if (short <= 0) break;
-      const count = Math.min(b.n, Math.ceil(short / b.box_size));
-      short -= count * b.box_size;
+    const stock = boxes.results.map((b) => ({ box_size: b.box_size, boxes: b.n }));
+    const chosen = chosenSizes[a.variety_id];
+    let picks = [];
+    if (chosen && typeof chosen === 'object') {
+      // The exact mix the person confirmed, e.g. { "500": 1, "600": 1 }, limited to what is in the yard.
+      for (const b of stock) {
+        const n = Math.max(0, Math.min(b.boxes, Math.floor(Number(chosen[b.box_size]) || 0)));
+        if (n) picks.push({ box_size: b.box_size, boxes: n });
+      }
+    } else if (Number(chosen)) {
+      // One size was chosen: open that size first, then the standard size, then the largest.
+      const order = [...stock].sort((x, y) => {
+        const rank = (b) => (b.box_size === Number(chosen) ? 0 : b.box_size === variety.standard_box_size ? 1 : 2);
+        return rank(x) - rank(y) || y.box_size - x.box_size;
+      });
+      let left = short;
+      for (const b of order) {
+        if (left <= 0) break;
+        const n = Math.min(b.boxes, Math.ceil(left / b.box_size));
+        left -= n * b.box_size;
+        if (n) picks.push({ box_size: b.box_size, boxes: n });
+      }
+    } else {
+      // Best mix of whole boxes, using boxes not promised to bank box orders when possible.
+      const held = (size) => promised.results.find((p) => p.box_size === size)?.n || 0;
+      const free = stock.map((b) => ({ ...b, boxes: Math.max(0, b.boxes - held(b.box_size)) }));
+      const plan = planBoxes(short, free);
+      picks = plan.short ? planBoxes(short, stock).boxes : plan.boxes;
+    }
+    // Whatever is still missing (a mix that was too small) comes from the remaining boxes.
+    let left = short - picks.reduce((s, b) => s + b.boxes * b.box_size, 0);
+    if (left > 0) {
+      const rest = stock.map((b) => ({ ...b, boxes: b.boxes - (picks.find((p) => p.box_size === b.box_size)?.boxes || 0) }));
+      for (const b of planBoxes(left, rest).boxes) {
+        const p = picks.find((x) => x.box_size === b.box_size);
+        if (p) p.boxes += b.boxes;
+        else picks.push({ ...b });
+      }
+    }
+    for (const b of picks) {
       openings.push({
         variety_id: a.variety_id,
         box_size: b.box_size,
-        boxes: count,
-        description: `Opened ${count} bank box${count === 1 ? '' : 'es'} of ${b.box_size} for custom box for ${customer} (order #${orderId})`,
+        boxes: b.boxes,
+        description: `Opened ${b.boxes} bank box${b.boxes === 1 ? '' : 'es'} of ${b.box_size} for custom box for ${customer} (order #${orderId})`,
       });
     }
   }
