@@ -46,12 +46,62 @@ export async function inventoryView() {
       h('button', { class: 'pill' + (mode === 'cards' ? ' active' : ''), onclick: () => setMode('cards') }, 'Details'),
     ),
     mode === 'list' ? listView(rows) : h('div', { class: 'inv-grid' }, rows.map(card)),
+    orderCheck(rows),
     h(
       'p',
       { class: 'muted small' },
       '“Available trees” counts every tree physically in the yard, including bank boxes waiting for pickup. ',
       '“Total packed” counts every tree ever packed, including trees already delivered. ',
       'Trees for a custom box are taken out when its order is marked Packed. Bank boxes are taken out when their order is marked Delivered.',
+    ),
+  );
+}
+
+// "Do we have enough for every open order?" For each variety with open orders
+// (Not Packed or Packed, not yet Delivered): bank boxes needed by size against
+// full bank boxes in the yard, and custom box trees still to pack against the
+// trees left once those bank boxes are set aside. Exact numbers, no guessing.
+function orderCheck(rows) {
+  const open = rows.filter((r) => r.reserved_boxes.length || r.totes_to_pack > 0);
+  if (!open.length) return null;
+  let problems = 0;
+  const body = open.map((r) => {
+    const { boxes } = boxState(r);
+    const have = (size) => boxes.find((b) => b.box_size === size)?.boxes || 0;
+    const needBoxes = r.reserved_boxes.reduce((s, b) => s + b.boxes, 0);
+    const shortBySize = r.reserved_boxes
+      .map((b) => ({ size: b.box_size, short: b.boxes - have(b.box_size) }))
+      .filter((x) => x.short > 0);
+    const spare = r.in_yard - r.reserved_bank; // trees left after the promised bank boxes
+    const treesShort = Math.max(0, r.totes_to_pack - spare);
+    const ok = !shortBySize.length && !treesShort;
+    if (!ok) problems += 1;
+    const notes = [
+      ...shortBySize.map((x) => `${x.short} bank box${x.short === 1 ? '' : 'es'} of ${fmt(x.size)} short`),
+      treesShort && `${fmt(treesShort)} trees short for custom boxes`,
+    ].filter(Boolean);
+    return h(
+      'tr',
+      { class: ok ? '' : 'short' },
+      h('td', {}, chip(r.variety)),
+      h('td', {}, needBoxes ? `${fmt(needBoxes)} / ${fmt(boxes.reduce((s, b) => s + b.boxes, 0))}` : '–'),
+      h('td', {}, r.totes_to_pack ? `${fmt(r.totes_to_pack)} / ${fmt(Math.max(0, spare))}` : '–'),
+      h('td', { class: 'status' }, ok ? '✓ Enough' : notes.join('; ')),
+    );
+  });
+  return h(
+    'div',
+    { class: 'order-check' },
+    h('h2', {}, 'Order check'),
+    h('p', { class: problems ? 'warn small' : 'muted small' },
+      problems
+        ? `${problems} variet${problems === 1 ? 'y is' : 'ies are'} short for the open orders (Not Packed or Packed, not yet Delivered).`
+        : 'There is enough in the yard for every open order (Not Packed or Packed, not yet Delivered).'),
+    h(
+      'table',
+      { class: 'box-table check-table' },
+      h('thead', {}, h('tr', {}, h('th', {}, 'Variety'), h('th', {}, 'Bank boxes need / have'), h('th', {}, 'Custom trees need / have'), h('th', {}, ''))),
+      h('tbody', {}, body),
     ),
   );
 }
