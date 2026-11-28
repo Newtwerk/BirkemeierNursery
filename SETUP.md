@@ -33,7 +33,7 @@ Go to <https://dash.cloudflare.com/sign-up> and create a free account (skip any 
 2. Connect your GitHub account if asked, and choose **Newtwerk/BirkemeierNursery**.
 3. Fill in the settings:
    - **Project name:** `birkemeier-nursery-api`
-   - **Root directory (Path):** `worker`
+   - **Root directory (Path):** `worker` (if you cannot find this setting, leave it as is; the deploy command works from the top folder too)
    - **Build command:** leave empty
    - **Deploy command:** `npm run deploy`
 4. Click **Deploy**.

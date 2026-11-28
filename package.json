@@ -1,0 +1,8 @@
+{
+  "name": "birkemeier-nursery",
+  "private": true,
+  "description": "Lets Cloudflare deploy the API from the repository root: runs the worker/ folder's deploy.",
+  "scripts": {
+    "deploy": "cd worker && npm ci && npm run deploy"
+  }
+}
