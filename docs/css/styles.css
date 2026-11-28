@@ -239,3 +239,14 @@ dialog h2 { margin-top: 0; }
 .box-table tfoot td { font-weight: 700; border-bottom: 0; }
 .box-table tr.muted td { color: var(--muted); }
 .box-table tr.neg td { color: var(--red); }
+
+/* Inventory list view: every variety on one screen */
+.inv-list { width: 100%; border-collapse: collapse; background: #fff; border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; }
+.inv-list > thead > tr > th { text-align: right; font-size: 0.78rem; color: var(--muted); font-weight: 600; padding: 8px 8px; border-bottom: 1px solid var(--line); }
+.inv-list > tbody > tr > td { text-align: right; padding: 7px 8px; border-bottom: 1px solid #eeece6; font-size: 1.05rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+.inv-list > thead > tr > th:first-child, .inv-list > tbody > tr > td:first-child { text-align: left; }
+.inv-row { cursor: pointer; }
+.inv-row.open > td { background: var(--green-light); }
+.inv-list > tbody > tr.inv-detail-row > td { padding: 8px; text-align: left; background: #faf9f6; font-size: 1rem; font-weight: 400; }
+.inv-detail-row .inv-card { margin: 0; }
+button.pill { font: inherit; cursor: pointer; }

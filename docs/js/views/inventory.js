@@ -2,7 +2,9 @@
 import { api } from '../api.js';
 import { session } from '../session.js';
 import { h, fmt, chip, toast, openDialog, field, newRequestId } from '../ui.js';
-import { refresh } from '../app.js';
+import { refresh, render } from '../app.js';
+
+const VIEW_KEY = 'nursery.inventoryView';
 
 export async function inventoryView() {
   const { inventory } = await api.inventory();
@@ -14,6 +16,19 @@ export async function inventoryView() {
   const totalYard = sum('in_yard');
   const totalReserved = sum('reserved_bank') + sum('totes_to_pack');
 
+  // "List" fits every variety on one phone screen; "Details" shows the full cards.
+  // The choice is remembered on this phone or computer.
+  let mode = 'list';
+  try {
+    mode = localStorage.getItem(VIEW_KEY) || 'list';
+  } catch {}
+  const setMode = (m) => {
+    try {
+      localStorage.setItem(VIEW_KEY, m);
+    } catch {}
+    render();
+  };
+
   return h(
     'section',
     { class: 'inventory' },
@@ -24,13 +39,51 @@ export async function inventoryView() {
       h('div', {}, h('span', { class: 'label' }, 'Promised to orders'), h('strong', {}, fmt(totalReserved))),
       h('div', {}, h('span', { class: 'label' }, 'Not promised'), h('strong', {}, fmt(totalYard - totalReserved))),
     ),
-    h('div', { class: 'inv-grid' }, rows.map(card)),
+    h(
+      'div',
+      { class: 'filters' },
+      h('button', { class: 'pill' + (mode === 'list' ? ' active' : ''), onclick: () => setMode('list') }, 'List'),
+      h('button', { class: 'pill' + (mode === 'cards' ? ' active' : ''), onclick: () => setMode('cards') }, 'Details'),
+    ),
+    mode === 'list' ? listView(rows) : h('div', { class: 'inv-grid' }, rows.map(card)),
     h(
       'p',
       { class: 'muted small' },
       '“In the yard” counts every tree physically here, including bank boxes waiting for pickup. ',
       'Trees for a custom box are taken out when its order is marked Packed. Bank boxes are taken out when their order is marked Delivered.',
     ),
+  );
+}
+
+// One short row per variety. Tap a row to open its full card underneath.
+function listView(rows) {
+  const body = h('tbody');
+  for (const r of rows) {
+    const { boxes, loose } = boxState(r);
+    const full = boxes.reduce((s, b) => s + b.boxes, 0);
+    const available = r.in_yard - r.reserved_bank - r.totes_to_pack;
+    const detail = h('tr', { class: 'inv-detail-row', hidden: true }, h('td', { colSpan: 4 }, card(r)));
+    const row = h(
+      'tr',
+      {
+        class: 'inv-row',
+        onclick: () => {
+          detail.hidden = !detail.hidden;
+          row.classList.toggle('open', !detail.hidden);
+        },
+      },
+      h('td', {}, chip(r.variety)),
+      h('td', { class: r.in_yard < 0 ? 'neg' : '' }, fmt(r.in_yard)),
+      h('td', {}, fmt(full), loose > 0 && h('small', { class: 'muted' }, ` +${fmt(loose)}`)),
+      h('td', { class: available < 0 ? 'neg' : '' }, fmt(available)),
+    );
+    body.append(row, detail);
+  }
+  return h(
+    'table',
+    { class: 'inv-list' },
+    h('thead', {}, h('tr', {}, h('th', {}, 'Variety'), h('th', {}, 'Trees'), h('th', {}, 'Full boxes'), h('th', {}, 'Not promised'))),
+    body,
   );
 }
 
@@ -60,7 +113,8 @@ function boxTable(boxes, reservedBoxes, loose, opened) {
   );
 }
 
-function card(r) {
+// Full bank boxes by size, plus trees in an opened box (or loose).
+function boxState(r) {
   const v = r.variety;
   // Real bank boxes by size, as packed (and minus those delivered).
   const recorded = r.bank_boxes.map((b) => ({ ...b }));
@@ -78,6 +132,12 @@ function card(r) {
     }
   }
   const boxes = recorded.filter((b) => b.boxes > 0);
+  return { boxes, loose, opened };
+}
+
+function card(r) {
+  const v = r.variety;
+  const { boxes, loose, opened } = boxState(r);
   const reserved = r.reserved_bank + r.totes_to_pack;
   const available = r.in_yard - reserved;
 
