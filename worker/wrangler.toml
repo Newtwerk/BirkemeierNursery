@@ -1,0 +1,15 @@
+# Cloudflare Worker settings. See SETUP.md for how to fill these in.
+name = "birkemeier-nursery-api"
+main = "src/index.js"
+compatibility_date = "2025-06-01"
+
+[vars]
+# The address of the GitHub Pages website, so browsers allow it to call this API.
+ALLOWED_ORIGINS = "https://newtwerk.github.io"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "birkemeier-nursery"
+# Replace with the id printed by: npx wrangler d1 create birkemeier-nursery
+database_id = "REPLACE_WITH_YOUR_DATABASE_ID"
+migrations_dir = "migrations"

@@ -1,0 +1,143 @@
+// Packing entries made in the shed, and corrections to them.
+import { json, HttpError, readJson, isUniqueViolation } from '../http.js';
+import { requireAny } from '../auth.js';
+import { wholeNumber, text, requestId } from '../validate.js';
+
+const fmt = (n) => n.toLocaleString('en-US');
+
+// Turns { box_size, boxes } or { custom_trees } into the values stored on an entry.
+function readQuantity(body, { allowZero = false } = {}) {
+  if (body.custom_trees != null && body.custom_trees !== '') {
+    const trees = wholeNumber(body.custom_trees, 'Number of trees', { min: allowZero ? 0 : 1 });
+    return { box_size: null, boxes: null, trees };
+  }
+  const boxSize = wholeNumber(body.box_size, 'Box size', { max: 10_000 });
+  const boxes = wholeNumber(body.boxes, 'Number of boxes', { max: 1_000 });
+  return { box_size: boxSize, boxes, trees: boxSize * boxes };
+}
+
+function describeQuantity(q) {
+  return q.boxes == null ? `${fmt(q.trees)} trees (custom quantity)` : `${q.boxes} × ${fmt(q.box_size)} = ${fmt(q.trees)} trees`;
+}
+
+async function activeVariety(env, id) {
+  const variety = await env.DB.prepare('SELECT * FROM varieties WHERE id = ?').bind(id).first();
+  if (!variety || !variety.active) throw new HttpError(400, 'Please choose a variety.');
+  return variety;
+}
+
+// POST /api/packing
+export async function createEntry(request, env, employee) {
+  requireAny(employee, 'can_pack');
+  const body = await readJson(request);
+  const rid = requestId(body.request_id);
+  const variety = await activeVariety(env, wholeNumber(body.variety_id, 'Variety'));
+  const q = readQuantity(body);
+
+  // Both rows are written together or not at all. The unique request id means a
+  // second tap on Save (or a retry after a dropped connection) is ignored.
+  try {
+    await env.DB.batch([
+      env.DB.prepare(
+        `INSERT INTO packing_entries (request_id, employee_id, variety_id, box_size, boxes, trees)
+         VALUES (?, ?, ?, ?, ?, ?)`,
+      ).bind(rid, employee.id, variety.id, q.box_size, q.boxes, q.trees),
+      env.DB.prepare(
+        `INSERT INTO inventory_ledger (employee_id, variety_id, quantity, kind, description, packing_entry_id)
+         SELECT ?, ?, ?, 'packed', ?, id FROM packing_entries WHERE request_id = ?`,
+      ).bind(employee.id, variety.id, q.trees, `Packed ${describeQuantity(q)}`, rid),
+    ]);
+  } catch (err) {
+    if (isUniqueViolation(err, 'request_id')) return json({ ok: true, duplicate: true });
+    throw err;
+  }
+  return json({ ok: true, trees: q.trees });
+}
+
+// GET /api/packing/mine — recent entries and remembered choices for the packing screen.
+export async function myEntries(request, env, employee) {
+  const [recent, remembered] = await env.DB.batch([
+    env.DB.prepare(
+      `SELECT p.*, v.name AS variety_name FROM packing_entries p JOIN varieties v ON v.id = p.variety_id
+        WHERE p.employee_id = ? AND p.corrects_id IS NULL
+        ORDER BY p.id DESC LIMIT 8`,
+    ).bind(employee.id),
+    // Latest standard-box entry this person made for each variety.
+    env.DB.prepare(
+      `SELECT p.variety_id, p.box_size, p.boxes, p.created_at FROM packing_entries p
+        WHERE p.id IN (SELECT MAX(id) FROM packing_entries
+                        WHERE employee_id = ? AND box_size IS NOT NULL AND corrects_id IS NULL
+                        GROUP BY variety_id)`,
+    ).bind(employee.id),
+  ]);
+  return json({ recent: recent.results, remembered: remembered.results });
+}
+
+// POST /api/packing/:id/correct — replaces an entry with corrected values.
+// The original stays in the database, marked as corrected, and the inventory
+// difference is recorded as its own history row.
+export async function correctEntry(request, env, employee, params) {
+  requireAny(employee, 'can_pack');
+  const originalId = wholeNumber(params.id, 'Entry');
+  const body = await readJson(request);
+  const rid = requestId(body.request_id);
+  const reason = text(body.reason, 'Reason', { max: 300 });
+
+  const original = await env.DB.prepare(
+    `SELECT p.*, e.name AS employee_name, v.name AS variety_name FROM packing_entries p
+       JOIN employees e ON e.id = p.employee_id JOIN varieties v ON v.id = p.variety_id WHERE p.id = ?`,
+  )
+    .bind(originalId)
+    .first();
+  if (!original) throw new HttpError(404, 'That packing entry was not found.');
+  if (original.superseded_by) throw new HttpError(409, 'That entry was already corrected. Please refresh.');
+
+  const variety =
+    Number(body.variety_id) === original.variety_id
+      ? await env.DB.prepare('SELECT * FROM varieties WHERE id = ?').bind(original.variety_id).first()
+      : await activeVariety(env, wholeNumber(body.variety_id, 'Variety'));
+  const q = readQuantity(body, { allowZero: true });
+
+  const label = `Correction to ${original.employee_name}'s packing entry #${original.id}` + (reason ? ` (${reason})` : '');
+  const ledgerRows = [];
+  if (variety.id === original.variety_id) {
+    if (q.trees !== original.trees) {
+      ledgerRows.push([variety.id, q.trees - original.trees, `${label}: ${fmt(original.trees)} → ${fmt(q.trees)} trees`]);
+    }
+  } else {
+    ledgerRows.push([original.variety_id, -original.trees, `${label}: moved from ${original.variety_name} to ${variety.name}`]);
+    if (q.trees) ledgerRows.push([variety.id, q.trees, `${label}: moved from ${original.variety_name} to ${variety.name}`]);
+  }
+
+  // Written as one all-or-nothing batch. Each step only happens if the original
+  // was still uncorrected, so two people correcting at once cannot both apply.
+  const newIdSql = '(SELECT id FROM packing_entries WHERE request_id = ?)';
+  const statements = [
+    env.DB.prepare(
+      `INSERT INTO packing_entries (request_id, employee_id, variety_id, box_size, boxes, trees, corrects_id, note)
+       SELECT ?, ?, ?, ?, ?, ?, ?, ?
+        WHERE EXISTS (SELECT 1 FROM packing_entries WHERE id = ? AND superseded_by IS NULL)`,
+    ).bind(rid, employee.id, variety.id, q.box_size, q.boxes, q.trees, original.id, reason, original.id),
+    env.DB.prepare(`UPDATE packing_entries SET superseded_by = ${newIdSql} WHERE id = ? AND superseded_by IS NULL`).bind(
+      rid,
+      original.id,
+    ),
+    ...ledgerRows.map(([varietyId, quantity, description]) =>
+      env.DB.prepare(
+        `INSERT INTO inventory_ledger (employee_id, variety_id, quantity, kind, description, packing_entry_id)
+         SELECT ?, ?, ?, 'pack_correction', ?, ${newIdSql}
+          WHERE EXISTS (SELECT 1 FROM packing_entries WHERE id = ? AND superseded_by = ${newIdSql})`,
+      ).bind(employee.id, varietyId, quantity, description, rid, original.id, rid),
+    ),
+  ];
+
+  let results;
+  try {
+    results = await env.DB.batch(statements);
+  } catch (err) {
+    if (isUniqueViolation(err, 'request_id')) return json({ ok: true, duplicate: true });
+    throw err;
+  }
+  if (results[1].meta.changes !== 1) throw new HttpError(409, 'That entry was already corrected. Please refresh.');
+  return json({ ok: true });
+}

@@ -1,0 +1,237 @@
+// Pack Trees: the screen used on phones in the packing shed.
+// Choose variety → box size → number of boxes → Save. Everything else is automatic.
+import { api } from '../api.js';
+import { session } from '../session.js';
+import { h, fill, fmt, chip, textOn, toast, formatWhen, newRequestId, openDialog } from '../ui.js';
+
+export async function packView() {
+  const mine = await api.myPacking();
+  const root = h('section', { class: 'pack' });
+
+  // Remembered choices from this person's own past entries (stored on the server,
+  // so they follow the person to any phone).
+  const remembered = new Map(mine.remembered.map((r) => [r.variety_id, r]));
+  const last = mine.recent[0];
+  const state = {
+    varietyId: last && session.variety(last.variety_id)?.active ? last.variety_id : null,
+    boxSize: null,
+    boxes: last?.boxes || 1,
+    custom: false,
+    customTrees: '',
+    requestId: null, // kept while retrying the same entry so it can never be saved twice
+    saving: false,
+  };
+
+  function defaultBoxSize(varietyId) {
+    const v = session.variety(varietyId);
+    const r = remembered.get(varietyId);
+    // A remembered size only counts if it was used after the standard size was last changed.
+    if (r && r.created_at >= v.box_size_changed_at) return r.box_size;
+    return v.standard_box_size;
+  }
+  if (state.varietyId) state.boxSize = defaultBoxSize(state.varietyId);
+
+  function changed() {
+    state.requestId = null;
+    draw();
+  }
+
+  function total() {
+    if (state.custom) return Number(state.customTrees) || 0;
+    return state.boxSize && state.boxes ? state.boxSize * state.boxes : 0;
+  }
+
+  async function save() {
+    if (state.saving) return;
+    const variety = session.variety(state.varietyId);
+    if (!variety) return toast('Choose a variety first.', 'error');
+    if (!total()) return toast(state.custom ? 'Enter the number of trees.' : 'Enter the number of boxes.', 'error');
+    state.requestId ||= newRequestId();
+    state.saving = true;
+    draw();
+    const body = state.custom
+      ? { request_id: state.requestId, variety_id: variety.id, custom_trees: Number(state.customTrees) }
+      : { request_id: state.requestId, variety_id: variety.id, box_size: state.boxSize, boxes: state.boxes };
+    try {
+      await api.pack(body);
+      toast(`Saved ✓ ${fmt(total())} ${variety.name}`);
+      if (!state.custom) remembered.set(variety.id, { box_size: state.boxSize, boxes: state.boxes, created_at: new Date().toISOString() });
+      state.requestId = null;
+      state.custom = false;
+      state.customTrees = '';
+      const fresh = await api.myPacking().catch(() => null);
+      if (fresh) mine.recent = fresh.recent;
+    } catch (err) {
+      toast(err.message, 'error');
+    } finally {
+      state.saving = false;
+      draw();
+    }
+  }
+
+  async function makeStandard(variety, size) {
+    await openDialog({
+      title: `Change ${variety.name} standard box size?`,
+      body: h('p', {}, `New entries and new bank box orders for ${variety.name} will use ${fmt(size)} trees per box. Past entries keep their own size.`),
+      confirmLabel: `Use ${fmt(size)}`,
+      onConfirm: async () => {
+        await api.setBoxSize(variety.id, size);
+        variety.standard_box_size = size;
+        variety.box_size_changed_at = new Date().toISOString();
+        toast(`${variety.name} standard is now ${fmt(size)}`);
+        draw();
+      },
+    });
+  }
+
+  function draw() {
+    const variety = session.variety(state.varietyId);
+    const sizes = new Set(session.boxSizeChoices());
+    if (variety) sizes.add(variety.standard_box_size);
+    if (state.boxSize) sizes.add(state.boxSize);
+
+    fill(root,
+      h('h2', { class: 'step' }, '1. Variety'),
+      h(
+        'div',
+        { class: 'variety-grid' },
+        session.activeVarieties().map((v) =>
+          h(
+            'button',
+            {
+              class: 'variety-btn' + (v.id === state.varietyId ? ' selected' : ''),
+              style: { background: v.color_hex, color: textOn(v.color_hex) },
+              'aria-pressed': v.id === state.varietyId ? 'true' : 'false',
+              onclick: () => {
+                state.varietyId = v.id;
+                state.boxSize = defaultBoxSize(v.id);
+                changed();
+              },
+            },
+            v.name,
+          ),
+        ),
+      ),
+
+      variety &&
+        h(
+          'div',
+          {},
+          h('h2', { class: 'step' }, '2. Box size'),
+          h(
+            'div',
+            { class: 'seg' },
+            [...sizes].sort((a, b) => a - b).map((size) =>
+              h(
+                'button',
+                {
+                  class: !state.custom && state.boxSize === size ? 'selected' : '',
+                  onclick: () => {
+                    state.custom = false;
+                    state.boxSize = size;
+                    changed();
+                  },
+                },
+                fmt(size),
+                size === variety.standard_box_size && h('small', {}, 'standard'),
+              ),
+            ),
+            h('button', { class: state.custom ? 'selected' : '', onclick: () => { state.custom = true; changed(); } }, 'Custom', h('small', {}, 'any amount')),
+          ),
+          !state.custom &&
+            state.boxSize !== variety.standard_box_size &&
+            session.can('can_pack') &&
+            h('button', { class: 'link', onclick: () => makeStandard(variety, state.boxSize) }, `Make ${fmt(state.boxSize)} the standard for ${variety.name}`),
+
+          state.custom
+            ? h(
+                'div',
+                {},
+                h('h2', { class: 'step' }, '3. Number of trees'),
+                h('input', {
+                  class: 'big-input',
+                  type: 'number',
+                  inputMode: 'numeric',
+                  min: 1,
+                  placeholder: 'Trees',
+                  value: state.customTrees,
+                  oninput: (e) => {
+                    state.customTrees = e.target.value.replace(/\D/g, '');
+                    state.requestId = null;
+                    updateTotal();
+                  },
+                }),
+              )
+            : h(
+                'div',
+                {},
+                h('h2', { class: 'step' }, '3. Number of boxes'),
+                h(
+                  'div',
+                  { class: 'stepper' },
+                  h('button', { 'aria-label': 'One less', onclick: () => { state.boxes = Math.max(1, (state.boxes || 1) - 1); changed(); } }, '−'),
+                  h('input', {
+                    type: 'number',
+                    inputMode: 'numeric',
+                    min: 1,
+                    value: state.boxes || '',
+                    oninput: (e) => {
+                      state.boxes = Math.max(0, parseInt(e.target.value, 10) || 0);
+                      state.requestId = null;
+                      updateTotal();
+                    },
+                  }),
+                  h('button', { 'aria-label': 'One more', onclick: () => { state.boxes = (state.boxes || 0) + 1; changed(); } }, '+'),
+                ),
+              ),
+        ),
+
+      h(
+        'div',
+        { class: 'save-bar' },
+        h('button', { class: 'btn primary huge', id: 'save-btn', disabled: state.saving || !variety, onclick: save }),
+      ),
+
+      recentList(),
+    );
+    updateTotal();
+  }
+
+  // The Save button shows exactly what will be saved, e.g. "Save McDonald" / "4 × 500 = 2,000 trees".
+  function updateTotal() {
+    const btn = root.querySelector('#save-btn');
+    const variety = session.variety(state.varietyId);
+    if (!btn) return;
+    if (state.saving) return fill(btn, 'Saving…');
+    if (!variety) return fill(btn, 'Choose a variety');
+    const detail = state.custom ? `${fmt(total())} trees (custom)` : `${state.boxes || 0} × ${fmt(state.boxSize)} = ${fmt(total())} trees`;
+    fill(btn, `Save ${variety.name}`, h('span', { class: 'save-total' }, detail));
+  }
+
+  function recentList() {
+    if (!mine.recent.length) return null;
+    return h(
+      'div',
+      { class: 'recent' },
+      h('h3', {}, 'Your recent entries'),
+      h(
+        'ul',
+        { class: 'plain' },
+        mine.recent.map((e) =>
+          h(
+            'li',
+            { class: e.superseded_by ? 'struck' : '' },
+            h('span', { class: 'when' }, formatWhen(e.created_at)),
+            chip(session.variety(e.variety_id)),
+            ` ${e.boxes ? `${e.boxes} × ${fmt(e.box_size)} = ` : ''}${fmt(e.trees)}`,
+            e.superseded_by && h('small', {}, ' corrected'),
+          ),
+        ),
+      ),
+      h('a', { href: '#/history', class: 'link' }, 'Made a mistake? Fix it in History'),
+    );
+  }
+
+  draw();
+  return root;
+}

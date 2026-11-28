@@ -1,0 +1,15 @@
+{
+  "name": "birkemeier-nursery-api",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "db:local": "wrangler d1 migrations apply birkemeier-nursery --local",
+    "db:remote": "wrangler d1 migrations apply birkemeier-nursery --remote",
+    "deploy": "wrangler d1 migrations apply birkemeier-nursery --remote && wrangler deploy",
+    "test": "node --test --test-concurrency=1 test/*.test.js"
+  },
+  "devDependencies": {
+    "wrangler": "^4.40.0"
+  }
+}
