@@ -61,9 +61,10 @@ function drawNav(current) {
 }
 
 let renderCount = 0;
-export async function render() {
+export async function render({ keepScroll = false } = {}) {
   const myRender = ++renderCount;
-  window.scrollTo(0, 0);
+  const y = window.scrollY;
+  if (!keepScroll) window.scrollTo(0, 0);
   if (!session.employee) {
     document.getElementById('topbar').hidden = true;
     // After choosing a name, continue to the screen in the link (e.g. from a QR code).
@@ -87,20 +88,23 @@ export async function render() {
   };
   try {
     const node = await views[section]();
-    if (myRender === renderCount) app.replaceChildren(node);
+    if (myRender === renderCount) {
+      app.replaceChildren(node);
+      if (keepScroll) window.scrollTo(0, y);
+    }
   } catch (err) {
     if (myRender === renderCount) app.replaceChildren(errorBox(err, render));
   }
 }
 
 // Reloads everything from the server (used by the Refresh button and after saves).
-export async function refresh() {
+export async function refresh(opts) {
   try {
     await loadShared();
   } catch (err) {
-    toast(err.message, 'error');
+    if (!opts?.quiet) toast(err.message, 'error');
   }
-  await render();
+  await render(opts);
 }
 
 document.getElementById('refresh').addEventListener('click', async (e) => {
@@ -119,11 +123,24 @@ window.addEventListener('nursery:signed-out', () => {
   toast('Please sign in again with your password.', 'error');
   render();
 });
-// Coming back to the website after a while (e.g. phone was in a pocket): get fresh data.
+// Keep the numbers fresh while the website is open, without disturbing anyone
+// who is filling something in: screens that only show information refresh every
+// minute, and when the phone comes back to the website. Packing and order
+// screens are left alone; the Refresh button still works there.
+function autoRefresh() {
+  if (document.hidden || !session.employee) return;
+  const { parts } = parseHash();
+  const readOnly = ['inventory', 'history'].includes(parts[0]) || (parts[0] === 'orders' && !parts[1]);
+  if (!readOnly || window.nurseryInTheMiddle?.()) return;
+  refresh({ keepScroll: true, quiet: true });
+}
+setInterval(autoRefresh, 60 * 1000);
+// Back after a while (e.g. phone was in a pocket): fresh data on any screen.
 let hiddenAt = 0;
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) hiddenAt = Date.now();
-  else if (hiddenAt && Date.now() - hiddenAt > 5 * 60 * 1000 && !document.querySelector('dialog')) refresh();
+  else if (hiddenAt && Date.now() - hiddenAt > 5 * 60 * 1000 && session.employee && !document.querySelector('dialog')) refresh({ quiet: true });
+  else autoRefresh();
 });
 
 (async function start() {

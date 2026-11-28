@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
+  <meta http-equiv="Cache-Control" content="no-cache">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#2f5d34">
   <meta name="apple-mobile-web-app-capable" content="yes">
@@ -11,6 +12,58 @@
   <link rel="apple-touch-icon" sizes="180x180" href="icon-180.png">
   <link rel="icon" type="image/png" sizes="512x512" href="icon-512.png">
   <link rel="stylesheet" href="css/styles.css">
+  <script>
+    // Loads a new version of the website as soon as one is published, so a
+    // home-screen shortcut never keeps showing an old copy. Checks when the
+    // page opens, every 2 minutes, and whenever the app comes back to the screen.
+    (function () {
+      var KEY = 'nursery.siteVersion';
+      var running = null;
+      var busy = false;
+      function get(store, k) { try { return window[store].getItem(k); } catch (e) { return null; } }
+      function put(store, k, v) { try { window[store].setItem(k, v); } catch (e) {} }
+      // Someone is in the middle of something: typing, a choice just made, or a popup open.
+      var lastTouch = 0;
+      ['input', 'change', 'pointerdown', 'keydown'].forEach(function (t) { document.addEventListener(t, function () { lastTouch = Date.now(); }, true); });
+      function inTheMiddle() {
+        var a = document.activeElement;
+        return !!document.querySelector('dialog[open]') || Date.now() - lastTouch < 3 * 60 * 1000 ||
+          (a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName));
+      }
+      window.nurseryInTheMiddle = inTheMiddle;
+      function check() {
+        if (busy || document.hidden) return;
+        busy = true;
+        fetch('version.json?t=' + Date.now(), { cache: 'no-store' })
+          .then(function (r) { return r.ok ? r.json() : null; })
+          .then(function (v) {
+            if (!v || !v.version) return;
+            if (running === null) running = get('localStorage', KEY);
+            if (v.version === running) return;
+            // Only one automatic reload per new version, in case something is still cached.
+            // Don't reload under someone's fingers; the next check will.
+            if (inTheMiddle()) return;
+            if (get('sessionStorage', 'nursery.reloadedFor') === v.version) {
+              running = v.version;
+              put('localStorage', KEY, v.version);
+              return;
+            }
+            return Promise.all((v.files || []).map(function (f) { return fetch(f, { cache: 'reload' }).catch(function () {}); }))
+              .then(function () {
+                put('localStorage', KEY, v.version);
+                put('sessionStorage', 'nursery.reloadedFor', v.version);
+                location.reload();
+              });
+          })
+          .catch(function () {})
+          .then(function () { busy = false; });
+      }
+      check();
+      setInterval(check, 2 * 60 * 1000);
+      document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') check(); });
+      window.addEventListener('pageshow', function (e) { if (e.persisted) check(); });
+    })();
+  </script>
 </head>
 <body>
   <header class="topbar" id="topbar" hidden>

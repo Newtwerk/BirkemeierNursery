@@ -93,3 +93,10 @@ Not built yet, on purpose. The order data is ready for it: orders have a `source
 `{ kind, variety_id, trees | boxes }` lines. A scanner would read the photo or PDF, match names
 to the variety list, show the result as an editable draft for a person to approve, and only then
 create the order through the same code. Staff would still split trees between custom boxes and bank boxes.
+
+## Updating the website files
+
+After changing anything in `docs/`, run `node tools/stamp-version.mjs` before committing.
+It updates `docs/version.json`; open pages and home-screen shortcuts check that file
+(on opening, every 2 minutes, and when the app comes back to the screen) and reload
+themselves when it changes. A test in `worker/` fails if it was forgotten.

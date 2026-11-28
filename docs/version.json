@@ -1,0 +1,21 @@
+{
+ "version": "6b8936ed35cd",
+ "files": [
+  "css/styles.css",
+  "index.html",
+  "js/api.js",
+  "js/app.js",
+  "js/config.js",
+  "js/orders-common.js",
+  "js/session.js",
+  "js/ui.js",
+  "js/views/admin.js",
+  "js/views/history.js",
+  "js/views/inventory.js",
+  "js/views/order.js",
+  "js/views/orders.js",
+  "js/views/pack.js",
+  "js/views/signin.js",
+  "js/xlsx.js"
+ ]
+}
