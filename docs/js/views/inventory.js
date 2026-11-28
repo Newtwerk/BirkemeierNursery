@@ -1,9 +1,9 @@
 // Inventory: what is physically in the yard right now, by variety.
-import { api } from '../api.js?v=7bac51916833';
-import { session } from '../session.js?v=7bac51916833';
-import { h, fmt, chip, toast, openDialog, field, newRequestId, textOn, boxesOf } from '../ui.js?v=7bac51916833';
-import { buildXlsx } from '../xlsx.js?v=7bac51916833';
-import { refresh, render } from '../app.js?v=7bac51916833';
+import { api } from '../api.js?v=3f6535ddd630';
+import { session } from '../session.js?v=3f6535ddd630';
+import { h, fmt, chip, toast, openDialog, field, newRequestId, textOn, boxesOf } from '../ui.js?v=3f6535ddd630';
+import { buildXlsx } from '../xlsx.js?v=3f6535ddd630';
+import { refresh, render } from '../app.js?v=3f6535ddd630';
 
 const VIEW_KEY = 'nursery.inventoryView';
 
@@ -44,7 +44,7 @@ export async function inventoryView() {
     h(
       'p',
       { class: 'muted small' },
-      '“Available trees” counts only trees in the yard that are not promised to an order (bank boxes or custom boxes) and not delivered. ',
+      '“Available trees” counts only trees in the yard that are not promised to an order and not delivered. An order only holds the exact bank box sizes it lists, so boxes of other sizes still count as available. ',
       '“Total packed (2026)” counts every tree ever packed of that variety, including trees already delivered. ',
       'Trees for a custom box are taken out when its order is marked Packed. Bank boxes are taken out when their order is marked Delivered. ',
       '“Promised to orders” is the bank boxes on open orders plus the bank boxes that will be opened to fill custom boxes not packed yet. ',
@@ -392,17 +392,23 @@ function boxState(r) {
   return { boxes, loose, opened };
 }
 
-// Trees in the yard that are not promised to any order (bank boxes or custom boxes).
+// Trees in the yard that are not promised to any order. Counted box size by box size:
+// an order only holds the exact bank boxes it lists (3 boxes of 600 holds three 600s;
+// boxes of 500 still count as available, even if there aren't three 600s). Custom box
+// trees still to pack come off the loose trees and free boxes, tree for tree.
 // Delivered trees have already left the yard.
 function availableTrees(r) {
-  return r.in_yard - r.reserved_bank - r.totes_to_pack;
+  const { boxes, loose } = boxState(r);
+  const held = (size) => r.reserved_boxes.find((b) => b.box_size === size)?.boxes || 0;
+  const freeBoxTrees = boxes.reduce((s, b) => s + Math.max(0, b.boxes - held(b.box_size)) * b.box_size, 0);
+  return loose + freeBoxTrees - r.totes_to_pack;
 }
 
 function card(r) {
   const v = r.variety;
   const { boxes, loose, opened } = boxState(r);
   const reserved = r.reserved_bank + r.totes_to_pack;
-  const available = r.in_yard - reserved;
+  const available = availableTrees(r);
 
   return h(
     'article',
@@ -421,7 +427,7 @@ function card(r) {
         r.reserved_bank > 0 && [h('dt', {}, 'Trees in bank boxes for orders'), h('dd', {}, fmt(r.reserved_bank))],
         r.totes_to_pack > 0 && [h('dt', {}, 'Trees still to pack into custom boxes'), h('dd', {}, fmt(r.totes_to_pack))],
       ),
-    available < 0 && h('p', { class: 'warn small' }, 'More trees are promised than are in the yard.'),
+    available < 0 && h('p', { class: 'warn small' }, 'More custom box trees are promised than there are free trees in the yard.'),
     bankShort(r) && h('p', { class: 'warn small' }, `Not enough bank boxes of ${bankBySize(r).filter((b) => b.avail < 0).map((b) => fmt(b.size)).join(' and ')} for the open orders. A box of another size can't be used instead.`),
     h(
       'div',
