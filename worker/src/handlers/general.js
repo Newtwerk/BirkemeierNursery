@@ -107,18 +107,17 @@ export async function history(request, env) {
 }
 
 // Changes that do not move trees: box sizes, order edits, employees, settings.
+// kind=orders: only order created / edited / status / deleted notes; kind=other: everything else.
 export async function changeLog(request, env) {
   const url = new URL(request.url);
   const orderId = url.searchParams.get('order_id');
+  const kind = url.searchParams.get('kind');
+  const where = kind === 'orders' ? "WHERE c.action LIKE 'order\\_%' ESCAPE '\\'" : kind === 'other' ? "WHERE c.action NOT LIKE 'order\\_%' ESCAPE '\\'" : '';
+  const select = `SELECT c.*, e.name AS employee_name, o.customer_name FROM change_log c
+      LEFT JOIN employees e ON e.id = c.employee_id LEFT JOIN orders o ON o.id = c.order_id`;
   const stmt = orderId
-    ? env.DB.prepare(
-        `SELECT c.*, e.name AS employee_name FROM change_log c LEFT JOIN employees e ON e.id = c.employee_id
-          WHERE c.order_id = ? ORDER BY c.id DESC LIMIT 200`,
-      ).bind(wholeNumber(orderId, 'order_id'))
-    : env.DB.prepare(
-        `SELECT c.*, e.name AS employee_name FROM change_log c LEFT JOIN employees e ON e.id = c.employee_id
-          ORDER BY c.id DESC LIMIT 200`,
-      );
+    ? env.DB.prepare(`${select} WHERE c.order_id = ? ORDER BY c.id DESC LIMIT 200`).bind(wholeNumber(orderId, 'order_id'))
+    : env.DB.prepare(`${select} ${where} ORDER BY c.id DESC LIMIT 300`);
   const { results } = await stmt.all();
   return json({ rows: results });
 }

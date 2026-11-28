@@ -212,6 +212,11 @@ test('Changing an order after it was packed adjusts inventory with a record', as
   const detail = await call('Nancy', 'GET', `/api/orders/${o.body.id}`);
   assert.deepEqual(detail.body.ledger.filter((l) => l.kind !== 'box_opened').map((l) => l.quantity).reverse(), [-200, -100, 300]);
   assert.ok(detail.body.changes.some((c) => c.description.includes('Contents changed')));
+  const orderLog = (await call('Tyler', 'GET', '/api/changes?kind=orders')).body.rows;
+  assert.ok(orderLog.length > 0 && orderLog.every((c) => c.action.startsWith('order_')));
+  assert.ok(orderLog.some((c) => c.action === 'order_created'));
+  const otherLog = (await call('Tyler', 'GET', '/api/changes?kind=other')).body.rows;
+  assert.ok(otherLog.every((c) => !c.action.startsWith('order_')));
   // Now it can be deleted.
   const del = await call('Nancy', 'DELETE', `/api/orders/${o.body.id}`, { version: 4 });
   assert.equal(del.status, 200);

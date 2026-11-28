@@ -5,21 +5,42 @@ import { h, fill, fmt, chip, dot, signed, formatWhen, openDialog, field, variety
 import { render } from '../app.js';
 
 export async function historyView(params) {
-  const tab = params.tab === 'other' ? 'other' : 'inventory';
+  const tab = ['other', 'orders'].includes(params.tab) ? params.tab : 'inventory';
   const root = h('section', { class: 'history' });
 
   const tabs = h(
     'div',
     { class: 'filters' },
     h('a', { class: 'pill' + (tab === 'inventory' ? ' active' : ''), href: '#/history' }, 'Inventory changes'),
+    h('a', { class: 'pill' + (tab === 'orders' ? ' active' : ''), href: '#/history?tab=orders' }, 'Order changes'),
     h('a', { class: 'pill' + (tab === 'other' ? ' active' : ''), href: '#/history?tab=other' }, 'Other changes'),
   );
 
-  if (tab === 'other') {
-    const { rows } = await api.changes();
+  if (tab === 'orders') {
+    const { rows } = await api.changes({ kind: 'orders' });
+    const label = { order_created: 'Created', order_status: 'Status', order_contents: 'Contents', order_details: 'Details', order_deleted: 'Deleted' };
     fill(root,
       tabs,
-      h('p', { class: 'muted small' }, 'Box size changes, order edits, status changes, employees and settings.'),
+      h('p', { class: 'muted small' }, 'Every customer order that was created, edited, moved to a new status or deleted. Tap a line to open the order.'),
+      rows.length
+        ? h('div', { class: 'hist-wrap' }, h('table', { class: 'order-log' },
+            h('thead', {}, h('tr', {}, h('th', {}, 'When'), h('th', {}, 'Who'), h('th', {}, 'Order'), h('th', {}, 'Change'))),
+            h('tbody', {}, rows.map((r) =>
+              h('tr', { class: r.order_id && r.action !== 'order_deleted' ? 'link-row' : '', onclick: () => r.order_id && r.action !== 'order_deleted' && (location.hash = `#/orders/${r.order_id}`) },
+                h('td', { class: 'when' }, formatWhen(r.created_at)),
+                h('td', {}, r.employee_name || ''),
+                h('td', {}, h('strong', {}, r.customer_name || '')),
+                h('td', {}, h('span', { class: 'tag tag-' + r.action }, label[r.action] || 'Edited'), ' ', noTimes(r.description).replace(/^Order created for [^.]*\. /, '')))))))
+        : h('p', { class: 'muted center' }, 'No order changes yet.'),
+    );
+    return root;
+  }
+
+  if (tab === 'other') {
+    const { rows } = await api.changes({ kind: 'other' });
+    fill(root,
+      tabs,
+      h('p', { class: 'muted small' }, 'Box size changes, deleted history, employees and settings. Order changes have their own tab.'),
       rows.length
         ? h('ul', { class: 'plain history-list' }, rows.map((r) =>
             h('li', {}, h('span', { class: 'when' }, `${formatWhen(r.created_at)} · ${r.employee_name || ''}`),

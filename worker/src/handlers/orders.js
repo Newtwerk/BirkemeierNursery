@@ -163,7 +163,8 @@ export async function updateOrder(request, env, employee, params) {
   if (status !== order.status) changeNotes.push(['status', `Status changed from ${STATUS_LABELS[order.status]} to ${STATUS_LABELS[status]}`]);
   if (customer !== order.customer_name) changeNotes.push(['details', `Customer name changed from "${order.customer_name}" to "${customer}"`]);
   if (pickup !== order.pickup_date) changeNotes.push(['details', `Pickup date changed from ${order.pickup_date || 'none'} to ${pickup || 'none'}`]);
-  if (notes !== order.notes) changeNotes.push(['details', 'Notes changed']);
+  const short = (t) => (t ? `"${t.length > 80 ? t.slice(0, 80) + '…' : t}"` : 'none');
+  if (notes !== order.notes) changeNotes.push(['details', `Notes changed from ${short(order.notes)} to ${short(notes)}`]);
   const before = summarizeLines(oldLines, name);
   const after = summarizeLines(newLines, name);
   if (linesChanged && before !== after) changeNotes.push(['contents', `Contents changed from "${before}" to "${after}"`]);
