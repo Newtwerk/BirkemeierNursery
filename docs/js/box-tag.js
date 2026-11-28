@@ -2,10 +2,10 @@
 // yard. The customer's name huge at the top, then each custom box variety in its
 // color with the number of trees, then the bank boxes. The text is made as large
 // as the page allows.
-import { session } from './session.js?v=cad63d2083a5';
-import { h, fmt } from './ui.js?v=cad63d2083a5';
-import { qrSvg } from './qr.js?v=cad63d2083a5';
-import { toteCount } from './orders-common.js?v=cad63d2083a5';
+import { session } from './session.js?v=f6c72ab3b86e';
+import { h, fmt } from './ui.js?v=f6c72ab3b86e';
+import { qrSvg } from './qr.js?v=f6c72ab3b86e';
+import { toteCount } from './orders-common.js?v=f6c72ab3b86e';
 
 // The tag's size in inches: a little inside US letter (8.5 by 11), so any printer's
 // margins fit around it.
@@ -47,7 +47,7 @@ export function tagPage(data) {
     ],
     h('div', { class: 'tag-foot' },
       h('div', { class: 'tag-foot-row' },
-        h('div', { class: 'tag-qr' }, qrSvg(scanLink(data))),
+        h('div', { class: 'tag-qr' }, qrSvg(scanLink(data), 2)),
         h('div', { class: 'tag-totes' }, h('span', { class: 'tag-fit' }, `Total Totes: ${data.totes}`))),
       h('div', { class: 'tag-scan' }, `Scan the code to mark Packed or Delivered · Order #${data.id}`)),
   );
@@ -76,10 +76,10 @@ export function fitTag(page) {
   const custom = same(all('.tag-band.custom .tag-fit'), 2.4, PAGE_W - 0.2);
   const bankMax = all('.tag-band.custom').length ? custom * 0.8 : 2.0;
   same(all('.tag-band.bank .tag-fit'), bankMax, PAGE_W - 0.2);
-  // Totes line and the QR code beside it, the same height.
+  // Totes line and the QR code beside it, the code a bit taller so it scans easily.
   const totes = same(all('.tag-totes .tag-fit'), 0.9, PAGE_W - 1.4);
   const qr = page.querySelector('.tag-qr');
-  qr.style.width = qr.style.height = `calc(${(totes * 1.15).toFixed(3)}in * var(--s))`;
+  qr.style.width = qr.style.height = `calc(${(totes * 1.45).toFixed(3)}in * var(--s))`;
   let s = 1;
   for (let i = 0; i < 60 && page.scrollHeight > page.clientHeight + 2; i++) {
     s *= 0.97;

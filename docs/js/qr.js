@@ -231,12 +231,12 @@ export function qrMatrix(text) {
   return best.m;
 }
 
-// An <svg> QR code with the 4-module quiet zone around it.
-export function qrSvg(text) {
+// An <svg> QR code with a white border ("quiet zone") of `quiet` modules around it.
+export function qrSvg(text, quiet = 4) {
   const m = qrMatrix(text);
-  const n = m.length + 8;
+  const n = m.length + 2 * quiet;
   let d = '';
-  m.forEach((row, r) => row.forEach((dark, c) => { if (dark) d += `M${c + 4} ${r + 4}h1v1h-1z`; }));
+  m.forEach((row, r) => row.forEach((dark, c) => { if (dark) d += `M${c + quiet} ${r + quiet}h1v1h-1z`; }));
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
   svg.setAttribute('viewBox', `0 0 ${n} ${n}`);
   svg.setAttribute('shape-rendering', 'crispEdges');
