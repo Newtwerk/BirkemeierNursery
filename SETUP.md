@@ -42,8 +42,8 @@ Go to <https://dash.cloudflare.com/sign-up> and create a free account (skip any 
 From now on, every change merged into `main` redeploys the API automatically.
 
 When it finishes, Cloudflare shows the Worker's address, something like
-`https://birkemeier-nursery-api.YOURNAME.workers.dev`. Open
-`https://birkemeier-nursery-api.YOURNAME.workers.dev/api/bootstrap` in a browser: you should
+`https://birkemeiernursery.YOURNAME.workers.dev`. Open
+`https://birkemeiernursery.YOURNAME.workers.dev/api/bootstrap` in a browser: you should
 see a list of employees and varieties. That means the database is working.
 
 > **If the deploy fails with a permission error about D1:** in the Worker's
@@ -55,7 +55,7 @@ see a list of employees and varieties. That means the database is working.
 On GitHub, edit `docs/js/config.js` and put the Worker address between the quotes:
 
 ```js
-export const API_URL = 'https://birkemeier-nursery-api.YOURNAME.workers.dev';
+export const API_URL = 'https://birkemeiernursery.YOURNAME.workers.dev';
 ```
 
 Commit the change to `main`.

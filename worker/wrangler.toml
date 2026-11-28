@@ -1,5 +1,5 @@
 # Cloudflare Worker settings. See SETUP.md for how to fill these in.
-name = "birkemeier-nursery-api"
+name = "birkemeiernursery"
 main = "src/index.js"
 compatibility_date = "2025-06-01"
 
