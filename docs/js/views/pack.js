@@ -1,8 +1,9 @@
 // Pack Trees: the screen used on phones in the packing shed.
 // Choose variety → box size → number of boxes → Save. Everything else is automatic.
-import { api } from '../api.js?v=10e456919315';
-import { session } from '../session.js?v=10e456919315';
-import { h, fill, fmt, chip, textOn, toast, formatWhen, newRequestId, openDialog, boxesOf } from '../ui.js?v=10e456919315';
+import { api } from '../api.js?v=564042ae9960';
+import { session } from '../session.js?v=564042ae9960';
+import { h, fill, fmt, chip, textOn, toast, formatWhen, newRequestId, openDialog, boxesOf } from '../ui.js?v=564042ae9960';
+import { wantsCheer, showCheer } from '../cheer.js?v=564042ae9960';
 
 // "Today" on this phone, as YYYY-MM-DD (pickup dates are saved that way).
 function localToday() {
@@ -98,6 +99,7 @@ export async function packView() {
     try {
       await api.pack(body);
       toast(`Saved ✓ ${fmt(total())} ${variety.name}`);
+      if (wantsCheer(session.employee)) showCheer();
       if (!state.custom) remembered.set(variety.id, { box_size: state.boxSize, boxes: state.boxes, created_at: new Date().toISOString() });
       state.requestId = null;
       state.custom = false;

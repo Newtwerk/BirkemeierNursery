@@ -428,3 +428,10 @@ dialog.dup-dialog h2 { color: #c0392b; }
 .line-compact .lc-amt { flex: 1; }
 .line-compact .lc-edit { font-size: 0.85rem; color: #555; text-decoration: underline; }
 .var-total .pct { font-size: 0.75rem; font-weight: 500; color: #555; }
+
+.cheer { position: fixed; inset: 0; z-index: 1000; display: flex; align-items: center; justify-content: center; padding: 16px; background: rgba(0,0,0,0.35); animation: cheer-in 0.25s ease-out; }
+.cheer-card { max-width: 340px; width: 100%; background: #fff8e1; border: 3px solid #f2b705; border-radius: 18px; padding: 22px 18px; text-align: center; box-shadow: 0 10px 30px rgba(0,0,0,0.25); }
+.cheer-emoji { font-size: 3rem; line-height: 1; }
+.cheer-card p { font-size: 1.35rem; font-weight: 800; color: #2f5d34; margin: 10px 0 8px; }
+.cheer-card small { color: #777; }
+@keyframes cheer-in { from { opacity: 0; transform: scale(0.9); } to { opacity: 1; transform: scale(1); } }

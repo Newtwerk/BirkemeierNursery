@@ -1,5 +1,5 @@
 {
- "version": "10e456919315",
+ "version": "564042ae9960",
  "files": [
   "css/styles.css",
   "index.html",
@@ -7,6 +7,7 @@
   "js/app.js",
   "js/box-plan.js",
   "js/box-tag.js",
+  "js/cheer.js",
   "js/config.js",
   "js/orders-common.js",
   "js/qr.js",
