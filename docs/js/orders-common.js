@@ -1,6 +1,6 @@
 // Shared order wording, used by the order list and the order screen.
-import { session } from './session.js?v=0cd105ee1139';
-import { h, fmt, dot } from './ui.js?v=0cd105ee1139';
+import { session } from './session.js?v=a69257833f41';
+import { h, fmt, dot } from './ui.js?v=a69257833f41';
 
 export const STATUS = {
   not_packed: { label: 'Not Packed', cls: 'st-not' },
@@ -37,6 +37,8 @@ export function linesSummary(lines) {
 
 // A tote box holds up to 500 trees.
 export const TOTE_TREES = 500;
+// Bank boxes made from custom trees: 500 trees, except Wepster at 600 (Tyler's rule).
+export const splitBoxSize = (variety) => (/^wepster$/i.test(variety?.name?.trim() || '') ? 600 : 500);
 // Fewer leftover custom trees than this go in bags instead of a tote.
 export const BAG_LIMIT = 260;
 

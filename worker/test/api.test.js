@@ -590,8 +590,9 @@ test('Custom trees over 500 become bank boxes of 500', async () => {
   assert.deepEqual(find('bank', 'McDonald').map((l) => [l.boxes, l.box_size, l.trees]), [[13, 500, 6500]]);
   assert.deepEqual(find('tote', 'McDonald').map((l) => l.trees), [460]);
   assert.deepEqual(find('tote', 'York').map((l) => l.trees), [200]);
-  assert.deepEqual(find('bank', 'Wepster').map((l) => l.boxes), [2]);
-  assert.equal(find('tote', 'Wepster').length, 0);
+  // Wepster uses bank boxes of 600: 1,000 trees is 1 box of 600 and 400 custom.
+  assert.deepEqual(find('bank', 'Wepster').map((l) => [l.boxes, l.box_size]), [[1, 600]]);
+  assert.deepEqual(find('tote', 'Wepster').map((l) => l.trees), [400]);
 });
 
 test('Clearing history (runs last: it empties the test database)', async () => {
