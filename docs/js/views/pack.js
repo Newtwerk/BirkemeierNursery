@@ -1,8 +1,8 @@
 // Pack Trees: the screen used on phones in the packing shed.
 // Choose variety → box size → number of boxes → Save. Everything else is automatic.
-import { api } from '../api.js?v=5cfddbc52c91';
-import { session } from '../session.js?v=5cfddbc52c91';
-import { h, fill, fmt, chip, textOn, toast, formatWhen, newRequestId, openDialog, boxesOf } from '../ui.js?v=5cfddbc52c91';
+import { api } from '../api.js?v=9303fc66c492';
+import { session } from '../session.js?v=9303fc66c492';
+import { h, fill, fmt, chip, textOn, toast, formatWhen, newRequestId, openDialog, boxesOf } from '../ui.js?v=9303fc66c492';
 
 export async function packView() {
   const mine = await api.myPacking();
@@ -48,23 +48,26 @@ export async function packView() {
     if (!total()) return toast(state.custom ? 'Enter the number of trees.' : 'Enter the number of boxes.', 'error');
     state.saving = true;
     draw();
-    // More than 2 boxes: warn if anyone saved another entry of more than 2 boxes
-    // in the last 5 minutes, so the same batch of bank boxes isn't added twice.
-    if (!state.custom && state.boxes > 2 && !state.requestId) {
-      const recent = await api.recentLargePacking().catch(() => null);
-      if (recent?.entries?.length) {
+    // Warn in red when this entry is identical to the most recent packing entry (by
+    // anyone), so the same batch isn't added twice.
+    if (!state.requestId) {
+      const last = (await api.lastEntries().catch(() => null))?.packing;
+      const same = last && last.variety_id === variety.id &&
+        (state.custom ? last.box_size == null && last.trees === total() : last.box_size === state.boxSize && last.boxes === state.boxes);
+      if (same) {
+        const what = last.box_size ? boxesOf(last.boxes, last.box_size) : `${fmt(last.trees)} trees`;
         const ok = await openDialog({
-          title: 'Was this already added?',
+          title: '⚠ Identical entry was just made',
           body: [
-            h('p', {}, 'Another entry of more than 2 bank boxes was saved in the last 5 minutes:'),
-            h('ul', { class: 'dup-list' }, recent.entries.map((e) => {
-              const mins = Math.max(0, Math.round((Date.now() - new Date(e.created_at)) / 60000));
-              return h('li', {}, h('strong', {}, `${e.variety_name}: ${boxesOf(e.boxes, e.box_size)}`),
-                ` by ${e.employee_name}, ${mins < 1 ? 'just now' : `${mins} min ago`}`);
-            })),
-            h('p', { class: 'muted small' }, `You are about to add ${variety.name}: ${boxesOf(state.boxes, state.boxSize)}. Only add it if it's a different batch.`),
+            h('div', { class: 'dup-warn' },
+              h('p', {}, h('strong', {}, `${last.employee_name} added ${last.variety_name}: ${what}`)),
+              h('p', {}, formatWhen(last.created_at)),
+              h('p', {}, 'That was the last entry, and it is the same as this one.')),
+            h('p', { class: 'muted small' }, 'Only add it if it is a different batch.'),
           ],
-          confirmLabel: 'Add anyway',
+          confirmLabel: 'Yes, save anyway',
+          danger: true,
+          className: 'dup-dialog',
         });
         if (!ok) {
           state.saving = false;

@@ -1,9 +1,9 @@
 // Inventory: what is physically in the yard right now, by variety.
-import { api } from '../api.js?v=5cfddbc52c91';
-import { session } from '../session.js?v=5cfddbc52c91';
-import { h, fmt, chip, toast, openDialog, field, newRequestId, textOn, boxesOf } from '../ui.js?v=5cfddbc52c91';
-import { buildXlsx } from '../xlsx.js?v=5cfddbc52c91';
-import { refresh, render } from '../app.js?v=5cfddbc52c91';
+import { api } from '../api.js?v=9303fc66c492';
+import { session } from '../session.js?v=9303fc66c492';
+import { h, fmt, chip, toast, openDialog, field, newRequestId, textOn, boxesOf, formatWhen } from '../ui.js?v=9303fc66c492';
+import { buildXlsx } from '../xlsx.js?v=9303fc66c492';
+import { refresh, render } from '../app.js?v=9303fc66c492';
 
 const VIEW_KEY = 'nursery.inventoryView';
 
@@ -469,6 +469,7 @@ async function adjust(v, r) {
   };
   const reason = h('input', { type: 'text', required: true, maxLength: 300, placeholder: 'e.g. recount, damaged trees' });
   const requestId = newRequestId();
+  let dupConfirmed = false;
   const ok = await openDialog({
     title: `Adjust ${v.name} count`,
     body: [
@@ -479,11 +480,36 @@ async function adjust(v, r) {
       sizeField,
       field('Reason (shown in History)', reason),
     ],
-    onConfirm: () => {
+    onConfirm: async () => {
       const sign = Number(direction.value);
       const body = { request_id: requestId, variety_id: v.id, reason: reason.value };
       if (what.value === 'boxes') Object.assign(body, { boxes: sign * Number(qty.value), box_size: Number(size.value) });
       else body.quantity = sign * Number(qty.value);
+      // Red warning when this is identical to the most recent adjustment (by anyone).
+      if (!dupConfirmed) {
+        const last = (await api.lastEntries().catch(() => null))?.adjustment;
+        const quantity = body.boxes ? body.boxes * body.box_size : body.quantity;
+        const same = last && last.variety_id === v.id && last.quantity === quantity &&
+          (body.boxes ? last.boxes === body.boxes && last.box_size === body.box_size : last.boxes == null);
+        if (same) {
+          const change = last.boxes ? `${last.boxes > 0 ? 'added' : 'removed'} ${boxesOf(Math.abs(last.boxes), last.box_size)}` : `${last.quantity > 0 ? 'added' : 'removed'} ${fmt(Math.abs(last.quantity))} trees`;
+          const yes = await openDialog({
+            title: '⚠ Identical entry was just made',
+            body: [
+              h('div', { class: 'dup-warn' },
+                h('p', {}, h('strong', {}, `${last.employee_name} ${change} of ${last.variety_name}`)),
+                h('p', {}, formatWhen(last.created_at)),
+                h('p', {}, 'That was the last adjustment, and it is the same as this one.')),
+              h('p', { class: 'muted small' }, 'Only save it if this is a different change.'),
+            ],
+            confirmLabel: 'Yes, save anyway',
+            danger: true,
+            className: 'dup-dialog',
+          });
+          if (!yes) throw new Error('Not saved.');
+          dupConfirmed = true;
+        }
+      }
       return api.adjustInventory(body);
     },
   });

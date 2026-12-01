@@ -79,18 +79,23 @@ export async function myEntries(request, env, employee) {
   return json({ recent: recent.results, remembered: remembered.results, everyone: everyone.results });
 }
 
-// GET /api/packing/recent — entries of more than 2 boxes made by anyone in the
-// last 5 minutes. The packing screen uses it to warn before a possible double entry.
-export async function recentLarge(request, env, employee) {
-  requireAny(employee, 'can_pack');
-  const { results } = await env.DB.prepare(
-    `SELECT p.id, p.created_at, p.boxes, p.box_size, p.trees, p.variety_id, v.name AS variety_name, e.name AS employee_name
-       FROM packing_entries p JOIN varieties v ON v.id = p.variety_id JOIN employees e ON e.id = p.employee_id
-      WHERE p.boxes > 2 AND p.corrects_id IS NULL AND p.superseded_by IS NULL
-        AND p.created_at >= strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-5 minutes')
-      ORDER BY p.id DESC LIMIT 10`,
-  ).all();
-  return json({ entries: results });
+// GET /api/packing/last — the single most recent packing entry and the most recent
+// inventory adjustment, by anyone. The website warns (in red) before saving an entry
+// identical to the last one, so the same batch isn't added or removed twice.
+export async function lastEntries(request, env) {
+  const [packing, adjustment] = await env.DB.batch([
+    env.DB.prepare(
+      `SELECT p.id, p.created_at, p.boxes, p.box_size, p.trees, p.variety_id, v.name AS variety_name, e.name AS employee_name
+         FROM packing_entries p JOIN varieties v ON v.id = p.variety_id JOIN employees e ON e.id = p.employee_id
+        WHERE p.corrects_id IS NULL ORDER BY p.id DESC LIMIT 1`,
+    ),
+    env.DB.prepare(
+      `SELECT l.id, l.created_at, l.quantity, l.boxes, l.box_size, l.variety_id, v.name AS variety_name, e.name AS employee_name
+         FROM inventory_ledger l JOIN varieties v ON v.id = l.variety_id JOIN employees e ON e.id = l.employee_id
+        WHERE l.kind = 'adjustment' ORDER BY l.id DESC LIMIT 1`,
+    ),
+  ]);
+  return json({ packing: packing.results[0] || null, adjustment: adjustment.results[0] || null });
 }
 
 // GET /api/packing/daily?offset=<minutes>&day=YYYY-MM-DD

@@ -1,20 +1,20 @@
 // Starts the website: loads shared data, shows the sign-in screen or the
 // requested section, and draws the menu.
-import { api } from './api.js?v=5cfddbc52c91';
-import { session } from './session.js?v=5cfddbc52c91';
-import { h, errorBox, toast, formatWhen } from './ui.js?v=5cfddbc52c91';
-import { signInView } from './views/signin.js?v=5cfddbc52c91';
-import { packView } from './views/pack.js?v=5cfddbc52c91';
-import { inventoryView } from './views/inventory.js?v=5cfddbc52c91';
-import { ordersView } from './views/orders.js?v=5cfddbc52c91';
-import { orderView } from './views/order.js?v=5cfddbc52c91';
-import { historyView } from './views/history.js?v=5cfddbc52c91';
-import { adminView } from './views/admin.js?v=5cfddbc52c91';
-import { returnsView } from './views/returns.js?v=5cfddbc52c91';
-import { neededView } from './views/needed.js?v=5cfddbc52c91';
-import { homeView, voicePlayer } from './views/home.js?v=5cfddbc52c91';
-import { voiceNotesView } from './views/voice-notes.js?v=5cfddbc52c91';
-import { showTag, tagFromLink } from './box-tag.js?v=5cfddbc52c91';
+import { api } from './api.js?v=9303fc66c492';
+import { session } from './session.js?v=9303fc66c492';
+import { h, errorBox, toast, formatWhen } from './ui.js?v=9303fc66c492';
+import { signInView } from './views/signin.js?v=9303fc66c492';
+import { packView } from './views/pack.js?v=9303fc66c492';
+import { inventoryView } from './views/inventory.js?v=9303fc66c492';
+import { ordersView } from './views/orders.js?v=9303fc66c492';
+import { orderView } from './views/order.js?v=9303fc66c492';
+import { historyView } from './views/history.js?v=9303fc66c492';
+import { adminView } from './views/admin.js?v=9303fc66c492';
+import { returnsView } from './views/returns.js?v=9303fc66c492';
+import { neededView } from './views/needed.js?v=9303fc66c492';
+import { homeView, voicePlayer } from './views/home.js?v=9303fc66c492';
+import { voiceNotesView } from './views/voice-notes.js?v=9303fc66c492';
+import { showTag, tagFromLink } from './box-tag.js?v=9303fc66c492';
 
 const app = document.getElementById('app');
 

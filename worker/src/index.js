@@ -23,7 +23,7 @@ const routes = [
   ['POST', '/api/history/clear', cleanup.clear, true],
 
   ['GET', '/api/packing/mine', packing.myEntries, true],
-  ['GET', '/api/packing/recent', packing.recentLarge, true],
+  ['GET', '/api/packing/last', packing.lastEntries, true],
   ['GET', '/api/packing/daily', packing.daily, true],
   ['POST', '/api/packing', packing.createEntry, true],
   ['POST', '/api/packing/:id/correct', packing.correctEntry, true],

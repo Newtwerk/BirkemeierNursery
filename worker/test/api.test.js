@@ -429,18 +429,17 @@ test('Deleting history entries (administrator only)', async () => {
   assert.equal((await call('Tyler', 'DELETE', `/api/history/${orderRow.id}`)).status, 400);
 });
 
-test('Recent large packing entries (double-entry warning)', async () => {
-  const r0 = await call('Trent', 'GET', '/api/packing/recent');
-  assert.equal(r0.status, 200);
-  const before = r0.body.entries.map((e) => e.id);
+test('Last packing entry and last adjustment (identical-entry warning)', async () => {
   await call('Rich', 'POST', '/api/packing', { request_id: rid(), variety_id: ids.Dorris, box_size: 500, boxes: 3 });
-  await call('Rich', 'POST', '/api/packing', { request_id: rid(), variety_id: ids.Dorris, box_size: 500, boxes: 2 });
-  const r = await call('Trent', 'GET', '/api/packing/recent');
-  const dorris = r.body.entries.filter((e) => e.variety_id === ids.Dorris && !before.includes(e.id));
-  assert.equal(dorris.length, 1);
-  assert.equal(dorris[0].boxes, 3);
-  assert.equal(dorris[0].employee_name, 'Rich');
-  assert.equal((await call('Nancy', 'GET', '/api/packing/recent')).status, 403);
+  let last = (await call('Nancy', 'GET', '/api/packing/last')).body;
+  assert.equal(last.packing.variety_id, ids.Dorris);
+  assert.equal(last.packing.boxes, 3);
+  assert.equal(last.packing.employee_name, 'Rich');
+  await call('Tyler', 'POST', '/api/inventory/adjust', { request_id: rid(), variety_id: ids.Dorris, boxes: -1, box_size: 500, reason: 'damaged' });
+  last = (await call('Trent', 'GET', '/api/packing/last')).body;
+  assert.equal(last.adjustment.boxes, -1);
+  assert.equal(last.adjustment.quantity, -500);
+  assert.equal(last.adjustment.employee_name, 'Tyler');
 });
 
 
