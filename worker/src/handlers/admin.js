@@ -104,6 +104,7 @@ function readEmployee(body) {
     active: body.active === undefined ? 1 : flag(body.active),
     delivery_alerts: body.delivery_alerts === undefined ? null : flag(body.delivery_alerts),
     simple_home: body.simple_home === undefined ? null : flag(body.simple_home),
+    pickup_banner: body.pickup_banner === undefined ? null : flag(body.pickup_banner),
   };
 }
 
@@ -119,9 +120,9 @@ export async function createEmployee(request, env, employee) {
   try {
     await env.DB.batch([
       env.DB.prepare(
-        `INSERT INTO employees (name, is_admin, can_pack, can_manage_orders, active, delivery_alerts, simple_home, sort_order)
-         VALUES (?, ?, ?, ?, ?, ?, ?, (SELECT COALESCE(MAX(sort_order), 0) + 1 FROM employees))`,
-      ).bind(e.name, e.is_admin, e.can_pack, e.can_manage_orders, e.active, e.delivery_alerts || 0, e.simple_home || 0),
+        `INSERT INTO employees (name, is_admin, can_pack, can_manage_orders, active, delivery_alerts, simple_home, pickup_banner, sort_order)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, (SELECT COALESCE(MAX(sort_order), 0) + 1 FROM employees))`,
+      ).bind(e.name, e.is_admin, e.can_pack, e.can_manage_orders, e.active, e.delivery_alerts || 0, e.simple_home || 0, e.pickup_banner || 0),
       log(env, employee, 'employee_added', `Employee ${e.name} added (${describePerms(e)})`),
     ]);
   } catch (err) {
@@ -143,10 +144,10 @@ export async function updateEmployee(request, env, employee, params) {
   const statements = [
     env.DB.prepare(
       `UPDATE employees SET name = ?, is_admin = ?, can_pack = ?, can_manage_orders = ?, active = ?,
-                            delivery_alerts = COALESCE(?, delivery_alerts), simple_home = COALESCE(?, simple_home)
+                            delivery_alerts = COALESCE(?, delivery_alerts), simple_home = COALESCE(?, simple_home), pickup_banner = COALESCE(?, pickup_banner)
         WHERE id = ?
           AND ((? = 1 AND ? = 1) OR EXISTS (SELECT 1 FROM employees WHERE id != ? AND is_admin = 1 AND active = 1))`,
-    ).bind(e.name, e.is_admin, e.can_pack, e.can_manage_orders, e.active, e.delivery_alerts, e.simple_home, id, e.is_admin, e.active, id),
+    ).bind(e.name, e.is_admin, e.can_pack, e.can_manage_orders, e.active, e.delivery_alerts, e.simple_home, e.pickup_banner, id, e.is_admin, e.active, id),
   ];
   let results;
   try {

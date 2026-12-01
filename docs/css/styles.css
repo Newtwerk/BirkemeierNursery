@@ -415,3 +415,4 @@ button.pill { font: inherit; cursor: pointer; }
 .dup-warn p { margin: 4px 0; }
 dialog.dup-dialog { border: 4px solid #c0392b; background: #fff5f4; }
 dialog.dup-dialog h2 { color: #c0392b; }
+.pickup-banner { display: block; background: #c0392b; color: #fff; font-weight: 800; padding: 8px 12px; border-radius: 8px; margin: 0 0 10px; text-decoration: none; text-align: center; }

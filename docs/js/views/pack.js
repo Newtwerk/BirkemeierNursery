@@ -1,11 +1,26 @@
 // Pack Trees: the screen used on phones in the packing shed.
 // Choose variety → box size → number of boxes → Save. Everything else is automatic.
-import { api } from '../api.js?v=9303fc66c492';
-import { session } from '../session.js?v=9303fc66c492';
-import { h, fill, fmt, chip, textOn, toast, formatWhen, newRequestId, openDialog, boxesOf } from '../ui.js?v=9303fc66c492';
+import { api } from '../api.js?v=fb842d9f88f0';
+import { session } from '../session.js?v=fb842d9f88f0';
+import { h, fill, fmt, chip, textOn, toast, formatWhen, newRequestId, openDialog, boxesOf } from '../ui.js?v=fb842d9f88f0';
+
+// "Today" on this phone, as YYYY-MM-DD (pickup dates are saved that way).
+function localToday() {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
 
 export async function packView() {
-  const mine = await api.myPacking();
+  const showPickups = !!session.employee?.pickup_banner;
+  const [mine, orderList] = await Promise.all([api.myPacking(), showPickups ? api.orders().catch(() => null) : null]);
+  // Red banner (for people with "Pickup banner" in Settings): orders to pick up today
+  // that are not packed yet. Worked out fresh each time the screen opens.
+  const today = localToday();
+  const dueToday = (orderList?.orders || []).filter((o) => o.status === 'not_packed' && !o.draft_by && o.pickup_date === today);
+  const pickupBanner = () =>
+    dueToday.length > 0 &&
+    h('a', { class: 'pickup-banner', href: '#/orders?show=not_packed&sort=pickup' },
+      `⚠ ${dueToday.length} unpacked order${dueToday.length === 1 ? '' : 's'} to pick up today`);
   const root = h('section', { class: 'pack' });
 
   // Remembered choices from this person's own past entries (stored on the server,
@@ -119,6 +134,7 @@ export async function packView() {
     if (state.boxSize) sizes.add(state.boxSize);
 
     fill(root,
+      pickupBanner(),
       h('h2', { class: 'step' }, '1. Variety'),
       h(
         'div',

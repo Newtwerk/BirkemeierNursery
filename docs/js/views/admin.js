@@ -1,8 +1,8 @@
 // Settings (Tyler only): varieties, employees, general settings.
-import { api } from '../api.js?v=9303fc66c492';
-import { session } from '../session.js?v=9303fc66c492';
-import { h, toast, field, chip, formatWhen, noTimes } from '../ui.js?v=9303fc66c492';
-import { refresh } from '../app.js?v=9303fc66c492';
+import { api } from '../api.js?v=fb842d9f88f0';
+import { session } from '../session.js?v=fb842d9f88f0';
+import { h, toast, field, chip, formatWhen, noTimes } from '../ui.js?v=fb842d9f88f0';
+import { refresh } from '../app.js?v=fb842d9f88f0';
 
 async function saveWith(button, action, message) {
   button.disabled = true;
@@ -48,18 +48,19 @@ function employeeRow(e) {
   const [admin, adminLabel] = box(e?.is_admin, 'Admin');
   const [alerts, alertsLabel] = box(e?.delivery_alerts, 'Delivery note alerts');
   const [simpleBox, simpleLabel] = box(e?.simple_home, 'Simple screen');
-  const values = (active) => ({ name: name.value, can_pack: pack.checked, can_manage_orders: orders.checked, is_admin: admin.checked, delivery_alerts: alerts.checked, simple_home: simpleBox.checked, active });
+  const [pickupBox, pickupLabel] = box(e?.pickup_banner, 'Pickup banner');
+  const values = (active) => ({ name: name.value, can_pack: pack.checked, can_manage_orders: orders.checked, is_admin: admin.checked, delivery_alerts: alerts.checked, simple_home: simpleBox.checked, pickup_banner: pickupBox.checked, active });
 
   if (!e) {
     const add = h('button', { class: 'btn primary small' }, 'Add person');
     add.onclick = () => saveWith(add, () => api.createEmployee(values(true)), 'Person added');
-    return h('div', { class: 'admin-row emp new' }, name, packLabel, ordersLabel, adminLabel, alertsLabel, simpleLabel, add);
+    return h('div', { class: 'admin-row emp new' }, name, packLabel, ordersLabel, adminLabel, alertsLabel, simpleLabel, pickupLabel, add);
   }
   const save = h('button', { class: 'btn small' }, 'Save');
   save.onclick = () => saveWith(save, () => api.updateEmployee(e.id, values(!!e.active)), 'Saved');
   const toggle = h('button', { class: 'btn small ' + (e.active ? 'ghost' : '') }, e.active ? 'Remove' : 'Restore');
   toggle.onclick = () => saveWith(toggle, () => api.updateEmployee(e.id, values(!e.active)), e.active ? 'Removed' : 'Restored');
-  return h('div', { class: 'admin-row emp' + (e.active ? '' : ' inactive') }, name, packLabel, ordersLabel, adminLabel, alertsLabel, simpleLabel, h('span', { class: 'row-btns' }, save, toggle));
+  return h('div', { class: 'admin-row emp' + (e.active ? '' : ' inactive') }, name, packLabel, ordersLabel, adminLabel, alertsLabel, simpleLabel, pickupLabel, h('span', { class: 'row-btns' }, save, toggle));
 }
 
 export async function adminView() {

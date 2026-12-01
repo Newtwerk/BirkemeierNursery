@@ -1,12 +1,12 @@
 // One customer order: create, edit, change status, see its history.
-import { api } from '../api.js?v=9303fc66c492';
-import { session } from '../session.js?v=9303fc66c492';
-import { h, fill, fmt, chip, dot, toast, openDialog, field, varietySelect, newRequestId, formatWhen, signed, boxesOf, noTimes } from '../ui.js?v=9303fc66c492';
-import { STATUS, statusBadge, draftBadge, toteLine } from '../orders-common.js?v=9303fc66c492';
-import { go, render } from '../app.js?v=9303fc66c492';
-import { bankBySize } from './inventory.js?v=9303fc66c492';
-import { printTag } from '../box-tag.js?v=9303fc66c492';
-import { planBoxes, planText, fillBoxes } from '../box-plan.js?v=9303fc66c492';
+import { api } from '../api.js?v=fb842d9f88f0';
+import { session } from '../session.js?v=fb842d9f88f0';
+import { h, fill, fmt, chip, dot, toast, openDialog, field, varietySelect, newRequestId, formatWhen, signed, boxesOf, noTimes } from '../ui.js?v=fb842d9f88f0';
+import { STATUS, statusBadge, draftBadge, toteLine } from '../orders-common.js?v=fb842d9f88f0';
+import { go, render } from '../app.js?v=fb842d9f88f0';
+import { bankBySize } from './inventory.js?v=fb842d9f88f0';
+import { printTag } from '../box-tag.js?v=fb842d9f88f0';
+import { planBoxes, planText, fillBoxes } from '../box-plan.js?v=fb842d9f88f0';
 
 const isOut = (kind, status) => (kind === 'tote' ? status !== 'not_packed' : status === 'delivered');
 
