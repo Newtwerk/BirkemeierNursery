@@ -1,19 +1,19 @@
 // Starts the website: loads shared data, shows the sign-in screen or the
 // requested section, and draws the menu.
-import { api } from './api.js?v=ac80f92b0cea';
-import { session } from './session.js?v=ac80f92b0cea';
-import { h, errorBox, toast, formatWhen } from './ui.js?v=ac80f92b0cea';
-import { signInView } from './views/signin.js?v=ac80f92b0cea';
-import { packView } from './views/pack.js?v=ac80f92b0cea';
-import { inventoryView } from './views/inventory.js?v=ac80f92b0cea';
-import { ordersView } from './views/orders.js?v=ac80f92b0cea';
-import { orderView } from './views/order.js?v=ac80f92b0cea';
-import { historyView } from './views/history.js?v=ac80f92b0cea';
-import { adminView } from './views/admin.js?v=ac80f92b0cea';
-import { returnsView } from './views/returns.js?v=ac80f92b0cea';
-import { homeView, voicePlayer } from './views/home.js?v=ac80f92b0cea';
-import { voiceNotesView } from './views/voice-notes.js?v=ac80f92b0cea';
-import { showTag, tagFromLink } from './box-tag.js?v=ac80f92b0cea';
+import { api } from './api.js?v=83c01adecddc';
+import { session } from './session.js?v=83c01adecddc';
+import { h, errorBox, toast, formatWhen } from './ui.js?v=83c01adecddc';
+import { signInView } from './views/signin.js?v=83c01adecddc';
+import { packView } from './views/pack.js?v=83c01adecddc';
+import { inventoryView } from './views/inventory.js?v=83c01adecddc';
+import { ordersView } from './views/orders.js?v=83c01adecddc';
+import { orderView } from './views/order.js?v=83c01adecddc';
+import { historyView } from './views/history.js?v=83c01adecddc';
+import { adminView } from './views/admin.js?v=83c01adecddc';
+import { returnsView } from './views/returns.js?v=83c01adecddc';
+import { homeView, voicePlayer } from './views/home.js?v=83c01adecddc';
+import { voiceNotesView } from './views/voice-notes.js?v=83c01adecddc';
+import { showTag, tagFromLink } from './box-tag.js?v=83c01adecddc';
 
 const app = document.getElementById('app');
 

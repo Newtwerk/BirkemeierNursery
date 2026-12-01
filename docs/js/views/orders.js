@@ -1,10 +1,10 @@
 // Customer Orders: the list.
-import { api } from '../api.js?v=ac80f92b0cea';
-import { session } from '../session.js?v=ac80f92b0cea';
-import { h, formatDate, toast } from '../ui.js?v=ac80f92b0cea';
-import { render } from '../app.js?v=ac80f92b0cea';
-import { recordToteReturn } from './returns.js?v=ac80f92b0cea';
-import { statusBadge, draftBadge, linesSummary, toteLine } from '../orders-common.js?v=ac80f92b0cea';
+import { api } from '../api.js?v=83c01adecddc';
+import { session } from '../session.js?v=83c01adecddc';
+import { h, formatDate, toast } from '../ui.js?v=83c01adecddc';
+import { render } from '../app.js?v=83c01adecddc';
+import { recordToteReturn } from './returns.js?v=83c01adecddc';
+import { statusBadge, draftBadge, linesSummary, toteLine } from '../orders-common.js?v=83c01adecddc';
 
 const FILTERS = [
   ['open', 'Open', (o) => o.status !== 'delivered'],
@@ -12,6 +12,15 @@ const FILTERS = [
   ['packed', 'Awaiting delivery', (o) => o.status === 'packed'],
   ['delivered', 'Delivered', (o) => o.status === 'delivered'],
   ['all', 'All', () => true],
+];
+
+const orderSize = (o) => o.lines.reduce((sum, l) => sum + (Number(l.trees) || 0), 0);
+const byPickup = (a, b) => (a.pickup_date || '9999').localeCompare(b.pickup_date || '9999') || a.customer_name.localeCompare(b.customer_name);
+const SORTS = [
+  ['default', 'Sort: usual order', null],
+  ['name', 'Sort: A to Z', (a, b) => a.customer_name.localeCompare(b.customer_name, 'en', { sensitivity: 'base' })],
+  ['pickup', 'Sort: pickup date, soonest first', byPickup],
+  ['size', 'Sort: biggest order first', (a, b) => orderSize(b) - orderSize(a) || a.customer_name.localeCompare(b.customer_name)],
 ];
 
 export async function ordersView(params) {
@@ -34,6 +43,16 @@ export async function ordersView(params) {
   if (active[0] === 'delivered' || active[0] === 'all') shown.sort((a, b) => b.id - a.id);
   // Delivered orders with new delivery notes come first.
   if (active[0] === 'delivered') shown.sort((a, b) => (b.delivery_notes_unseen || 0) - (a.delivery_notes_unseen || 0));
+  // Sort chosen by the person (kept in the address so it stays when switching tabs).
+  // Order size is only used to put the list in order; it is never shown as a number.
+  const sort = SORTS.find(([key]) => key === params.sort) || SORTS[0];
+  if (sort[2]) shown.sort(sort[2]);
+  const link = (show, q = params.q) =>
+    `#/orders?show=${show}${q ? `&q=${encodeURIComponent(q)}` : ''}${sort[0] !== 'default' ? `&sort=${sort[0]}` : ''}`;
+  const sortBox = h('select', { class: 'sort-select', 'aria-label': 'Sort orders', onchange: (e) => {
+    const key = e.target.value;
+    location.hash = `#/orders?show=${active[0]}${params.q ? `&q=${encodeURIComponent(params.q)}` : ''}${key !== 'default' ? `&sort=${key}` : ''}`;
+  } }, SORTS.map(([key, label]) => h('option', { value: key, selected: key === sort[0] }, label)));
   // Red count on the Delivered tab for the people who get delivery alerts (Nancy).
   const alertsFor = session.employee?.delivery_alerts || session.can('is_admin');
   const unseenDelivered = alertsFor ? orders.filter((o) => o.status === 'delivered' && o.delivery_notes_unseen).length : 0;
@@ -42,7 +61,7 @@ export async function ordersView(params) {
     type: 'search',
     placeholder: 'Search customer',
     value: params.q || '',
-    onchange: (e) => (location.hash = `#/orders?show=${active[0]}&q=${encodeURIComponent(e.target.value)}`),
+    onchange: (e) => (location.hash = link(active[0], e.target.value)),
   });
 
   return h(
@@ -56,6 +75,7 @@ export async function ordersView(params) {
       h('a', { class: 'btn', href: '#/orders/returns' }, 'Tote returns list'),
       (session.employee?.delivery_alerts || session.can('is_admin')) && h('a', { class: 'btn', href: '#/orders/voice' }, 'Voice notes'),
       searchBox,
+      sortBox,
     ),
     drafts.length > 0 &&
       h('div', { class: 'card draft-card draft-bar' },
@@ -67,7 +87,7 @@ export async function ordersView(params) {
       FILTERS.map(([key, label, test]) =>
         h(
           'a',
-          { href: `#/orders?show=${key}`, class: 'pill' + (key === active[0] ? ' active' : '') },
+          { href: link(key), class: 'pill' + (key === active[0] ? ' active' : '') },
           label,
           key !== 'all' && key !== 'delivered' && h('span', { class: 'count' }, orders.filter(test).length),
           key === 'delivered' && unseenDelivered > 0 && h('span', { class: 'count alert-count', title: 'New delivery notes' }, `${unseenDelivered} new`),
