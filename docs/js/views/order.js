@@ -1,12 +1,12 @@
 // One customer order: create, edit, change status, see its history.
-import { api } from '../api.js?v=84e643332191';
-import { session } from '../session.js?v=84e643332191';
-import { h, fill, fmt, chip, dot, toast, openDialog, field, varietySelect, newRequestId, formatWhen, signed, boxesOf, noTimes } from '../ui.js?v=84e643332191';
-import { STATUS, statusBadge, draftBadge, toteLine, packingBreakdown, splitBoxSize } from '../orders-common.js?v=84e643332191';
-import { go, render } from '../app.js?v=84e643332191';
-import { bankBySize } from './inventory.js?v=84e643332191';
-import { printTag } from '../box-tag.js?v=84e643332191';
-import { planBoxes, planText, fillBoxes } from '../box-plan.js?v=84e643332191';
+import { api } from '../api.js?v=10e456919315';
+import { session } from '../session.js?v=10e456919315';
+import { h, fill, fmt, chip, dot, toast, openDialog, field, varietySelect, newRequestId, formatWhen, signed, boxesOf, noTimes } from '../ui.js?v=10e456919315';
+import { STATUS, statusBadge, draftBadge, toteLine, packingBreakdown, splitBoxSize, varietyTotals } from '../orders-common.js?v=10e456919315';
+import { go, render } from '../app.js?v=10e456919315';
+import { bankBySize } from './inventory.js?v=10e456919315';
+import { printTag } from '../box-tag.js?v=10e456919315';
+import { planBoxes, planText, fillBoxes } from '../box-plan.js?v=10e456919315';
 
 const isOut = (kind, status) => (kind === 'tote' ? status !== 'not_packed' : status === 'delivered');
 
@@ -53,11 +53,29 @@ export async function orderView(idParam, { scan = false } = {}) {
 
   // "Total tote boxes" fills itself in from what's typed on the form.
   const toteBox = h('div', { class: 'tote-info' });
+  // Total trees of each variety, shown at the top of the order.
+  const totalsBox = h('div', { class: 'order-totals' });
+  const sizeOf = (b) => Number(b.box_size) || session.variety(b.variety_id)?.standard_box_size || 0;
+  const totalLines = () => [
+    ...form.totes.filter((t) => t.variety_id).map((t) => ({ variety_id: t.variety_id, trees: Number(t.trees) || 0 })),
+    ...form.banks.filter((b) => b.variety_id).map((b) => ({ variety_id: b.variety_id, trees: (Number(b.boxes) || 0) * sizeOf(b) })),
+  ];
+  const updateTotals = () => totalsBox.replaceChildren(h('b', { class: 'small' }, 'Total trees'), varietyTotals(totalLines(), { percent: true }));
+  // Lines show as one short colored row; tapping a row opens it for editing.
+  const openLines = new WeakSet();
+  const isOpen = (l, amount) => openLines.has(l) || !l.variety_id || !Number(amount);
+  const tint = (v) => { const hex = /^#[0-9a-f]{6}$/i.test(v?.color_hex || '') ? v.color_hex : '#cccccc'; return `background:${hex}2e;border-color:${hex}80`; };
+  function compactRow(l, text) {
+    const v = session.variety(l.variety_id);
+    return h('button', { type: 'button', class: 'line-compact', style: tint(v), onclick: () => { openLines.add(l); draw(); } },
+      dot(v), h('span', { class: 'lc-name' }, v?.name || 'Pick a variety'), h('span', { class: 'lc-amt' }, text), h('span', { class: 'lc-edit' }, 'Edit'));
+  }
+  const doneBtn = (l) => h('button', { class: 'btn small', title: 'Close', onclick: () => { openLines.delete(l); draw(); } }, 'Done');
   const formLines = () => [
     ...form.totes.map((t) => ({ kind: 'tote', variety_id: t.variety_id, trees: t.trees })),
     ...form.banks.map((b) => ({ kind: 'bank', boxes: b.boxes })),
   ];
-  const updateTotes = () => toteBox.replaceChildren(toteLine(formLines()) || h('span', { class: 'muted' }, 'Total tote boxes: 0'), packingBreakdown(formLines()) || '');
+  const updateTotes = () => (updateTotals(), toteBox.replaceChildren(toteLine(formLines()) || h('span', { class: 'muted' }, 'Total tote boxes: 0'), packingBreakdown(formLines()) || ''));
 
   const markDirty = () => {
     updateTotes();
@@ -266,6 +284,7 @@ export async function orderView(idParam, { scan = false } = {}) {
   }
 
   function toteRow(t, i) {
+    if (!isOpen(t, t.trees)) return compactRow(t, `${fmt(Number(t.trees))} trees`);
     const swatch = dot(session.variety(t.variety_id));
     return h(
       'div',
@@ -288,10 +307,15 @@ export async function orderView(idParam, { scan = false } = {}) {
       }),
       h('span', { class: 'unit' }, 'trees'),
       h('button', { class: 'btn small ghost', title: 'Remove line', onclick: () => { form.totes.splice(i, 1); markDirty(); draw(); } }, 'Remove'),
+      t.variety_id && Number(t.trees) > 0 && doneBtn(t),
     );
   }
 
   function bankRow(b, i) {
+    if (!isOpen(b, b.boxes)) {
+      const n = Number(b.boxes);
+      return compactRow(b, `${n} box${n === 1 ? '' : 'es'} of ${sizeOf(b)} (${fmt(n * sizeOf(b))} trees)`);
+    }
     const swatch = dot(session.variety(b.variety_id));
     const totalEl = h('span', { class: 'unit' });
     const sizeInput = h('input', {
@@ -328,6 +352,7 @@ export async function orderView(idParam, { scan = false } = {}) {
       sizeInput,
       totalEl,
       h('button', { class: 'btn small ghost', title: 'Remove line', onclick: () => { form.banks.splice(i, 1); markDirty(); draw(); } }, 'Remove'),
+      b.variety_id && Number(b.boxes) > 0 && doneBtn(b),
     );
   }
 
@@ -339,12 +364,12 @@ export async function orderView(idParam, { scan = false } = {}) {
       field('Pickup date (optional)', h('input', { type: 'date', value: form.pickup_date, oninput: (e) => { form.pickup_date = e.target.value; markDirty(); } })),
 
       h('h3', {}, 'Custom trees'),
-      h('p', { class: 'muted small' }, 'Trees packed into a custom box for this order. Enter the number of trees. They come out of yard inventory when the order is marked Packed.'),
+      h('p', { class: 'muted small' }, 'Tap a line to change it. Custom trees leave yard inventory when the order is marked Packed.'),
       form.totes.map(toteRow),
       h('button', { class: 'btn small', onclick: () => { form.totes.push({ variety_id: null, trees: '' }); draw(); } }, '+ Add another variety'),
 
       h('h3', {}, 'Bank boxes'),
-      h('p', { class: 'muted small' }, 'Standard boxes already in the yard. Enter the number of boxes. They stay in yard inventory until the order is marked Delivered.'),
+      h('p', { class: 'muted small' }, 'Boxes already in the yard. They stay in inventory until the order is marked Delivered.'),
       form.banks.map(bankRow),
       h('button', { class: 'btn small', onclick: () => { form.banks.push({ variety_id: null, boxes: '', box_size: null }); draw(); } }, '+ Add another variety'),
       (updateTotes(), toteBox),
@@ -536,6 +561,7 @@ export async function orderView(idParam, { scan = false } = {}) {
     fill(root,
       h('a', { href: '#/orders', class: 'link' }, '← All orders'),
       h('h1', {}, isNew ? 'New order' : `${order.customer_name}`, !isNew && h('small', { class: 'muted' }, ` #${order.id}`)),
+      canEdit ? (updateTotals(), totalsBox) : order && h('div', { class: 'order-totals' }, h('b', { class: 'small' }, 'Total trees'), varietyTotals(order.lines, { percent: true })),
       !isNew && statusPanel(),
       !isNew && deliveryPanel(),
       bankWarning(),

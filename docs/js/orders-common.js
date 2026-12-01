@@ -1,6 +1,6 @@
 // Shared order wording, used by the order list and the order screen.
-import { session } from './session.js?v=84e643332191';
-import { h, fmt, dot } from './ui.js?v=84e643332191';
+import { session } from './session.js?v=10e456919315';
+import { h, fmt, dot } from './ui.js?v=10e456919315';
 
 export const STATUS = {
   not_packed: { label: 'Not Packed', cls: 'st-not' },
@@ -101,14 +101,18 @@ export function packingBreakdown(lines) {
 
 // Order list card: total trees of each variety (custom and bank together), never
 // added up across varieties.
-export function varietyTotals(lines) {
+// With percent, each variety also shows its share of the order's trees in small type
+// (the combined total itself is never shown).
+export function varietyTotals(lines, { percent = false } = {}) {
   const byVar = new Map();
   for (const l of lines) byVar.set(l.variety_id, (byVar.get(l.variety_id) || 0) + (Number(l.trees) || 0));
   if (!byVar.size) return h('span', { class: 'muted' }, 'No contents yet');
+  const all = [...byVar.values()].reduce((s, n) => s + n, 0);
+  const pct = (n) => { if (!all || !n) return '0%'; const p = (n / all) * 100; return p < 1 ? '<1%' : `${Math.round(p)}%`; };
   return h('span', { class: 'var-totals' },
     [...byVar].map(([id, n]) => {
       const v = session.variety(id);
       const hex = /^#[0-9a-f]{6}$/i.test(v?.color_hex || '') ? v.color_hex : '#cccccc';
-      return h('span', { class: 'var-total', style: `background:${hex}2e;border-color:${hex}80` }, dot(v), `${v?.name || 'Unknown'} ${fmt(n)}`);
+      return h('span', { class: 'var-total', style: `background:${hex}2e;border-color:${hex}80` }, dot(v), `${v?.name || 'Unknown'} ${fmt(n)}`, percent && h('small', { class: 'pct' }, pct(n)));
     }));
 }
