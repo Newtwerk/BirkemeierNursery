@@ -39,6 +39,27 @@ function readLines(rawLines, varieties) {
   });
 }
 
+// A tote holds 500 trees: every full 500 custom trees of a variety become bank boxes of
+// 500 (added to that variety's 500 bank box line), and the rest stays custom.
+// E.g. 6,460 McDonald custom: 12 bank boxes of 500 and 460 custom trees.
+const TOTE_TREES = 500;
+export function splitFullTotes(lines) {
+  const out = lines.map((l) => ({ ...l }));
+  for (const l of out) {
+    if (l.kind !== 'tote' || l.trees < TOTE_TREES) continue;
+    const boxes = Math.floor(l.trees / TOTE_TREES);
+    l.trees -= boxes * TOTE_TREES;
+    const bank = out.find((b) => b.kind === 'bank' && b.variety_id === l.variety_id && b.box_size === TOTE_TREES);
+    if (bank) {
+      bank.boxes += boxes;
+      bank.trees = bank.boxes * TOTE_TREES;
+    } else {
+      out.push({ kind: 'bank', variety_id: l.variety_id, boxes, box_size: TOTE_TREES, trees: boxes * TOTE_TREES });
+    }
+  }
+  return out.filter((l) => l.kind !== 'tote' || l.trees > 0);
+}
+
 function readStatus(value) {
   if (!STATUSES.includes(value)) throw new HttpError(400, 'Unknown order status.');
   return value;
@@ -96,7 +117,7 @@ export async function createOrder(request, env, employee) {
   const pickup = optionalDate(body.pickup_date, 'Pickup date');
   const notes = text(body.notes, 'Notes', { max: 1000 });
   const varieties = await varietyMap(env);
-  const lines = readLines(body.lines || [], varieties);
+  const lines = splitFullTotes(readLines(body.lines || [], varieties));
   const summary = summarizeLines(lines, (id) => varieties.get(id).name);
   const draft = body.draft === true;
 
@@ -144,8 +165,11 @@ export async function updateOrder(request, env, employee, params) {
   const name = (vid) => varieties.get(vid).name;
   const oldLines = linesRes.results;
   const linesChanged = Array.isArray(body.lines);
-  const newLines = linesChanged ? readLines(body.lines, varieties) : oldLines;
   const status = body.status !== undefined ? readStatus(body.status) : order.status;
+  // Only before packing (afterwards the trees have already left in custom boxes).
+  const newLines = linesChanged
+    ? (status === 'not_packed' ? splitFullTotes(readLines(body.lines, varieties)) : readLines(body.lines, varieties))
+    : oldLines;
   if (order.draft_by && status !== 'not_packed') {
     throw new HttpError(400, 'This is a draft. Share it with everyone before marking it Packed or Delivered.');
   }

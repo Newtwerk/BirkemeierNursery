@@ -367,14 +367,17 @@ test('Opening bank boxes for custom boxes', async () => {
   // Order c went back to Not Packed, so 450 trees are loose. 1,250 trees needs 800 more:
   // 1 of 500 and 1 of 400 (100 over) beats 2 of 500 (200 over).
   await call('Tyler', 'POST', '/api/packing', { request_id: rid(), variety_id: v, box_size: 400, boxes: 1 });
-  const d = await order(1250);
-  await call('Nancy', 'PUT', `/api/orders/${d}`, { version: 1, status: 'packed' });
+  // (A new order turns full 500s into bank boxes, so these big custom amounts are set
+  // in the same step as marking the order Packed.)
+  const big = (trees) => [{ kind: 'tote', variety_id: v, trees }];
+  const d = await order(100);
+  await call('Nancy', 'PUT', `/api/orders/${d}`, { version: 1, status: 'packed', lines: big(1250) });
   assert.deepEqual(await boxesOf('Newbie'), { 500: 1 });
   // A confirmed mix is used exactly, even when another mix would fit better.
   await call('Tyler', 'POST', '/api/packing', { request_id: rid(), variety_id: v, box_size: 500, boxes: 1 });
   await call('Tyler', 'POST', '/api/packing', { request_id: rid(), variety_id: v, box_size: 400, boxes: 1 });
-  const e = await order(900);
-  await call('Nancy', 'PUT', `/api/orders/${e}`, { version: 1, status: 'packed', open_box_sizes: { [v]: { 500: 2 } } });
+  const e = await order(100);
+  await call('Nancy', 'PUT', `/api/orders/${e}`, { version: 1, status: 'packed', lines: big(900), open_box_sizes: { [v]: { 500: 2 } } });
   assert.deepEqual(await boxesOf('Newbie'), { 400: 1 });
 });
 
@@ -576,6 +579,19 @@ test('Inventory holds bank boxes only for packed orders', async () => {
   t = await yard('Theta');
   assert.equal(t.held_bank, 1000);
   assert.deepEqual(t.held_boxes, [{ box_size: 500, boxes: 2 }]);
+});
+
+test('Custom trees over 500 become bank boxes of 500', async () => {
+  const o = await call('Nancy', 'POST', '/api/orders', { request_id: rid(), customer_name: 'Matt', lines: [
+    { kind: 'tote', variety_id: ids.McDonald, trees: 6460 }, { kind: 'tote', variety_id: ids.York, trees: 200 },
+    { kind: 'tote', variety_id: ids.Wepster, trees: 1000 }, { kind: 'bank', variety_id: ids.McDonald, boxes: 1, box_size: 500 }] });
+  const lines = (await call('Nancy', 'GET', `/api/orders/${o.body.id}`)).body.order.lines;
+  const find = (kind, v) => lines.filter((l) => l.kind === kind && l.variety_id === ids[v]);
+  assert.deepEqual(find('bank', 'McDonald').map((l) => [l.boxes, l.box_size, l.trees]), [[13, 500, 6500]]);
+  assert.deepEqual(find('tote', 'McDonald').map((l) => l.trees), [460]);
+  assert.deepEqual(find('tote', 'York').map((l) => l.trees), [200]);
+  assert.deepEqual(find('bank', 'Wepster').map((l) => l.boxes), [2]);
+  assert.equal(find('tote', 'Wepster').length, 0);
 });
 
 test('Clearing history (runs last: it empties the test database)', async () => {

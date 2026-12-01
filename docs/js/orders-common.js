@@ -1,6 +1,6 @@
 // Shared order wording, used by the order list and the order screen.
-import { session } from './session.js?v=fb842d9f88f0';
-import { h, fmt, dot } from './ui.js?v=fb842d9f88f0';
+import { session } from './session.js?v=0cd105ee1139';
+import { h, fmt, dot } from './ui.js?v=0cd105ee1139';
 
 export const STATUS = {
   not_packed: { label: 'Not Packed', cls: 'st-not' },
@@ -35,13 +35,22 @@ export function linesSummary(lines) {
   );
 }
 
-// Tote boxes going out with an order: one for each bank box, plus one for the custom
-// box when it holds 300 trees or more. Fewer custom trees (1 to 299) go in bags.
+// A tote box holds up to 500 trees.
+export const TOTE_TREES = 500;
+// Fewer leftover custom trees than this go in bags instead of a tote.
+export const BAG_LIMIT = 260;
+
+// Tote boxes going out with an order: one for each bank box, one for every full 500
+// custom trees, and one more for the leftover custom trees when there are 260 or more
+// of them. A smaller leftover (1 to 259 trees) goes in bags.
+// E.g. 1,060 custom trees: 2 totes, and 60 trees in bags.
 export function toteCount(lines) {
   const bankBoxes = lines.filter((l) => l.kind === 'bank').reduce((s, l) => s + (Number(l.boxes) || 0), 0);
   const custom = lines.filter((l) => l.kind === 'tote').reduce((s, l) => s + (Number(l.trees) || 0), 0);
-  const customTote = custom > 299;
-  return { totes: bankBoxes + (customTote ? 1 : 0), bankBoxes, custom, customTote, bags: custom > 0 && !customTote };
+  const left = custom % TOTE_TREES;
+  const customTotes = Math.floor(custom / TOTE_TREES) + (left >= BAG_LIMIT ? 1 : 0);
+  const bagged = left >= BAG_LIMIT ? 0 : left;
+  return { totes: bankBoxes + customTotes, bankBoxes, custom, customTotes, customTote: customTotes > 0, bags: bagged > 0, bagged };
 }
 
 export function toteLine(lines) {
@@ -49,9 +58,9 @@ export function toteLine(lines) {
   if (!t.bankBoxes && !t.custom) return null;
   const parts = [];
   if (t.bankBoxes) parts.push(`${t.bankBoxes} for bank boxes`);
-  if (t.customTote) parts.push(`1 for the ${fmt(t.custom)} custom trees`);
+  if (t.customTotes) parts.push(`${t.customTotes} for the ${fmt(t.custom)} custom trees`);
   return h('span', { class: 'tote-line' },
     h('b', {}, `Total tote boxes: ${t.totes}`),
     parts.length > 0 && ` (${parts.join(', ')})`,
-    t.bags && h('span', { class: 'bags' }, ` · Custom trees (${fmt(t.custom)}) go in bags`));
+    t.bags && h('span', { class: 'bags' }, t.customTotes ? ` · ${fmt(t.bagged)} custom trees go in bags` : ` · Custom trees (${fmt(t.custom)}) go in bags`));
 }

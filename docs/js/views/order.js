@@ -1,12 +1,12 @@
 // One customer order: create, edit, change status, see its history.
-import { api } from '../api.js?v=fb842d9f88f0';
-import { session } from '../session.js?v=fb842d9f88f0';
-import { h, fill, fmt, chip, dot, toast, openDialog, field, varietySelect, newRequestId, formatWhen, signed, boxesOf, noTimes } from '../ui.js?v=fb842d9f88f0';
-import { STATUS, statusBadge, draftBadge, toteLine } from '../orders-common.js?v=fb842d9f88f0';
-import { go, render } from '../app.js?v=fb842d9f88f0';
-import { bankBySize } from './inventory.js?v=fb842d9f88f0';
-import { printTag } from '../box-tag.js?v=fb842d9f88f0';
-import { planBoxes, planText, fillBoxes } from '../box-plan.js?v=fb842d9f88f0';
+import { api } from '../api.js?v=0cd105ee1139';
+import { session } from '../session.js?v=0cd105ee1139';
+import { h, fill, fmt, chip, dot, toast, openDialog, field, varietySelect, newRequestId, formatWhen, signed, boxesOf, noTimes } from '../ui.js?v=0cd105ee1139';
+import { STATUS, statusBadge, draftBadge, toteLine, TOTE_TREES } from '../orders-common.js?v=0cd105ee1139';
+import { go, render } from '../app.js?v=0cd105ee1139';
+import { bankBySize } from './inventory.js?v=0cd105ee1139';
+import { printTag } from '../box-tag.js?v=0cd105ee1139';
+import { planBoxes, planText, fillBoxes } from '../box-plan.js?v=0cd105ee1139';
 
 const isOut = (kind, status) => (kind === 'tote' ? status !== 'not_packed' : status === 'delivered');
 
@@ -240,40 +240,28 @@ export async function orderView(idParam, { scan = false } = {}) {
     }
   }
 
-  // More than 400 custom trees: move as many as fit into whole bank boxes that are in
-  // the yard and not promised to other orders (best mix of sizes), and leave the rest as
-  // custom trees. E.g. 1,222 McDonald with boxes of 600: 2 bank boxes of 600 and 22 trees.
+  // A tote holds 500 trees, so every full 500 custom trees of a variety becomes a bank
+  // box of 500 on this order, and the rest stays custom. E.g. 6,460 McDonald: 12 bank
+  // boxes of 500 and 460 custom trees. (The server does the same when the order is saved.)
   function toBankBoxes(t) {
     const trees = Number(t.trees);
-    if (!t.variety_id || !(trees > 400) || !inv) return;
-    const row = inv.inventory.find((r) => r.variety_id === t.variety_id);
-    if (!row) return;
-    // Boxes already on this order (saved or just added) are not free for this line again.
-    const onForm = (size) => form.banks.filter((b) => b.variety_id === t.variety_id && Number(b.box_size) === size).reduce((s, b) => s + (Number(b.boxes) || 0), 0);
-    const saved = (size) => (order?.lines || []).filter((l) => l.kind === 'bank' && l.variety_id === t.variety_id && l.box_size === size).reduce((s, l) => s + l.boxes, 0);
-    const held = (size) => (row.reserved_boxes.find((b) => b.box_size === size)?.boxes || 0) - saved(size) + onForm(size);
-    const free = row.bank_boxes.map((b) => ({ box_size: b.box_size, boxes: Math.max(0, b.boxes - held(b.box_size)) }));
-    const fill = fillBoxes(trees, free);
-    const v = session.variety(t.variety_id);
-    if (!fill.boxes.length) {
-      toast(`No free ${v.name} bank boxes in the yard to move these trees into.`, 'error');
-      return;
+    if (!t.variety_id || !(trees >= TOTE_TREES)) return;
+    if (order && order.status !== 'not_packed') return; // only before packing
+    const boxes = Math.floor(trees / TOTE_TREES);
+    const line = form.banks.find((x) => x.variety_id === t.variety_id && Number(x.box_size) === TOTE_TREES);
+    if (line) line.boxes = (Number(line.boxes) || 0) + boxes;
+    else {
+      const blank = form.banks.findIndex((x) => !x.variety_id && !x.boxes);
+      if (blank >= 0) form.banks.splice(blank, 1);
+      form.banks.push({ variety_id: t.variety_id, boxes, box_size: TOTE_TREES });
     }
-    for (const b of fill.boxes) {
-      const line = form.banks.find((x) => x.variety_id === t.variety_id && Number(x.box_size) === b.box_size);
-      if (line) line.boxes = (Number(line.boxes) || 0) + b.boxes;
-      else {
-        const blank = form.banks.findIndex((x) => !x.variety_id && !x.boxes);
-        if (blank >= 0) form.banks.splice(blank, 1);
-        form.banks.push({ variety_id: t.variety_id, boxes: b.boxes, box_size: b.box_size });
-      }
-    }
-    const rest = trees - fill.trees;
+    const rest = trees - boxes * TOTE_TREES;
     t.trees = rest || '';
     if (!rest) form.totes.splice(form.totes.indexOf(t), 1);
+    const v = session.variety(t.variety_id);
     markDirty();
     draw();
-    toast(`Moved ${fmt(fill.trees)} ${v.name} trees into ${planText(fill)} (bank boxes).` + (rest ? ` ${fmt(rest)} trees stay in the custom box.` : ''));
+    toast(`Moved ${fmt(boxes * TOTE_TREES)} ${v.name} trees into ${boxesOf(boxes, TOTE_TREES)} (bank boxes).` + (rest ? ` ${fmt(rest)} trees stay in the custom box.` : ''));
   }
 
   function toteRow(t, i) {
