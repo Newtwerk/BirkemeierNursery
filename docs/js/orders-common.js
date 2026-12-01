@@ -1,6 +1,6 @@
 // Shared order wording, used by the order list and the order screen.
-import { session } from './session.js?v=0260cdaf8fbf';
-import { h, fmt, dot } from './ui.js?v=0260cdaf8fbf';
+import { session } from './session.js?v=84e643332191';
+import { h, fmt, dot } from './ui.js?v=84e643332191';
 
 export const STATUS = {
   not_packed: { label: 'Not Packed', cls: 'st-not' },
@@ -108,6 +108,7 @@ export function varietyTotals(lines) {
   return h('span', { class: 'var-totals' },
     [...byVar].map(([id, n]) => {
       const v = session.variety(id);
-      return h('span', { class: 'var-total' }, dot(v), `${v?.name || 'Unknown'} ${fmt(n)}`);
+      const hex = /^#[0-9a-f]{6}$/i.test(v?.color_hex || '') ? v.color_hex : '#cccccc';
+      return h('span', { class: 'var-total', style: `background:${hex}2e;border-color:${hex}80` }, dot(v), `${v?.name || 'Unknown'} ${fmt(n)}`);
     }));
 }
