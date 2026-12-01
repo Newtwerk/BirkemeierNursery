@@ -1,6 +1,6 @@
 // Shared order wording, used by the order list and the order screen.
-import { session } from './session.js?v=a69257833f41';
-import { h, fmt, dot } from './ui.js?v=a69257833f41';
+import { session } from './session.js?v=0260cdaf8fbf';
+import { h, fmt, dot } from './ui.js?v=0260cdaf8fbf';
 
 export const STATUS = {
   not_packed: { label: 'Not Packed', cls: 'st-not' },
@@ -15,26 +15,6 @@ export function statusBadge(status) {
 // A draft order is seen only by the person who made it, until they share it.
 export const draftBadge = () => h('span', { class: 'badge st-draft' }, 'Draft · only you');
 
-export function linesSummary(lines) {
-  const part = (kind, text) => {
-    const items = lines.filter((l) => l.kind === kind);
-    if (!items.length) return null;
-    return h(
-      'span',
-      { class: 'sum-part' },
-      h('b', {}, kind === 'tote' ? 'Custom box: ' : 'Bank boxes: '),
-      items.map((l, i) => [i ? ', ' : '', dot(session.variety(l.variety_id)), text(l)]),
-    );
-  };
-  return h(
-    'span',
-    { class: 'summary-line' },
-    part('tote', (l) => `${fmt(l.trees)} ${session.variety(l.variety_id)?.name} trees`),
-    part('bank', (l) => `${l.boxes} ${session.variety(l.variety_id)?.name} box${l.boxes === 1 ? '' : 'es'} (${fmt(l.trees)} trees)`),
-    !lines.length && h('span', { class: 'muted' }, 'No contents yet'),
-  );
-}
-
 // A tote box holds up to 500 trees.
 export const TOTE_TREES = 500;
 // Bank boxes made from custom trees: 500 trees, except Wepster at 600 (Tyler's rule).
@@ -48,21 +28,86 @@ export const BAG_LIMIT = 260;
 // E.g. 1,060 custom trees: 2 totes, and 60 trees in bags.
 export function toteCount(lines) {
   const bankBoxes = lines.filter((l) => l.kind === 'bank').reduce((s, l) => s + (Number(l.boxes) || 0), 0);
-  const custom = lines.filter((l) => l.kind === 'tote').reduce((s, l) => s + (Number(l.trees) || 0), 0);
-  const left = custom % TOTE_TREES;
-  const customTotes = Math.floor(custom / TOTE_TREES) + (left >= BAG_LIMIT ? 1 : 0);
-  const bagged = left >= BAG_LIMIT ? 0 : left;
-  return { totes: bankBoxes + customTotes, bankBoxes, custom, customTotes, customTote: customTotes > 0, bags: bagged > 0, bagged };
+  const plan = customPlan(lines);
+  const custom = plan.custom;
+  const customTotes = plan.totes.length;
+  const bagged = plan.bags.reduce((s, p) => s + p.trees, 0);
+  return { totes: bankBoxes + customTotes, bankBoxes, custom, customTotes, customTote: customTotes > 0, bags: bagged > 0, bagged, plan };
 }
 
-export function toteLine(lines) {
+// How to pack the custom trees: which trees go in each custom tote (500 at most),
+// and which go in bags. Each variety is kept in one tote when it fits; a variety is
+// split across totes only when it has to be.
+export function customPlan(lines) {
+  const items = lines
+    .filter((l) => l.kind === 'tote' && Number(l.trees) > 0)
+    .map((l) => ({ variety_id: l.variety_id ?? null, trees: Number(l.trees) }))
+    .sort((a, b) => b.trees - a.trees);
+  const custom = items.reduce((s, l) => s + l.trees, 0);
+  const left = custom % TOTE_TREES;
+  const toteN = Math.floor(custom / TOTE_TREES) + (left >= BAG_LIMIT ? 1 : 0);
+  const bagRoom = left > 0 && left < BAG_LIMIT ? BAG_LIMIT - 1 : 0;
+  const bins = Array.from({ length: toteN }, () => ({ room: TOTE_TREES, items: [] }));
+  const bag = { room: bagRoom, items: [] };
+  const put = (bin, variety_id, trees) => {
+    const same = bin.items.find((x) => x.variety_id === variety_id);
+    if (same) same.trees += trees;
+    else bin.items.push({ variety_id, trees });
+    bin.room -= trees;
+  };
+  for (const it of items) {
+    // Whole variety into the fullest tote it still fits in, else whole into bags.
+    const fit = bins.filter((b) => b.room >= it.trees).sort((a, b) => a.room - b.room)[0];
+    if (fit) { put(fit, it.variety_id, it.trees); continue; }
+    if (bag.room >= it.trees) { put(bag, it.variety_id, it.trees); continue; }
+    // Too big for any one spot: spread it, emptiest tote first, then bags.
+    let rest = it.trees;
+    for (const b of [...bins].sort((a, b) => b.room - a.room)) {
+      if (!rest) break;
+      const n = Math.min(rest, b.room);
+      if (n > 0) { put(b, it.variety_id, n); rest -= n; }
+    }
+    if (rest) put(bag, it.variety_id, rest);
+  }
+  return { custom, totes: bins.map((b) => b.items).filter((x) => x.length), bags: bag.items };
+}
+
+export function toteLine(lines, { short = false } = {}) {
   const t = toteCount(lines);
   if (!t.bankBoxes && !t.custom) return null;
+  if (short) return h('span', { class: 'tote-line' }, h('b', {}, `Total tote boxes: ${t.totes}`));
   const parts = [];
   if (t.bankBoxes) parts.push(`${t.bankBoxes} for bank boxes`);
-  if (t.customTotes) parts.push(`${t.customTotes} for the ${fmt(t.custom)} custom trees`);
+  if (t.customTotes) parts.push(`${t.customTotes} for custom trees`);
   return h('span', { class: 'tote-line' },
     h('b', {}, `Total tote boxes: ${t.totes}`),
-    parts.length > 0 && ` (${parts.join(', ')})`,
-    t.bags && h('span', { class: 'bags' }, t.customTotes ? ` · ${fmt(t.bagged)} custom trees go in bags` : ` · Custom trees (${fmt(t.custom)}) go in bags`));
+    parts.length > 0 && ` (${parts.join(', ')})`);
+}
+
+// Packing guide for the order screen: what goes in each custom tote, and in bags.
+export function packingBreakdown(lines) {
+  const { plan } = toteCount(lines);
+  if (!plan.custom) return null;
+  const list = (items) => items.map((x, i) => {
+    const v = session.variety(x.variety_id);
+    return [i ? ', ' : '', dot(v), `${fmt(x.trees)} ${v?.name || 'trees'}`];
+  });
+  return h('div', { class: 'pack-plan' },
+    h('b', {}, 'How to pack the custom trees'),
+    h('ul', { class: 'plain' },
+      plan.totes.map((items, i) => h('li', {}, h('b', {}, `Custom tote ${i + 1}: `), list(items))),
+      plan.bags.length > 0 && h('li', { class: 'bags' }, h('b', {}, 'Bags: '), list(plan.bags))));
+}
+
+// Order list card: total trees of each variety (custom and bank together), never
+// added up across varieties.
+export function varietyTotals(lines) {
+  const byVar = new Map();
+  for (const l of lines) byVar.set(l.variety_id, (byVar.get(l.variety_id) || 0) + (Number(l.trees) || 0));
+  if (!byVar.size) return h('span', { class: 'muted' }, 'No contents yet');
+  return h('span', { class: 'var-totals' },
+    [...byVar].map(([id, n]) => {
+      const v = session.variety(id);
+      return h('span', { class: 'var-total' }, dot(v), `${v?.name || 'Unknown'} ${fmt(n)}`);
+    }));
 }

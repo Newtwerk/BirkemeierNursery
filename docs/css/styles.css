@@ -416,3 +416,8 @@ button.pill { font: inherit; cursor: pointer; }
 dialog.dup-dialog { border: 4px solid #c0392b; background: #fff5f4; }
 dialog.dup-dialog h2 { color: #c0392b; }
 .pickup-banner { display: block; background: #c0392b; color: #fff; font-weight: 800; padding: 8px 12px; border-radius: 8px; margin: 0 0 10px; text-decoration: none; text-align: center; }
+.var-totals { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 0.95rem; font-weight: 600; margin: 2px 0; }
+.var-total { white-space: nowrap; }
+.pack-plan { margin-top: 8px; }
+.pack-plan ul { margin: 4px 0 0; }
+.pack-plan li { margin: 3px 0; }
