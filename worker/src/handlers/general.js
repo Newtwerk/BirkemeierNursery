@@ -33,7 +33,11 @@ export async function inventory(request, env) {
                          AND o.status IN ('not_packed','packed') AND o.deleted_at IS NULL AND o.draft_by IS NULL), 0) AS reserved_bank,
             COALESCE((SELECT SUM(ol.trees) FROM order_lines ol JOIN orders o ON o.id = ol.order_id
                        WHERE ol.variety_id = v.id AND ol.kind = 'tote'
-                         AND o.status = 'not_packed' AND o.deleted_at IS NULL AND o.draft_by IS NULL), 0) AS totes_to_pack
+                         AND o.status = 'not_packed' AND o.deleted_at IS NULL AND o.draft_by IS NULL), 0) AS totes_to_pack,
+            -- Only orders already Packed (bank boxes wait in the yard until Delivered).
+            COALESCE((SELECT SUM(ol.trees) FROM order_lines ol JOIN orders o ON o.id = ol.order_id
+                       WHERE ol.variety_id = v.id AND ol.kind = 'bank'
+                         AND o.status = 'packed' AND o.deleted_at IS NULL AND o.draft_by IS NULL), 0) AS held_bank
        FROM varieties v
       ORDER BY v.sort_order, v.name`,
   ).all();
@@ -48,6 +52,11 @@ export async function inventory(request, env) {
       WHERE ol.kind = 'bank' AND o.status IN ('not_packed','packed') AND o.deleted_at IS NULL AND o.draft_by IS NULL
       GROUP BY ol.variety_id, ol.box_size ORDER BY ol.box_size DESC`,
   ).all();
+  const packed = await env.DB.prepare(
+    `SELECT ol.variety_id, ol.box_size, SUM(ol.boxes) AS boxes FROM order_lines ol JOIN orders o ON o.id = ol.order_id
+      WHERE ol.kind = 'bank' AND o.status = 'packed' AND o.deleted_at IS NULL AND o.draft_by IS NULL
+      GROUP BY ol.variety_id, ol.box_size ORDER BY ol.box_size DESC`,
+  ).all();
   const group = (rows) => {
     const m = {};
     for (const r of rows) (m[r.variety_id] ||= []).push({ box_size: r.box_size, boxes: r.boxes });
@@ -55,8 +64,9 @@ export async function inventory(request, env) {
   };
   const inYard = group(boxes.results);
   const promised = group(reserved.results);
+  const held = group(packed.results);
   return json({
-    inventory: results.map((r) => ({ ...r, bank_boxes: inYard[r.variety_id] || [], reserved_boxes: promised[r.variety_id] || [] })),
+    inventory: results.map((r) => ({ ...r, bank_boxes: inYard[r.variety_id] || [], reserved_boxes: promised[r.variety_id] || [], held_boxes: held[r.variety_id] || [] })),
   });
 }
 

@@ -1,5 +1,5 @@
 {
- "version": "83c01adecddc",
+ "version": "5cfddbc52c91",
  "files": [
   "css/styles.css",
   "index.html",
@@ -16,6 +16,7 @@
   "js/views/history.js",
   "js/views/home.js",
   "js/views/inventory.js",
+  "js/views/needed.js",
   "js/views/order.js",
   "js/views/orders.js",
   "js/views/pack.js",

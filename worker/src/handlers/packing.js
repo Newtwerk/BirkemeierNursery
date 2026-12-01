@@ -56,7 +56,7 @@ export async function createEntry(request, env, employee) {
 
 // GET /api/packing/mine — recent entries and remembered choices for the packing screen.
 export async function myEntries(request, env, employee) {
-  const [recent, remembered] = await env.DB.batch([
+  const [recent, remembered, everyone] = await env.DB.batch([
     env.DB.prepare(
       `SELECT p.*, v.name AS variety_name FROM packing_entries p JOIN varieties v ON v.id = p.variety_id
         WHERE p.employee_id = ? AND p.corrects_id IS NULL
@@ -69,8 +69,14 @@ export async function myEntries(request, env, employee) {
                         WHERE employee_id = ? AND box_size IS NOT NULL AND corrects_id IS NULL
                         GROUP BY variety_id)`,
     ).bind(employee.id),
+    // The latest entries by everyone, so anyone can see what was packed recently.
+    env.DB.prepare(
+      `SELECT p.*, v.name AS variety_name, e.name AS employee_name FROM packing_entries p
+         JOIN varieties v ON v.id = p.variety_id JOIN employees e ON e.id = p.employee_id
+        WHERE p.corrects_id IS NULL ORDER BY p.id DESC LIMIT 15`,
+    ),
   ]);
-  return json({ recent: recent.results, remembered: remembered.results });
+  return json({ recent: recent.results, remembered: remembered.results, everyone: everyone.results });
 }
 
 // GET /api/packing/recent — entries of more than 2 boxes made by anyone in the

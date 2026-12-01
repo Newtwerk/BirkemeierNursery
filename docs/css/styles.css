@@ -410,3 +410,4 @@ button.pill { font: inherit; cursor: pointer; }
 .inv-guide li { padding: 2px 0; }
 .inv-guide .neg { color: #c0392b; }
 .sort-select { width: auto; min-width: 0; font-weight: 600; }
+.needed-table .per-size > span { display: block; white-space: nowrap; }

@@ -1,8 +1,8 @@
 // Pack Trees: the screen used on phones in the packing shed.
 // Choose variety → box size → number of boxes → Save. Everything else is automatic.
-import { api } from '../api.js?v=83c01adecddc';
-import { session } from '../session.js?v=83c01adecddc';
-import { h, fill, fmt, chip, textOn, toast, formatWhen, newRequestId, openDialog, boxesOf } from '../ui.js?v=83c01adecddc';
+import { api } from '../api.js?v=5cfddbc52c91';
+import { session } from '../session.js?v=5cfddbc52c91';
+import { h, fill, fmt, chip, textOn, toast, formatWhen, newRequestId, openDialog, boxesOf } from '../ui.js?v=5cfddbc52c91';
 
 export async function packView() {
   const mine = await api.myPacking();
@@ -85,7 +85,7 @@ export async function packView() {
       state.custom = false;
       state.customTrees = '';
       const fresh = await api.myPacking().catch(() => null);
-      if (fresh) mine.recent = fresh.recent;
+      if (fresh) Object.assign(mine, { recent: fresh.recent, everyone: fresh.everyone });
     } catch (err) {
       toast(err.message, 'error');
     } finally {
@@ -234,19 +234,22 @@ export async function packView() {
   }
 
   function recentList() {
-    if (!mine.recent.length) return null;
+    // Recent packing by everyone, with who packed it.
+    const list = mine.everyone || mine.recent;
+    if (!list.length) return null;
     return h(
       'div',
       { class: 'recent' },
-      h('h3', {}, 'Your recent entries'),
+      h('h3', {}, 'Recent packing (everyone)'),
       h(
         'ul',
         { class: 'plain' },
-        mine.recent.map((e) =>
+        list.map((e) =>
           h(
             'li',
             { class: e.superseded_by ? 'struck' : '' },
             h('span', { class: 'when' }, formatWhen(e.created_at)),
+            e.employee_name && h('strong', { class: 'who-packed' }, `${e.employee_name} `),
             chip(session.variety(e.variety_id)),
             ` ${e.boxes ? `${boxesOf(e.boxes, e.box_size)} = ` : ''}${fmt(e.trees)}`,
             e.superseded_by && h('small', {}, ' corrected'),

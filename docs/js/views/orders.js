@@ -1,10 +1,10 @@
 // Customer Orders: the list.
-import { api } from '../api.js?v=83c01adecddc';
-import { session } from '../session.js?v=83c01adecddc';
-import { h, formatDate, toast } from '../ui.js?v=83c01adecddc';
-import { render } from '../app.js?v=83c01adecddc';
-import { recordToteReturn } from './returns.js?v=83c01adecddc';
-import { statusBadge, draftBadge, linesSummary, toteLine } from '../orders-common.js?v=83c01adecddc';
+import { api } from '../api.js?v=5cfddbc52c91';
+import { session } from '../session.js?v=5cfddbc52c91';
+import { h, formatDate, toast } from '../ui.js?v=5cfddbc52c91';
+import { render } from '../app.js?v=5cfddbc52c91';
+import { recordToteReturn } from './returns.js?v=5cfddbc52c91';
+import { statusBadge, draftBadge, linesSummary, toteLine } from '../orders-common.js?v=5cfddbc52c91';
 
 const FILTERS = [
   ['open', 'Open', (o) => o.status !== 'delivered'],
@@ -93,6 +93,7 @@ export async function ordersView(params) {
           key === 'delivered' && unseenDelivered > 0 && h('span', { class: 'count alert-count', title: 'New delivery notes' }, `${unseenDelivered} new`),
         ),
       ),
+      h('a', { href: '#/orders/needed', class: 'pill needed-pill' }, 'Trees needed'),
     ),
     shown.length
       ? h(

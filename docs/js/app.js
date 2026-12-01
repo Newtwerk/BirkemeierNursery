@@ -1,19 +1,20 @@
 // Starts the website: loads shared data, shows the sign-in screen or the
 // requested section, and draws the menu.
-import { api } from './api.js?v=83c01adecddc';
-import { session } from './session.js?v=83c01adecddc';
-import { h, errorBox, toast, formatWhen } from './ui.js?v=83c01adecddc';
-import { signInView } from './views/signin.js?v=83c01adecddc';
-import { packView } from './views/pack.js?v=83c01adecddc';
-import { inventoryView } from './views/inventory.js?v=83c01adecddc';
-import { ordersView } from './views/orders.js?v=83c01adecddc';
-import { orderView } from './views/order.js?v=83c01adecddc';
-import { historyView } from './views/history.js?v=83c01adecddc';
-import { adminView } from './views/admin.js?v=83c01adecddc';
-import { returnsView } from './views/returns.js?v=83c01adecddc';
-import { homeView, voicePlayer } from './views/home.js?v=83c01adecddc';
-import { voiceNotesView } from './views/voice-notes.js?v=83c01adecddc';
-import { showTag, tagFromLink } from './box-tag.js?v=83c01adecddc';
+import { api } from './api.js?v=5cfddbc52c91';
+import { session } from './session.js?v=5cfddbc52c91';
+import { h, errorBox, toast, formatWhen } from './ui.js?v=5cfddbc52c91';
+import { signInView } from './views/signin.js?v=5cfddbc52c91';
+import { packView } from './views/pack.js?v=5cfddbc52c91';
+import { inventoryView } from './views/inventory.js?v=5cfddbc52c91';
+import { ordersView } from './views/orders.js?v=5cfddbc52c91';
+import { orderView } from './views/order.js?v=5cfddbc52c91';
+import { historyView } from './views/history.js?v=5cfddbc52c91';
+import { adminView } from './views/admin.js?v=5cfddbc52c91';
+import { returnsView } from './views/returns.js?v=5cfddbc52c91';
+import { neededView } from './views/needed.js?v=5cfddbc52c91';
+import { homeView, voicePlayer } from './views/home.js?v=5cfddbc52c91';
+import { voiceNotesView } from './views/voice-notes.js?v=5cfddbc52c91';
+import { showTag, tagFromLink } from './box-tag.js?v=5cfddbc52c91';
 
 const app = document.getElementById('app');
 
@@ -108,7 +109,7 @@ export async function render({ keepScroll = false } = {}) {
     home: () => homeView(),
     pack: () => packView(),
     inventory: () => inventoryView(),
-    orders: () => (parts[1] === 'returns' ? returnsView() : parts[1] === 'voice' ? voiceNotesView() : parts[1] ? orderView(parts[1], { scan: parts[2] === 'scan' }) : ordersView(params)),
+    orders: () => (parts[1] === 'returns' ? returnsView() : parts[1] === 'voice' ? voiceNotesView() : parts[1] === 'needed' ? neededView() : parts[1] ? orderView(parts[1], { scan: parts[2] === 'scan' }) : ordersView(params)),
     history: () => historyView(params),
     admin: () => adminView(),
   };

@@ -564,6 +564,19 @@ test('Voice notes for Nancy, and Rich gets the simple screen', async () => {
   assert.equal((await call('Nancy', 'GET', '/api/voice-notes')).body.notes.length, 0);
 });
 
+test('Inventory holds bank boxes only for packed orders', async () => {
+  await call('Tyler', 'POST', '/api/packing', { request_id: rid(), variety_id: ids.Theta, box_size: 500, boxes: 3 });
+  const o = await call('Nancy', 'POST', '/api/orders', { request_id: rid(), customer_name: 'HeldCo', lines: [{ kind: 'bank', variety_id: ids.Theta, boxes: 2, box_size: 500 }] });
+  let t = await yard('Theta');
+  assert.equal(t.held_bank, 0);
+  assert.deepEqual(t.held_boxes, []);
+  assert.equal(t.reserved_bank, 1000);
+  await call('Nancy', 'PUT', `/api/orders/${o.body.id}`, { version: 1, status: 'packed' });
+  t = await yard('Theta');
+  assert.equal(t.held_bank, 1000);
+  assert.deepEqual(t.held_boxes, [{ box_size: 500, boxes: 2 }]);
+});
+
 test('Clearing history (runs last: it empties the test database)', async () => {
   assert.equal((await call('Nancy', 'POST', '/api/history/clear', { scope: 'everything', confirm: 'CLEAR' })).status, 403);
   assert.equal((await call('Tyler', 'POST', '/api/history/clear', { scope: 'packing', confirm: 'nope' })).status, 400);

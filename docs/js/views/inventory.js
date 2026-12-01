@@ -1,17 +1,20 @@
 // Inventory: what is physically in the yard right now, by variety.
-import { api } from '../api.js?v=83c01adecddc';
-import { session } from '../session.js?v=83c01adecddc';
-import { h, fmt, chip, toast, openDialog, field, newRequestId, textOn, boxesOf } from '../ui.js?v=83c01adecddc';
-import { buildXlsx } from '../xlsx.js?v=83c01adecddc';
-import { refresh, render } from '../app.js?v=83c01adecddc';
+import { api } from '../api.js?v=5cfddbc52c91';
+import { session } from '../session.js?v=5cfddbc52c91';
+import { h, fmt, chip, toast, openDialog, field, newRequestId, textOn, boxesOf } from '../ui.js?v=5cfddbc52c91';
+import { buildXlsx } from '../xlsx.js?v=5cfddbc52c91';
+import { refresh, render } from '../app.js?v=5cfddbc52c91';
 
 const VIEW_KEY = 'nursery.inventoryView';
 
 export async function inventoryView() {
   const { inventory } = await api.inventory();
+  // Inventory counts an order only once it is Packed: its custom box trees are then out
+  // of the yard, and its bank boxes are held until Delivered. Not Packed orders don't
+  // change these numbers (see Customer Orders, "Trees needed").
   const rows = inventory
-    .map((r) => ({ ...r, variety: session.variety(r.variety_id) }))
-    .filter((r) => r.variety && (r.variety.active || r.in_yard || r.reserved_bank || r.totes_to_pack));
+    .map((r) => ({ ...r, variety: session.variety(r.variety_id), reserved_boxes: r.held_boxes, reserved_bank: r.held_bank, totes_to_pack: 0 }))
+    .filter((r) => r.variety && (r.variety.active || r.in_yard || r.reserved_bank));
 
 
   // "List" fits every variety on one phone screen; "Details" shows the full cards.
@@ -40,13 +43,13 @@ export async function inventoryView() {
       h('button', { class: 'pill export-btn', onclick: () => exportXlsx(rows) }, '⬇ Export'),
     ),
     mode === 'daily' ? await dailyView() : mode === 'list' ? listView(rows) : h('div', { class: 'inv-grid' }, rows.map(card)),
-    mode !== 'daily' && orderCheck(rows),
     h('ul', { class: 'inv-guide' },
       h('li', {}, h('b', {}, 'Boxes in the yard: '), 'all full boxes here now.'),
-      h('li', {}, h('b', {}, 'Promised: '), 'boxes held for orders.'),
+      h('li', {}, h('b', {}, 'Promised: '), 'bank boxes for packed orders, until delivered.'),
       h('li', {}, h('b', {}, 'Available boxes: '), 'boxes free to sell.'),
       h('li', {}, h('b', {}, 'Available trees: '), 'trees free to sell.'),
       h('li', {}, h('b', {}, 'Total packed: '), 'all trees packed, even ones delivered.'),
+      h('li', {}, h('b', {}, 'Not packed orders: '), 'not counted here. See Customer Orders, Trees needed.'),
       h('li', {}, h('b', { class: 'neg' }, 'Red number: '), 'not enough boxes of that size.'),
     ),
     h('p', { class: 'site-version' }, `Website version ${siteVersion()}`),
@@ -178,8 +181,8 @@ function exportXlsx(rows) {
     return '#' + [0, 2, 4].map((i) => Math.round(255 - (255 - parseInt(c.slice(i, i + 2), 16)) * amount).toString(16).padStart(2, '0')).join('');
   };
   const head = (v) => ({ v, bold: true, fill: '#2f5d34', color: '#ffffff', center: true });
-  const header = ['Variety', 'Color', 'Total boxes in the yard', 'Bank boxes promised to orders', 'Available bank boxes', 'Available trees', 'Bank boxes by size', 'Trees in opened boxes',
-    'Bank box trees promised to orders', 'Custom box trees still to pack', 'Total packed (2026)', 'Standard box size'].map(head);
+  const header = ['Variety', 'Color', 'Total boxes in the yard', 'Bank boxes for packed orders', 'Available bank boxes', 'Available trees', 'Bank boxes by size', 'Trees in opened boxes',
+    'Bank box trees for packed orders', 'Total packed (2026)', 'Standard box size'].map(head);
   const lines = [header];
   for (const r of rows) {
     const v = r.variety;
@@ -196,7 +199,6 @@ function exportXlsx(rows) {
       cell(boxes.map((b) => boxesOf(b.boxes, b.box_size)).join('; ')),
       cell(loose),
       cell(r.reserved_bank),
-      cell(r.totes_to_pack),
       cell(r.total_packed),
       cell(v.standard_box_size),
     ]);
@@ -205,7 +207,7 @@ function exportXlsx(rows) {
   lines.push([]);
   lines.push([`Exported ${now.toLocaleString()} by ${session.employee?.name || ''}`]);
 
-  const bytes = buildXlsx({ sheetName: 'Inventory', rows: lines, widths: [20, 12, 19, 25, 23, 19, 24, 21, 24, 24, 22, 17], fontSize: 14, rowHeight: 24 });
+  const bytes = buildXlsx({ sheetName: 'Inventory', rows: lines, widths: [20, 12, 19, 25, 23, 19, 24, 21, 24, 22, 17], fontSize: 14, rowHeight: 24 });
   const stamp = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
   const url = URL.createObjectURL(new Blob([bytes], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
   const a = h('a', { href: url, download: `Birkemeier inventory ${stamp}.xlsx` });
@@ -220,7 +222,7 @@ function exportXlsx(rows) {
 // (Not Packed or Packed, not yet Delivered): bank boxes needed by size against
 // full bank boxes in the yard, and custom box trees still to pack against the
 // trees left once those bank boxes are set aside. Exact numbers, no guessing.
-function orderCheck(rows) {
+export function orderCheck(rows) {
   const open = rows.filter((r) => r.reserved_boxes.length || r.totes_to_pack > 0);
   if (!open.length) return null;
   let problems = 0;
@@ -370,7 +372,7 @@ function boxTable(r, boxes, loose, opened) {
 }
 
 // Full bank boxes by size, plus trees in an opened box (or loose).
-function boxState(r) {
+export function boxState(r) {
   const v = r.variety;
   // Real bank boxes by size, as packed (and minus those delivered).
   const recorded = r.bank_boxes.map((b) => ({ ...b }));
