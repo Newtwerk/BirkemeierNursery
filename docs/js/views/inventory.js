@@ -1,9 +1,9 @@
 // Inventory: what is physically in the yard right now, by variety.
-import { api } from '../api.js?v=85b824863f58';
-import { session } from '../session.js?v=85b824863f58';
-import { h, fmt, chip, toast, openDialog, field, newRequestId, textOn, boxesOf } from '../ui.js?v=85b824863f58';
-import { buildXlsx } from '../xlsx.js?v=85b824863f58';
-import { refresh, render } from '../app.js?v=85b824863f58';
+import { api } from '../api.js?v=ac80f92b0cea';
+import { session } from '../session.js?v=ac80f92b0cea';
+import { h, fmt, chip, toast, openDialog, field, newRequestId, textOn, boxesOf } from '../ui.js?v=ac80f92b0cea';
+import { buildXlsx } from '../xlsx.js?v=ac80f92b0cea';
+import { refresh, render } from '../app.js?v=ac80f92b0cea';
 
 const VIEW_KEY = 'nursery.inventoryView';
 
@@ -41,14 +41,13 @@ export async function inventoryView() {
     ),
     mode === 'daily' ? await dailyView() : mode === 'list' ? listView(rows) : h('div', { class: 'inv-grid' }, rows.map(card)),
     mode !== 'daily' && orderCheck(rows),
-    h(
-      'p',
-      { class: 'muted small' },
-      '“Available trees” counts only trees in the yard that are not promised to an order and not delivered. An order only holds the exact bank box sizes it lists, so boxes of other sizes still count as available. ',
-      '“Total packed (2026)” counts every tree ever packed of that variety, including trees already delivered. ',
-      'Trees for a custom box are taken out when its order is marked Packed. Bank boxes are taken out when their order is marked Delivered. ',
-      '“Promised to orders” is the bank boxes on open orders plus the bank boxes that will be opened to fill custom boxes not packed yet. ',
-      '“Available bank boxes” is Total boxes in the yard minus Promised to orders, counted for each box size, because a box of one size can’t be used for an order that needs another size. A red number means that size is short.',
+    h('ul', { class: 'inv-guide' },
+      h('li', {}, h('b', {}, 'Boxes in the yard: '), 'all full boxes here now.'),
+      h('li', {}, h('b', {}, 'Promised: '), 'boxes held for orders.'),
+      h('li', {}, h('b', {}, 'Available boxes: '), 'boxes free to sell.'),
+      h('li', {}, h('b', {}, 'Available trees: '), 'trees free to sell.'),
+      h('li', {}, h('b', {}, 'Total packed: '), 'all trees packed, even ones delivered.'),
+      h('li', {}, h('b', { class: 'neg' }, 'Red number: '), 'not enough boxes of that size.'),
     ),
     h('p', { class: 'site-version' }, `Website version ${siteVersion()}`),
   );

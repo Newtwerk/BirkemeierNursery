@@ -404,3 +404,8 @@ button.pill { font: inherit; cursor: pointer; }
 .rec-clock { font-size: 3rem; font-weight: 800; text-align: center; font-variant-numeric: tabular-nums; }
 .unseen-row td { background: #fdecea; color: #a61b0f; }
 .order-log .tag-order_tote_return { background: #fdecea; color: #a61b0f; }
+
+/* Plain-words guide under the inventory table. */
+.inv-guide { list-style: none; padding: 0; margin: 14px 0; font-size: 1.1rem; line-height: 1.6; }
+.inv-guide li { padding: 2px 0; }
+.inv-guide .neg { color: #c0392b; }

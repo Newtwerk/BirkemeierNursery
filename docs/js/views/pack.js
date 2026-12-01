@@ -1,8 +1,8 @@
 // Pack Trees: the screen used on phones in the packing shed.
 // Choose variety → box size → number of boxes → Save. Everything else is automatic.
-import { api } from '../api.js?v=85b824863f58';
-import { session } from '../session.js?v=85b824863f58';
-import { h, fill, fmt, chip, textOn, toast, formatWhen, newRequestId, openDialog, boxesOf } from '../ui.js?v=85b824863f58';
+import { api } from '../api.js?v=ac80f92b0cea';
+import { session } from '../session.js?v=ac80f92b0cea';
+import { h, fill, fmt, chip, textOn, toast, formatWhen, newRequestId, openDialog, boxesOf } from '../ui.js?v=ac80f92b0cea';
 
 export async function packView() {
   const mine = await api.myPacking();
