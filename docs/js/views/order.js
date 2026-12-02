@@ -1,12 +1,12 @@
 // One customer order: create, edit, change status, see its history.
-import { api } from '../api.js?v=0d4f439611a2';
-import { session } from '../session.js?v=0d4f439611a2';
-import { h, fill, fmt, chip, dot, toast, openDialog, field, formatPickup, varietySelect, newRequestId, formatWhen, signed, boxesOf, noTimes } from '../ui.js?v=0d4f439611a2';
-import { STATUS, statusBadge, draftBadge, toteLine, packingBreakdown, splitBoxSize, varietyTotals } from '../orders-common.js?v=0d4f439611a2';
-import { go, render } from '../app.js?v=0d4f439611a2';
-import { bankBySize } from './inventory.js?v=0d4f439611a2';
-import { printTag } from '../box-tag.js?v=0d4f439611a2';
-import { planBoxes, planText, fillBoxes } from '../box-plan.js?v=0d4f439611a2';
+import { api } from '../api.js?v=b9b6198f0888';
+import { session } from '../session.js?v=b9b6198f0888';
+import { h, fill, fmt, chip, dot, toast, openDialog, field, formatPickup, varietySelect, newRequestId, formatWhen, signed, boxesOf, noTimes } from '../ui.js?v=b9b6198f0888';
+import { STATUS, statusBadge, draftBadge, toteLine, packingBreakdown, splitBoxSize, varietyTotals } from '../orders-common.js?v=b9b6198f0888';
+import { go, render } from '../app.js?v=b9b6198f0888';
+import { boxState } from './inventory.js?v=b9b6198f0888';
+import { printTag } from '../box-tag.js?v=b9b6198f0888';
+import { planBoxes, planText, fillBoxes } from '../box-plan.js?v=b9b6198f0888';
 
 const isOut = (kind, status) => (kind === 'tote' ? status !== 'not_packed' : status === 'delivered');
 
@@ -167,21 +167,6 @@ export async function orderView(idParam, { scan = false } = {}) {
         ? `. ${fmt(plan.leftover)} trees will be left in the opened box.`
         : '. Nothing will be left over.';
     return start + planText(plan) + end;
-  }
-
-  // Custom box suggestions for this order, one line per variety.
-  function packingPlan() {
-    if (!order || !inv || order.status !== 'not_packed') return null;
-    const totes = new Map();
-    for (const l of order.lines.filter((x) => x.kind === 'tote')) totes.set(l.variety_id, (totes.get(l.variety_id) || 0) + l.trees);
-    if (!totes.size) return null;
-    return h('div', { class: 'card plan-card' },
-      h('strong', {}, 'Which bank boxes to open for the custom box'),
-      h('ul', { class: 'plain' }, [...totes].map(([vid, trees]) => {
-        const p = customPlan(inv.inventory, vid, trees);
-        return p && h('li', {}, chip(session.variety(vid)), ` ${fmt(trees)} trees: `, planSentence(p, trees));
-      })),
-      h('p', { class: 'muted small' }, 'Picked to open as few boxes as possible and leave the fewest loose trees, from boxes not promised to other orders.'));
   }
 
   // When custom box trees leave the yard and the opened boxes don't have enough left,
@@ -587,15 +572,18 @@ export async function orderView(idParam, { scan = false } = {}) {
       const row = inv.inventory.find((r) => r.variety_id === n.variety_id);
       const variety = session.variety(n.variety_id);
       if (!row || !variety) continue;
-      const x = bankBySize({ ...row, variety }).find((b) => b.size === n.size);
-      const avail = x ? x.avail : -n.boxes;
-      if (avail < 0) short.push({ ...n, variety, free: Math.max(0, avail + n.boxes) });
+      // Available = boxes of this size in the yard, minus only those held for orders
+      // already Packed (Tyler's rule). Orders not packed yet don't hold any.
+      const have = boxState({ ...row, variety }).boxes.find((b) => b.box_size === n.size)?.boxes || 0;
+      const held = row.held_boxes.find((b) => b.box_size === n.size)?.boxes || 0;
+      const available = have - (held - (order.status === 'packed' ? n.boxes : 0));
+      if (available < n.boxes) short.push({ ...n, variety, free: Math.max(0, available) });
     }
     if (!short.length) return null;
     return h('div', { class: 'card warn-card' },
       h('strong', {}, 'Not enough bank boxes of the right size'),
       h('ul', { class: 'plain' }, short.map((x) =>
-        h('li', {}, chip(x.variety), ` needs ${boxesOf(x.boxes, x.size)}, but only ${fmt(x.free)} ${x.free === 1 ? 'is' : 'are'} free in the yard.`))),
+        h('li', {}, chip(x.variety), ` needs ${boxesOf(x.boxes, x.size)}, but only ${fmt(x.free)} ${x.free === 1 ? 'is' : 'are'} available in the yard.`))),
       h('p', { class: 'muted small' }, 'Boxes of another size can’t be used instead. Pack more boxes of this size, or change the order.'));
   }
 
@@ -631,7 +619,6 @@ export async function orderView(idParam, { scan = false } = {}) {
       !isNew && statusPanel(),
       !isNew && deliveryPanel(),
       bankWarning(),
-      packingPlan(),
       canEdit ? editForm() : order ? readOnlyContents() : h('p', {}, 'Only office staff can create orders.'),
       !isNew && historyPanel(),
       !isNew && canEdit && order.status === 'not_packed' && h('button', { class: 'btn danger small', onclick: remove }, 'Delete order'),
