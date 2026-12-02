@@ -1,14 +1,42 @@
 // One customer order: create, edit, change status, see its history.
-import { api } from '../api.js?v=8c48ba597078';
-import { session } from '../session.js?v=8c48ba597078';
-import { h, fill, fmt, chip, dot, toast, openDialog, field, formatPickup, varietySelect, newRequestId, formatWhen, signed, boxesOf, noTimes } from '../ui.js?v=8c48ba597078';
-import { STATUS, statusBadge, draftBadge, toteLine, packingBreakdown, splitBoxSize, varietyTotals } from '../orders-common.js?v=8c48ba597078';
-import { go, render } from '../app.js?v=8c48ba597078';
-import { boxState } from './inventory.js?v=8c48ba597078';
-import { printTag } from '../box-tag.js?v=8c48ba597078';
-import { planBoxes, planText, fillBoxes } from '../box-plan.js?v=8c48ba597078';
+import { api } from '../api.js?v=2f3e0a353e19';
+import { session } from '../session.js?v=2f3e0a353e19';
+import { h, fill, fmt, chip, dot, toast, openDialog, field, formatPickup, varietySelect, newRequestId, formatWhen, signed, boxesOf, noTimes } from '../ui.js?v=2f3e0a353e19';
+import { STATUS, statusBadge, draftBadge, toteLine, packingBreakdown, splitBoxSize, varietyTotals } from '../orders-common.js?v=2f3e0a353e19';
+import { go, render } from '../app.js?v=2f3e0a353e19';
+import { boxState } from './inventory.js?v=2f3e0a353e19';
+import { printTag } from '../box-tag.js?v=2f3e0a353e19';
+import { planBoxes, planText, fillBoxes } from '../box-plan.js?v=2f3e0a353e19';
 
 const isOut = (kind, status) => (kind === 'tote' ? status !== 'not_packed' : status === 'delivered');
+
+const ymd = (y, m, d) => `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+// Month and Day dropdowns instead of the iPhone date wheel, whose year wheel was easy to
+// spin by accident. There is no year to pick: a month from this month on is this year,
+// an earlier month is next year (in December, December is this year and January on is
+// next year).
+function datePicker(value, onchange) {
+  const [, vm, vd] = value ? value.split('-').map(Number) : [];
+  const opt = (v, label, sel) => h('option', { value: v, selected: sel }, label);
+  const month = h('select', { 'aria-label': 'Month' }, opt('', 'Month', !vm), ...MONTHS.map((n, i) => opt(i + 1, n, vm === i + 1)));
+  const day = h('select', { 'aria-label': 'Day' }, opt('', 'Day', !vd), ...Array.from({ length: 31 }, (_, i) => opt(i + 1, i + 1, vd === i + 1)));
+  const update = () => {
+    const m = Number(month.value);
+    let d = Number(day.value);
+    if (!m || !d) return onchange('');
+    const now = new Date();
+    const y = m >= now.getMonth() + 1 ? now.getFullYear() : now.getFullYear() + 1;
+    const last = new Date(y, m, 0).getDate();
+    if (d > last) { d = last; day.value = String(d); }
+    onchange(ymd(y, m, d));
+  };
+  month.addEventListener('change', update);
+  day.addEventListener('change', update);
+  const clear = h('button', { type: 'button', class: 'btn small', onclick: () => { month.value = ''; day.value = ''; onchange(''); } }, 'Clear');
+  return h('div', { class: 'date-pick' }, month, day, clear);
+}
 
 // Plain-English preview of what a status change will do to yard inventory.
 function statusEffect(lines, from, to) {
@@ -347,23 +375,25 @@ export async function orderView(idParam, { scan = false } = {}) {
 
   // Pickup: one day, or a range of days, and an optional note.
   function pickupFields() {
-    const endInput = h('input', { type: 'date', value: form.pickup_end, min: form.pickup_date || undefined, oninput: (e) => { form.pickup_end = e.target.value; markDirty(); } });
-    const endField = field('Last pickup day', endInput);
+    let endPicker;
+    const endField = field('Last pickup day', h('div'));
+    const setEnd = (v) => { endPicker = datePicker(v, (val) => { form.pickup_end = val; markDirty(); }); endField.replaceChild(endPicker, endField.children[1]); };
+    setEnd(form.pickup_end);
     endField.style.display = form.pickup_end ? '' : 'none';
     const range = h('input', { type: 'checkbox', checked: !!form.pickup_end, onchange: (e) => {
       endField.style.display = e.target.checked ? '' : 'none';
-      if (!e.target.checked) { form.pickup_end = ''; endInput.value = ''; }
+      if (!e.target.checked) { form.pickup_end = ''; setEnd(''); }
       // Start the range at the day after the first pickup day.
       else if (!form.pickup_end && form.pickup_date) {
         const [y, m, d] = form.pickup_date.split('-').map(Number);
         const next = new Date(y, m - 1, d + 1);
-        form.pickup_end = `${next.getFullYear()}-${String(next.getMonth() + 1).padStart(2, '0')}-${String(next.getDate()).padStart(2, '0')}`;
-        endInput.value = form.pickup_end;
+        form.pickup_end = ymd(next.getFullYear(), next.getMonth() + 1, next.getDate());
+        setEnd(form.pickup_end);
       }
       markDirty();
     } });
     return [
-      field('Pickup date (optional)', h('input', { type: 'date', value: form.pickup_date, oninput: (e) => { form.pickup_date = e.target.value; endInput.min = e.target.value; markDirty(); } })),
+      field('Pickup date (optional)', datePicker(form.pickup_date, (val) => { form.pickup_date = val; markDirty(); })),
       h('label', { class: 'check-line' }, range, 'More than one day (a range)'),
       endField,
       field('Pickup note (optional)', h('input', { type: 'text', maxLength: 300, value: form.pickup_note, placeholder: 'e.g. Call before coming', oninput: (e) => { form.pickup_note = e.target.value; markDirty(); } })),

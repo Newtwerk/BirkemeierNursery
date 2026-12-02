@@ -125,6 +125,15 @@ function readPickupEnd(value, start) {
   return end;
 }
 
+// A new or changed pickup day must be within a year of today, which catches a year
+// changed by accident on the phone's date wheel. Saved days that didn't change pass.
+function checkPickupYear(day, before) {
+  if (!day || day === before) return;
+  const year = Number(day.slice(0, 4));
+  const now = new Date().getUTCFullYear();
+  if (year < now - 1 || year > now + 1) throw new HttpError(400, `The pickup date's year (${year}) looks wrong. Pick ${now} or ${now + 1}.`);
+}
+
 // The secret code in the box tag's QR link (see scan.js).
 const newScanToken = () => [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, '0')).join('');
 
@@ -136,6 +145,8 @@ export async function createOrder(request, env, employee) {
   const customer = text(body.customer_name, 'Customer name', { required: true, max: 120 });
   const pickup = optionalDate(body.pickup_date, 'Pickup date');
   const pickupEnd = readPickupEnd(body.pickup_end, pickup);
+  checkPickupYear(pickup);
+  checkPickupYear(pickupEnd);
   const pickupNote = text(body.pickup_note, 'Pickup note', { max: 300 }) || null;
   const notes = text(body.notes, 'Notes', { max: 1000 });
   const varieties = await varietyMap(env);
@@ -200,6 +211,8 @@ export async function updateOrder(request, env, employee, params) {
     : order.customer_name;
   const pickup = body.pickup_date !== undefined ? optionalDate(body.pickup_date, 'Pickup date') : order.pickup_date;
   const pickupEnd = body.pickup_end !== undefined || body.pickup_date !== undefined ? readPickupEnd(body.pickup_end, pickup) : order.pickup_end;
+  checkPickupYear(pickup, order.pickup_date);
+  checkPickupYear(pickupEnd, order.pickup_end);
   const pickupNote = body.pickup_note !== undefined ? text(body.pickup_note, 'Pickup note', { max: 300 }) || null : order.pickup_note;
   const notes = body.notes !== undefined ? text(body.notes, 'Notes', { max: 1000 }) : order.notes;
   const deliveryNotes = body.delivery_notes !== undefined

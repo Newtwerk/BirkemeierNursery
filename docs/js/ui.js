@@ -64,7 +64,10 @@ export function formatWhen(iso) {
 export function formatDate(ymd) {
   if (!ymd) return '';
   const [y, m, d] = ymd.split('-').map(Number);
-  return new Date(y, m - 1, d).toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' });
+  // The year shows only when it isn't this year, so a wrong year stands out.
+  const opts = { weekday: 'short', month: 'short', day: 'numeric' };
+  if (y !== new Date().getFullYear()) opts.year = 'numeric';
+  return new Date(y, m - 1, d).toLocaleDateString([], opts);
 }
 
 // "Tue, Dec 10", or a range "Tue, Dec 10 to Thu, Dec 12".

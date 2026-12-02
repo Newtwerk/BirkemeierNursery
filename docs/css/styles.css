@@ -472,3 +472,6 @@ body.scan-mode #topbar, body.scan-mode #alerts, body.scan-mode #nav { display: n
 
 .tag-preview + .tag-preview { margin-top: 12px; }
 .tag-label { margin-top: 0; }
+.date-pick { display: flex; gap: 6px; align-items: center; }
+.date-pick select { flex: 1 1 0; min-width: 0; padding-left: 8px; padding-right: 4px; }
+.date-pick .btn { flex: none; }
