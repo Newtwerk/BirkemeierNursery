@@ -1,9 +1,9 @@
 // Inventory: what is physically in the yard right now, by variety.
-import { api } from '../api.js?v=e8a8f41b3192';
-import { session } from '../session.js?v=e8a8f41b3192';
-import { h, fmt, chip, toast, openDialog, field, newRequestId, textOn, boxesOf, formatWhen } from '../ui.js?v=e8a8f41b3192';
-import { buildXlsx } from '../xlsx.js?v=e8a8f41b3192';
-import { refresh, render } from '../app.js?v=e8a8f41b3192';
+import { api } from '../api.js?v=b316f5610ba2';
+import { session } from '../session.js?v=b316f5610ba2';
+import { h, fmt, chip, toast, openDialog, field, newRequestId, textOn, boxesOf, formatWhen } from '../ui.js?v=b316f5610ba2';
+import { buildXlsx } from '../xlsx.js?v=b316f5610ba2';
+import { refresh, render } from '../app.js?v=b316f5610ba2';
 
 const VIEW_KEY = 'nursery.inventoryView';
 
@@ -336,12 +336,14 @@ function listView(rows) {
     );
     body.append(row, detail);
   }
-  return h(
+  // In a box that scrolls sideways if it's ever too wide, so the page itself (and the
+  // green bar at the top) never gets wider than the phone screen.
+  return h('div', { class: 'table-scroll' }, h(
     'table',
     { class: 'inv-list' },
     h('thead', {}, h('tr', {}, h('th', {}, 'Variety'), h('th', {}, 'Total boxes in the yard'), h('th', {}, 'Promised to orders'), h('th', { class: 'avail-bank' }, 'Available bank boxes'), h('th', {}, 'Available trees'), h('th', {}, 'Total packed (2026)'))),
     body,
-  );
+  ));
 }
 
 // Small table of full bank boxes by size, with how many are promised to orders.

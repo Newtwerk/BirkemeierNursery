@@ -312,6 +312,11 @@ button.pill { font: inherit; cursor: pointer; }
   .inv-list > tbody > tr.inv-row > td:first-child { padding-left: 6px; }
   .inv-list .chip { font-size: 0.8rem; padding: 3px 7px; }
   .inv-list > tbody > tr > td small { font-size: 0.7rem; }
+  .inv-list > tbody > tr > td { padding: 6px 3px; font-size: 0.86rem; }
+  .inv-list > thead > tr > th { padding: 6px 3px; font-size: 0.64rem; }
+  .inv-list .chip { font-size: 0.74rem; padding: 2px 6px; }
+  .inv-list .per-size { font-size: 0.72rem; }
+  .inv-list .per-size .size-label { font-size: 0.66rem; }
 }
 
 /* Daily: boxes by size */
@@ -478,3 +483,11 @@ body.scan-mode #topbar, body.scan-mode #alerts, body.scan-mode #nav { display: n
 .enter-bar { display: flex; gap: 10px; align-items: center; margin: 8px 0 14px; }
 .enter-bar .btn.primary { flex: 1; }
 .per-size .size-label { font-weight: 500; color: var(--muted, #6b6b6b); margin-right: 1px; }
+.table-scroll { max-width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; border-radius: var(--radius); }
+/* Nothing may make the page wider than the screen (the green bar would stop short). */
+body { overflow-x: clip; }
+/* Light grid lines between the boxes of the inventory chart. */
+.inv-list > thead > tr > th + th, .inv-list > tbody > tr.inv-row > td + td { border-left: 1px solid rgba(0, 0, 0, 0.09); }
+.inv-list > tbody > tr.inv-row > td { border-bottom: 1px solid rgba(0, 0, 0, 0.11); }
+/* On a phone, use a little of the page margin so all six columns fit. */
+@media (max-width: 760px) { .table-scroll { margin: 0 -10px; max-width: none; } }
