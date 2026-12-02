@@ -1,9 +1,9 @@
 // Inventory: what is physically in the yard right now, by variety.
-import { api } from '../api.js?v=b316f5610ba2';
-import { session } from '../session.js?v=b316f5610ba2';
-import { h, fmt, chip, toast, openDialog, field, newRequestId, textOn, boxesOf, formatWhen } from '../ui.js?v=b316f5610ba2';
-import { buildXlsx } from '../xlsx.js?v=b316f5610ba2';
-import { refresh, render } from '../app.js?v=b316f5610ba2';
+import { api } from '../api.js?v=1fe30fc0dfee';
+import { session } from '../session.js?v=1fe30fc0dfee';
+import { h, fmt, chip, toast, openDialog, field, newRequestId, textOn, boxesOf, formatWhen } from '../ui.js?v=1fe30fc0dfee';
+import { buildXlsx } from '../xlsx.js?v=1fe30fc0dfee';
+import { refresh, render } from '../app.js?v=1fe30fc0dfee';
 
 const VIEW_KEY = 'nursery.inventoryView';
 
@@ -350,7 +350,7 @@ function listView(rows) {
 function boxTable(r, boxes, loose, opened) {
   const rows = bankBySize(r).map((x) =>
     h('tr', { class: x.avail < 0 ? 'neg' : '' }, h('td', {}, `${fmt(x.size)} trees`), h('td', {}, fmt(x.have)), h('td', {}, fmt(x.have * x.size)),
-      h('td', {}, x.promised ? fmt(x.promised) : '–'), h('td', {}, h('strong', {}, fmt(x.avail)))));
+      h('td', {}, x.promised ? h('button', { type: 'button', class: 'link-btn', onclick: () => showPromised(r, x.size) }, fmt(x.promised)) : '–'), h('td', {}, h('strong', {}, fmt(x.avail)))));
   if (loose < 0) {
     rows.push(h('tr', { class: 'neg' }, h('td', { colSpan: 2 }, 'Missing trees'), h('td', {}, fmt(loose)), h('td', {}, ''), h('td', {}, '')));
   } else if (loose > 0) {
@@ -424,7 +424,7 @@ function card(r) {
         'dl',
         { class: 'inv-detail' },
         r.reserved_bank > 0 && [h('dt', {}, 'Trees in bank boxes for orders'), h('dd', {}, fmt(r.reserved_bank))],
-        r.totes_to_pack > 0 && [h('dt', {}, 'Trees still to pack into custom boxes'), h('dd', {}, fmt(r.totes_to_pack))],
+        r.totes_to_pack > 0 && [h('dt', {}, 'Trees still to pack into custom boxes'), h('dd', {}, h('button', { type: 'button', class: 'link-btn', onclick: () => showPromised(r, null) }, fmt(r.totes_to_pack)))],
       ),
     available < 0 && h('p', { class: 'warn small' }, 'More custom box trees are promised than there are free trees in the yard.'),
     bankShort(r) && h('p', { class: 'warn small' }, `Not enough bank boxes of ${bankBySize(r).filter((b) => b.avail < 0).map((b) => fmt(b.size)).join(' and ')} for the open orders. A box of another size can't be used instead.`),
@@ -436,6 +436,37 @@ function card(r) {
       session.can('can_manage_orders') && h('button', { class: 'btn small', onclick: () => adjust(v, r) }, 'Adjust count'),
     ),
   );
+}
+
+// The orders behind "For orders" in a variety's details: tap the number to see them.
+// size: a bank box size, or null for custom trees still to pack.
+function showPromised(r, size) {
+  const v = r.variety;
+  const byOrder = new Map();
+  for (const l of r.promised_lines || []) {
+    if (size ? l.kind !== 'bank' || l.box_size !== size : l.kind !== 'tote') continue;
+    const o = byOrder.get(l.order_id) || { ...l, n: 0 };
+    o.n += size ? l.boxes : l.trees;
+    byOrder.set(l.order_id, o);
+  }
+  const state = (o) => (o.draft ? 'Nancy’s draft' : o.status === 'packed' ? 'Packed' : o.printed ? 'Printed' : 'Not Printed');
+  const closeDialog = (e) => { const d = e.target.closest('dialog'); d?.close(); d?.remove(); };
+  // Boxes counted as promised that no order lists: they get opened to fill custom trees.
+  const x = size && bankBySize(r).find((b) => b.size === size);
+  const toOpen = x ? x.promised - (r.reserved_boxes.find((b) => b.box_size === size)?.boxes || 0) : 0;
+  openDialog({
+    title: size ? `${v.name} boxes of ${fmt(size)} promised` : `${v.name} custom trees to pack`,
+    className: 'info-dialog',
+    confirmLabel: 'Close',
+    body: [
+      byOrder.size === 0 && !toOpen && h('p', { class: 'muted' }, 'No orders.'),
+      h('ul', { class: 'plain promised-list' }, [...byOrder.values()].map((o) => h('li', {},
+        o.draft ? h('b', {}, o.customer_name) : h('a', { href: `#/orders/${o.order_id}`, onclick: closeDialog }, h('b', {}, o.customer_name)),
+        h('span', { class: 'muted' }, ` #${o.order_id} · ${state(o)}`),
+        h('span', { class: 'promised-n' }, size ? `${o.n} box${o.n === 1 ? '' : 'es'}` : `${fmt(o.n)} trees`)))),
+      toOpen > 0 && h('p', { class: 'muted small' }, `Plus ${toOpen} box${toOpen === 1 ? '' : 'es'} of ${fmt(size)} to open for custom trees still to pack.`),
+    ],
+  });
 }
 
 async function changeBoxSize(v) {

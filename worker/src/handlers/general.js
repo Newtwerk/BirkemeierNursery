@@ -66,6 +66,17 @@ export async function inventory(request, env) {
         AND (o.status = 'packed' OR (o.status = 'not_packed' AND o.tag_printed_at IS NOT NULL))
       GROUP BY ol.variety_id, ol.box_size ORDER BY ol.box_size DESC`,
   ).all();
+  // Which orders the promised boxes and custom trees belong to (every order not
+  // delivered, drafts too), so Inventory can list them.
+  const promisedQ = await env.DB.prepare(
+    `SELECT ol.variety_id, ol.kind, ol.box_size, ol.boxes, ol.trees, o.id AS order_id, o.customer_name,
+            o.status, o.tag_printed_at IS NOT NULL AS printed, o.draft_by IS NOT NULL AS draft
+       FROM order_lines ol JOIN orders o ON o.id = ol.order_id
+      WHERE o.deleted_at IS NULL AND (o.status = 'not_packed' OR (o.status = 'packed' AND ol.kind = 'bank'))
+      ORDER BY o.customer_name, o.id`,
+  ).all();
+  const promisedBy = {};
+  for (const l of promisedQ.results) (promisedBy[l.variety_id] ||= []).push(l);
   const group = (rows) => {
     const m = {};
     for (const r of rows) (m[r.variety_id] ||= []).push({ box_size: r.box_size, boxes: r.boxes });
@@ -76,7 +87,7 @@ export async function inventory(request, env) {
   const held = group(packed.results);
   const locked = group(lockedQ.results);
   return json({
-    inventory: results.map((r) => ({ ...r, bank_boxes: inYard[r.variety_id] || [], reserved_boxes: promised[r.variety_id] || [], held_boxes: held[r.variety_id] || [], locked_boxes: locked[r.variety_id] || [] })),
+    inventory: results.map((r) => ({ ...r, bank_boxes: inYard[r.variety_id] || [], reserved_boxes: promised[r.variety_id] || [], held_boxes: held[r.variety_id] || [], locked_boxes: locked[r.variety_id] || [], promised_lines: promisedBy[r.variety_id] || [] })),
   });
 }
 

@@ -491,3 +491,8 @@ body { overflow-x: clip; }
 .inv-list > tbody > tr.inv-row > td { border-bottom: 1px solid rgba(0, 0, 0, 0.11); }
 /* On a phone, use a little of the page margin so all six columns fit. */
 @media (max-width: 760px) { .table-scroll { margin: 0 -10px; max-width: none; } }
+/* Tappable numbers (inventory details: which orders a number comes from). */
+.link-btn { background: none; border: 0; padding: 2px 4px; font: inherit; font-weight: 700; color: #1a5fb4; text-decoration: underline; cursor: pointer; }
+.info-dialog .dialog-actions .btn:first-child { display: none; }
+.promised-list li { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: baseline; padding: 6px 0; border-bottom: 1px solid var(--line); }
+.promised-list .promised-n { margin-left: auto; font-weight: 700; }
