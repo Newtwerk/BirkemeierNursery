@@ -1,9 +1,9 @@
 // Inventory: what is physically in the yard right now, by variety.
-import { api } from '../api.js?v=a70eb0487d70';
-import { session } from '../session.js?v=a70eb0487d70';
-import { h, fmt, chip, toast, openDialog, field, newRequestId, textOn, boxesOf, formatWhen } from '../ui.js?v=a70eb0487d70';
-import { buildXlsx } from '../xlsx.js?v=a70eb0487d70';
-import { refresh, render } from '../app.js?v=a70eb0487d70';
+import { api } from '../api.js?v=e8a8f41b3192';
+import { session } from '../session.js?v=e8a8f41b3192';
+import { h, fmt, chip, toast, openDialog, field, newRequestId, textOn, boxesOf, formatWhen } from '../ui.js?v=e8a8f41b3192';
+import { buildXlsx } from '../xlsx.js?v=e8a8f41b3192';
+import { refresh, render } from '../app.js?v=e8a8f41b3192';
 
 const VIEW_KEY = 'nursery.inventoryView';
 
@@ -291,7 +291,7 @@ export function bankBySize(r) {
 // True when any box size has more promised than is in the yard.
 const bankShort = (r) => bankBySize(r).some((x) => x.avail < 0);
 
-// "−1 of 600, 1 of 500" when the variety has more than one box size (in the yard or
+// "600s: −1  500s: 1" when the variety has more than one box size (in the yard or
 // promised), otherwise one number. Every size is listed, even with 0, so the sizes
 // line up from column to column.
 const sizesOf = (r) => bankBySize(r).filter((x) => x.have || x.promised);
@@ -301,11 +301,12 @@ function perSize(r, key) {
     const n = list[0]?.[key] || 0;
     return h('span', { class: n < 0 ? 'neg' : '' }, fmt(n));
   }
-  return h('span', { class: 'per-size' }, list.map((x) => h('span', { class: x[key] < 0 ? 'neg' : '' }, `${fmt(x[key])} of ${fmt(x.size)}`)));
+  return h('span', { class: 'per-size' }, list.map((x) =>
+    h('span', { class: x[key] < 0 ? 'neg' : '' }, h('small', { class: 'size-label' }, `${fmt(x.size)}s:`), ` ${fmt(x[key])}`)));
 }
 const perSizeText = (r, key) => {
   const list = sizesOf(r);
-  return list.length <= 1 ? list[0]?.[key] || 0 : list.map((x) => `${x[key]} of ${x.size}`).join(', ');
+  return list.length <= 1 ? list[0]?.[key] || 0 : list.map((x) => `${x.size}s: ${x[key]}`).join(', ');
 };
 
 function listView(rows) {

@@ -477,3 +477,4 @@ body.scan-mode #topbar, body.scan-mode #alerts, body.scan-mode #nav { display: n
 .date-pick .btn { flex: none; }
 .enter-bar { display: flex; gap: 10px; align-items: center; margin: 8px 0 14px; }
 .enter-bar .btn.primary { flex: 1; }
+.per-size .size-label { font-weight: 500; color: var(--muted, #6b6b6b); margin-right: 1px; }
