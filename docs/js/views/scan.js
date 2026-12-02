@@ -1,0 +1,59 @@
+// The screen a box tag's QR code opens. No sign-in, nothing else on the website can be
+// reached from it, and it can only move this one order forward: Not Packed to Packed or
+// Delivered, Packed to Delivered. It can never undo a mark.
+import { api } from '../api.js?v=4a5b5dfe7db3';
+import { h, toast, openDialog } from '../ui.js?v=4a5b5dfe7db3';
+
+const LABEL = { not_packed: 'Not Packed', packed: 'Packed', delivered: 'Delivered' };
+const CLS = { not_packed: 'st-not', packed: 'st-packed', delivered: 'st-done' };
+const NEXT = { not_packed: ['packed', 'delivered'], packed: ['delivered'], delivered: [] };
+
+export async function scanTagView(token) {
+  const root = h('section', { class: 'scan-only' });
+  let order;
+  try {
+    ({ order } = await api.scanOrder(token));
+  } catch (err) {
+    root.append(h('div', { class: 'card' }, h('h1', {}, 'Box tag'), h('p', {}, err.message)));
+    return root;
+  }
+  const draw = () => {
+    const mark = async (status) => {
+      const ok = await openDialog({
+        title: `Mark ${LABEL[status]}?`,
+        body: h('p', {}, `${order.customer_name} will be marked ${LABEL[status]}. This can't be undone from a box tag.`),
+        confirmLabel: `Mark ${LABEL[status]}`,
+      });
+      if (!ok) return;
+      try {
+        ({ order } = await api.scanMark(token, status));
+        toast(`Marked ${LABEL[status]} ✓`);
+      } catch (err) {
+        toast(err.message, 'error');
+      }
+      draw();
+    };
+    const btn = (status) => {
+      const done = order.status === status || (status === 'packed' && order.status === 'delivered');
+      return h('button', {
+        class: `btn scan-btn ${done ? 'selected ' + CLS[status] : ''}`,
+        disabled: !NEXT[order.status].includes(status),
+        onclick: () => mark(status),
+      }, done ? `${LABEL[status]} ✓` : `Mark ${LABEL[status]}`);
+    };
+    const fmt = (n) => Number(n || 0).toLocaleString('en-US');
+    root.replaceChildren(
+      h('h1', { class: 'scan-name' }, order.customer_name),
+      h('div', { class: 'status-head' }, h('span', {}, 'Status now: '), h('span', { class: `badge ${CLS[order.status]}` }, LABEL[order.status])),
+      h('div', { class: 'scan-buttons' }, btn('packed'), btn('delivered')),
+      h('ul', { class: 'plain scan-lines' }, order.lines.map((l) =>
+        h('li', {},
+          h('span', { class: 'dot', style: { background: l.color_hex } }), ' ',
+          h('b', {}, l.name), ' ',
+          l.kind === 'bank' ? `${l.boxes} bank box${l.boxes === 1 ? '' : 'es'} of ${fmt(l.box_size)}` : `${fmt(l.trees)} trees`))),
+      h('p', { class: 'muted small' }, 'This screen can only mark this order Packed or Delivered.'),
+    );
+  };
+  draw();
+  return root;
+}

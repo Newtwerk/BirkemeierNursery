@@ -669,3 +669,29 @@ test('Orders without a printed box tag are listed only for Nancy', async () => {
   await call('Nancy', 'POST', `/api/orders/${o.body.id}/printed`, { printed: false });
   assert.equal(await listed('Trent'), false);
 });
+
+test('Box tag QR codes: no sign-in, forward-only Packed and Delivered', async () => {
+  const lines = [{ kind: 'tote', variety_id: 1, trees: 30 }];
+  const o = await call('Nancy', 'POST', '/api/orders', { request_id: rid(), customer_name: 'ScanFarm', lines });
+  const token = (await call('Nancy', 'GET', `/api/orders/${o.body.id}`)).body.order.scan_token;
+  assert.match(token, /^[0-9a-f]{32}$/);
+  const anon = (method, path, body) => fetch(`${BASE}${path}`, { method, headers: { 'content-type': 'application/json' }, body: body && JSON.stringify(body) })
+    .then(async (r) => ({ status: r.status, body: await r.json() }));
+  // A wrong or made-up code finds nothing.
+  assert.equal((await anon('GET', '/api/scan/' + '0'.repeat(32))).status, 404);
+  assert.equal((await anon('GET', `/api/scan/${o.body.id}`)).status, 404);
+  const seen = await anon('GET', `/api/scan/${token}`);
+  assert.equal(seen.body.order.customer_name, 'ScanFarm');
+  assert.equal(seen.body.order.status, 'not_packed');
+  assert.equal((await anon('POST', `/api/scan/${token}`, { status: 'packed' })).body.order.status, 'packed');
+  // Never backwards.
+  assert.equal((await anon('POST', `/api/scan/${token}`, { status: 'not_packed' })).status, 400);
+  assert.equal((await anon('POST', `/api/scan/${token}`, { status: 'packed' })).status, 400);
+  assert.equal((await anon('POST', `/api/scan/${token}`, { status: 'delivered' })).body.order.status, 'delivered');
+  assert.equal((await anon('POST', `/api/scan/${token}`, { status: 'packed' })).status, 400);
+  // History names the QR code, and it can't be used to sign in or seen in the people list.
+  const hist = (await call('Tyler', 'GET', '/api/changes?kind=orders')).body.rows.filter((r) => r.order_id === o.body.id);
+  assert.ok(hist.some((r) => r.employee_name === 'Box tag QR code'));
+  const boot = await (await fetch(`${BASE}/api/bootstrap`)).json();
+  assert.ok(!boot.employees.some((e) => e.name === 'Box tag QR code'));
+});

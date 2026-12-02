@@ -2,20 +2,22 @@
 // yard. The customer's name huge at the top, then each custom box variety in its
 // color with the number of trees, then the bank boxes. The text is made as large
 // as the page allows.
-import { session } from './session.js?v=ce5320d39ac6';
-import { h, fmt } from './ui.js?v=ce5320d39ac6';
-import { qrSvg } from './qr.js?v=ce5320d39ac6';
-import { canSharePdf, sharePdf } from './tag-pdf.js?v=ce5320d39ac6';
-import { toteCount } from './orders-common.js?v=ce5320d39ac6';
+import { session } from './session.js?v=4a5b5dfe7db3';
+import { h, fmt } from './ui.js?v=4a5b5dfe7db3';
+import { qrSvg } from './qr.js?v=4a5b5dfe7db3';
+import { canSharePdf, sharePdf } from './tag-pdf.js?v=4a5b5dfe7db3';
+import { toteCount } from './orders-common.js?v=4a5b5dfe7db3';
 
 // The tag's size in inches: a little inside US letter (8.5 by 11), so any printer's
 // margins fit around it.
 const PAGE_W = 7.4;
 const PAGE_H = 9.9;
 
-// The link in the tag's QR code: this website's address, opening the order's scan screen.
+// The link in the tag's QR code: a locked screen for this one order (no sign-in; it can
+// only mark the order Packed or Delivered). Uses the order's secret code, not its number.
 export function scanLink(order) {
-  return `${location.origin}${location.pathname}#/orders/${order.id}/scan`;
+  const token = order.tk || order.scan_token;
+  return token ? `${location.origin}${location.pathname}#/s/${token}` : `${location.origin}${location.pathname}#/orders/${order.id}/scan`;
 }
 
 // Everything the tag shows, so a tag can also be drawn from a link without signing in
@@ -27,6 +29,7 @@ export function tagData(order) {
   };
   return {
     id: order.id,
+    tk: order.scan_token,
     name: order.customer_name,
     totes: toteCount(order.lines).totes,
     bags: toteCount(order.lines).bagCount,

@@ -117,6 +117,9 @@ export async function getOrder(request, env, employee, params) {
   return json({ order: { ...order.results[0], lines: lines.results }, ledger: ledger.results, changes: changes.results });
 }
 
+// The secret code in the box tag's QR link (see scan.js).
+const newScanToken = () => [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, '0')).join('');
+
 // POST /api/orders — new orders always start as Not Packed, so no inventory changes yet.
 export async function createOrder(request, env, employee) {
   requireAny(employee, 'can_manage_orders');
@@ -134,8 +137,8 @@ export async function createOrder(request, env, employee) {
   try {
     await env.DB.batch([
       env.DB.prepare(
-        `INSERT INTO orders (customer_name, pickup_date, notes, created_by, request_id, draft_by) VALUES (?, ?, ?, ?, ?, ?)`,
-      ).bind(customer, pickup, notes, employee.id, rid, draft ? employee.id : null),
+        `INSERT INTO orders (customer_name, pickup_date, notes, created_by, request_id, draft_by, scan_token) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      ).bind(customer, pickup, notes, employee.id, rid, draft ? employee.id : null, newScanToken()),
       ...lines.map((l) =>
         env.DB.prepare(
           `INSERT INTO order_lines (order_id, kind, variety_id, boxes, box_size, trees) VALUES (${orderIdSql}, ?, ?, ?, ?, ?)`,

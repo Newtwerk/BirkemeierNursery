@@ -1,21 +1,22 @@
 // Starts the website: loads shared data, shows the sign-in screen or the
 // requested section, and draws the menu.
-import { api } from './api.js?v=ce5320d39ac6';
-import { session } from './session.js?v=ce5320d39ac6';
-import { h, errorBox, toast } from './ui.js?v=ce5320d39ac6';
-import { signInView } from './views/signin.js?v=ce5320d39ac6';
-import { packView } from './views/pack.js?v=ce5320d39ac6';
-import { inventoryView } from './views/inventory.js?v=ce5320d39ac6';
-import { ordersView } from './views/orders.js?v=ce5320d39ac6';
-import { orderView } from './views/order.js?v=ce5320d39ac6';
-import { historyView } from './views/history.js?v=ce5320d39ac6';
-import { adminView } from './views/admin.js?v=ce5320d39ac6';
-import { returnsView } from './views/returns.js?v=ce5320d39ac6';
-import { neededView } from './views/needed.js?v=ce5320d39ac6';
-import { homeView } from './views/home.js?v=ce5320d39ac6';
-import { voiceNotesView } from './views/voice-notes.js?v=ce5320d39ac6';
-import { inboxView } from './views/inbox.js?v=ce5320d39ac6';
-import { showTag, tagFromLink } from './box-tag.js?v=ce5320d39ac6';
+import { api } from './api.js?v=4a5b5dfe7db3';
+import { session } from './session.js?v=4a5b5dfe7db3';
+import { h, errorBox, toast } from './ui.js?v=4a5b5dfe7db3';
+import { signInView } from './views/signin.js?v=4a5b5dfe7db3';
+import { packView } from './views/pack.js?v=4a5b5dfe7db3';
+import { inventoryView } from './views/inventory.js?v=4a5b5dfe7db3';
+import { ordersView } from './views/orders.js?v=4a5b5dfe7db3';
+import { orderView } from './views/order.js?v=4a5b5dfe7db3';
+import { historyView } from './views/history.js?v=4a5b5dfe7db3';
+import { adminView } from './views/admin.js?v=4a5b5dfe7db3';
+import { returnsView } from './views/returns.js?v=4a5b5dfe7db3';
+import { neededView } from './views/needed.js?v=4a5b5dfe7db3';
+import { homeView } from './views/home.js?v=4a5b5dfe7db3';
+import { voiceNotesView } from './views/voice-notes.js?v=4a5b5dfe7db3';
+import { inboxView } from './views/inbox.js?v=4a5b5dfe7db3';
+import { scanTagView } from './views/scan.js?v=4a5b5dfe7db3';
+import { showTag, tagFromLink } from './box-tag.js?v=4a5b5dfe7db3';
 
 const app = document.getElementById('app');
 
@@ -99,6 +100,23 @@ export async function render({ keepScroll = false } = {}) {
       });
       return;
     }
+  }
+  // A box tag's QR code: its own locked screen, whoever is (or isn't) signed in.
+  document.body.classList.toggle('scan-mode', tag.parts[0] === 's' || (!session.employee && tag.parts[0] === 'orders' && tag.parts[2] === 'scan'));
+  if (tag.parts[0] === 's') {
+    document.getElementById('topbar').hidden = true;
+    document.getElementById('alerts').hidden = true;
+    const node = await scanTagView(tag.parts[1] || '');
+    if (myRender === renderCount) app.replaceChildren(node);
+    return;
+  }
+  // An older tag's QR code (made before the locked screen) never offers a sign-in.
+  if (!session.employee && tag.parts[0] === 'orders' && tag.parts[2] === 'scan') {
+    document.getElementById('topbar').hidden = true;
+    document.getElementById('alerts').hidden = true;
+    app.replaceChildren(h('div', { class: 'card scan-only' }, h('h1', {}, 'Old box tag'),
+      h('p', {}, 'This box tag was printed before the new QR codes. Ask the office to print a new tag for this order.')));
+    return;
   }
   if (!session.employee) {
     document.getElementById('topbar').hidden = true;

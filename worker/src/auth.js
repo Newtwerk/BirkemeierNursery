@@ -57,7 +57,7 @@ export async function identify(request, env) {
   const id = Number(request.headers.get('X-Employee-Id'));
   if (!Number.isInteger(id) || id <= 0) throw new HttpError(401, 'Please choose your name first.');
   const employee = await env.DB.prepare('SELECT * FROM employees WHERE id = ?').bind(id).first();
-  if (!employee || !employee.active) throw new HttpError(401, 'Please choose your name first.');
+  if (!employee || !employee.active || employee.is_system) throw new HttpError(401, 'Please choose your name first.');
   if (employee.is_admin && !(await validAdminPass(env, employee.id, request.headers.get('X-Admin-Token')))) {
     throw new HttpError(401, 'Please sign in again with your password.', 'password');
   }
