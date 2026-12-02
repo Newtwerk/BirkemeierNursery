@@ -1,21 +1,21 @@
 // Starts the website: loads shared data, shows the sign-in screen or the
 // requested section, and draws the menu.
-import { api } from './api.js?v=6b55908d84b2';
-import { session } from './session.js?v=6b55908d84b2';
-import { h, errorBox, toast } from './ui.js?v=6b55908d84b2';
-import { signInView } from './views/signin.js?v=6b55908d84b2';
-import { packView } from './views/pack.js?v=6b55908d84b2';
-import { inventoryView } from './views/inventory.js?v=6b55908d84b2';
-import { ordersView } from './views/orders.js?v=6b55908d84b2';
-import { orderView } from './views/order.js?v=6b55908d84b2';
-import { historyView } from './views/history.js?v=6b55908d84b2';
-import { adminView } from './views/admin.js?v=6b55908d84b2';
-import { returnsView } from './views/returns.js?v=6b55908d84b2';
-import { neededView } from './views/needed.js?v=6b55908d84b2';
-import { homeView } from './views/home.js?v=6b55908d84b2';
-import { voiceNotesView } from './views/voice-notes.js?v=6b55908d84b2';
-import { inboxView } from './views/inbox.js?v=6b55908d84b2';
-import { showTag, tagFromLink } from './box-tag.js?v=6b55908d84b2';
+import { api } from './api.js?v=5bafaa77f4bb';
+import { session } from './session.js?v=5bafaa77f4bb';
+import { h, errorBox, toast } from './ui.js?v=5bafaa77f4bb';
+import { signInView } from './views/signin.js?v=5bafaa77f4bb';
+import { packView } from './views/pack.js?v=5bafaa77f4bb';
+import { inventoryView } from './views/inventory.js?v=5bafaa77f4bb';
+import { ordersView } from './views/orders.js?v=5bafaa77f4bb';
+import { orderView } from './views/order.js?v=5bafaa77f4bb';
+import { historyView } from './views/history.js?v=5bafaa77f4bb';
+import { adminView } from './views/admin.js?v=5bafaa77f4bb';
+import { returnsView } from './views/returns.js?v=5bafaa77f4bb';
+import { neededView } from './views/needed.js?v=5bafaa77f4bb';
+import { homeView } from './views/home.js?v=5bafaa77f4bb';
+import { voiceNotesView } from './views/voice-notes.js?v=5bafaa77f4bb';
+import { inboxView } from './views/inbox.js?v=5bafaa77f4bb';
+import { showTag, tagFromLink } from './box-tag.js?v=5bafaa77f4bb';
 
 const app = document.getElementById('app');
 
@@ -84,7 +84,19 @@ export async function render({ keepScroll = false } = {}) {
     if (data) {
       if (document.querySelector('.tag-overlay')) return;
       app.replaceChildren();
-      showTag(data, () => go(session.employee ? `orders/${data.id}` : ''));
+      // Opened in Safari from the home-screen app: Close shuts this Safari tab (the app
+      // is still open behind it) instead of opening a second copy of the website here.
+      showTag(data, () => {
+        window.close();
+        setTimeout(() => {
+          document.querySelector('.tag-overlay')?.remove();
+          document.body.classList.remove('printing-tag');
+          app.replaceChildren(h('div', { class: 'card tag-done' },
+            h('h2', {}, 'Box tag closed'),
+            h('p', {}, 'Close this Safari tab and go back to the Birkemeier Nursery app on your home screen.'),
+            h('a', { class: 'btn', href: location.pathname + location.search + (session.employee ? `#/orders/${data.id}` : '#/') }, 'Or open the website here')));
+        }, 300);
+      });
       return;
     }
   }

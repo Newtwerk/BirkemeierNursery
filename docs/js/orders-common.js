@@ -1,6 +1,6 @@
 // Shared order wording, used by the order list and the order screen.
-import { session } from './session.js?v=6b55908d84b2';
-import { h, fmt, dot } from './ui.js?v=6b55908d84b2';
+import { session } from './session.js?v=5bafaa77f4bb';
+import { h, fmt, dot } from './ui.js?v=5bafaa77f4bb';
 
 export const STATUS = {
   not_packed: { label: 'Not Packed', cls: 'st-not' },

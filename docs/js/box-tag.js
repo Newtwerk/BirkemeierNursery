@@ -2,10 +2,10 @@
 // yard. The customer's name huge at the top, then each custom box variety in its
 // color with the number of trees, then the bank boxes. The text is made as large
 // as the page allows.
-import { session } from './session.js?v=6b55908d84b2';
-import { h, fmt } from './ui.js?v=6b55908d84b2';
-import { qrSvg } from './qr.js?v=6b55908d84b2';
-import { toteCount } from './orders-common.js?v=6b55908d84b2';
+import { session } from './session.js?v=5bafaa77f4bb';
+import { h, fmt } from './ui.js?v=5bafaa77f4bb';
+import { qrSvg } from './qr.js?v=5bafaa77f4bb';
+import { toteCount } from './orders-common.js?v=5bafaa77f4bb';
 
 // The tag's size in inches: a little inside US letter (8.5 by 11), so any printer's
 // margins fit around it.
@@ -90,8 +90,11 @@ export function fitTag(page) {
 
 // The iPhone home-screen app (and some other installed web apps) cannot print.
 const cannotPrint = () => navigator.standalone === true || window.matchMedia?.('(display-mode: standalone)').matches;
+// The link carries this version's stamp, so Safari loads the current website, not an old
+// copy from its cache.
+const VERSION = new URL(import.meta.url).searchParams.get('v') || '';
 const tagLink = (data) =>
-  `${location.origin}${location.pathname}#/tag?d=${encodeURIComponent(btoa(unescape(encodeURIComponent(JSON.stringify(data)))))}`;
+  `${location.origin}${location.pathname}${VERSION ? `?v=${VERSION}` : ''}#/tag?d=${encodeURIComponent(btoa(unescape(encodeURIComponent(JSON.stringify(data)))))}`;
 export function tagFromLink(param) {
   try {
     return JSON.parse(decodeURIComponent(escape(atob(param))));
@@ -111,9 +114,13 @@ export function printTag(order, onDone) {
         const back = () => {
           if (document.visibilityState !== 'visible') return;
           document.removeEventListener('visibilitychange', back);
+          window.removeEventListener('focus', back);
           onDone();
         };
-        setTimeout(() => document.addEventListener('visibilitychange', back), 500);
+        setTimeout(() => {
+          document.addEventListener('visibilitychange', back);
+          window.addEventListener('focus', back);
+        }, 500);
       }
       return;
     }

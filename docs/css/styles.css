@@ -461,3 +461,4 @@ dialog.dup-dialog h2 { color: #c0392b; }
 .inbox-list { list-style: none; padding: 0; margin: 0; }
 .inbox-list li { padding: 8px 10px; border-bottom: 1px solid var(--line); background: #fff; }
 .inbox-list li.new { background: #fdecea; border-left: 4px solid #c0392b; }
+.tag-done { max-width: 480px; margin: 40px auto; text-align: center; }

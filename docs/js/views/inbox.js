@@ -1,9 +1,9 @@
 // Notes tab (Nancy): new delivery notes, voice notes and tote returns, then the
 // order notes and changes other people made. Opening the tab clears the banner.
-import { api } from '../api.js?v=6b55908d84b2';
-import { h, toast, formatWhen, noTimes } from '../ui.js?v=6b55908d84b2';
-import { render } from '../app.js?v=6b55908d84b2';
-import { voicePlayer } from './home.js?v=6b55908d84b2';
+import { api } from '../api.js?v=5bafaa77f4bb';
+import { h, toast, formatWhen, noTimes } from '../ui.js?v=5bafaa77f4bb';
+import { render } from '../app.js?v=5bafaa77f4bb';
+import { voicePlayer } from './home.js?v=5bafaa77f4bb';
 
 export async function inboxView() {
   const [{ alerts = [], returns = [], voice = [] }, { changes }] = await Promise.all([api.deliveryAlerts(), api.inbox()]);
