@@ -1,14 +1,24 @@
 // One customer order: create, edit, change status, see its history.
-import { api } from '../api.js?v=4526492e0e87';
-import { session } from '../session.js?v=4526492e0e87';
-import { h, fill, fmt, chip, dot, toast, openDialog, field, formatPickup, varietySelect, newRequestId, formatWhen, signed, boxesOf, noTimes } from '../ui.js?v=4526492e0e87';
-import { STATUS, statusBadge, draftBadge, toteLine, packingBreakdown, splitBoxSize, varietyTotals } from '../orders-common.js?v=4526492e0e87';
-import { go, render } from '../app.js?v=4526492e0e87';
-import { boxState } from './inventory.js?v=4526492e0e87';
-import { printTag } from '../box-tag.js?v=4526492e0e87';
-import { planBoxes, planText, fillBoxes } from '../box-plan.js?v=4526492e0e87';
+import { api } from '../api.js?v=56b2df9dfc57';
+import { session } from '../session.js?v=56b2df9dfc57';
+import { h, fill, fmt, chip, dot, toast, openDialog, field, formatPickup, varietySelect, newRequestId, formatWhen, signed, boxesOf, noTimes } from '../ui.js?v=56b2df9dfc57';
+import { STATUS, statusBadge, draftBadge, toteLine, packingBreakdown, splitBoxSize, varietyTotals } from '../orders-common.js?v=56b2df9dfc57';
+import { go, render } from '../app.js?v=56b2df9dfc57';
+import { boxState } from './inventory.js?v=56b2df9dfc57';
+import { printTag } from '../box-tag.js?v=56b2df9dfc57';
+import { planBoxes, planText, fillBoxes, fitBoxes } from '../box-plan.js?v=56b2df9dfc57';
 
 const isOut = (kind, status) => (kind === 'tote' ? status !== 'not_packed' : status === 'delivered');
+
+// [[varietyId, trees]] for lines or form rows, one entry per variety, in first-seen order.
+function treeTotals(rows) {
+  const m = new Map();
+  for (const r of rows) {
+    const n = Number(r.trees) || 0;
+    if (r.variety_id && n > 0) m.set(r.variety_id, (m.get(r.variety_id) || 0) + n);
+  }
+  return [...m];
+}
 
 const ymd = (y, m, d) => `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -73,6 +83,53 @@ export async function orderView(idParam, { scan = false } = {}) {
     banks: (order?.lines || []).filter((l) => l.kind === 'bank').map((l) => ({ ...l })),
     draft: !!session.employee?.drafts_first,
   };
+  // Until the box tag is printed (and before packing), an order is just trees of each
+  // variety. The site picks the bank boxes (500s, 400s…) from what's free in the yard,
+  // and that mix is locked in when the tag is printed.
+  const isFlexible = () => !order || (!order.tag_printed_at && order.status === 'not_packed');
+  form.trees = treeTotals(order?.lines || []).map(([variety_id, trees]) => ({ variety_id, trees }));
+  if (isNew) form.trees.push({ variety_id: null, trees: '' });
+  // The form's lines again from the saved order (when it switches between trees and
+  // locked-in boxes).
+  const syncForm = () => {
+    if (dirty || !order) return;
+    form.totes = order.lines.filter((l) => l.kind === 'tote').map((l) => ({ ...l }));
+    form.banks = order.lines.filter((l) => l.kind === 'bank').map((l) => ({ ...l }));
+    form.trees = treeTotals(order.lines).map(([variety_id, trees]) => ({ variety_id, trees }));
+  };
+  // Bank boxes free for this order: in the yard, minus those locked to printed or
+  // packed orders.
+  const stockFor = (vid) => {
+    const row = inv?.inventory.find((r) => r.variety_id === vid);
+    const variety = session.variety(vid);
+    if (!row || !variety) return [];
+    const locked = row.locked_boxes || [];
+    return boxState({ ...row, variety }).boxes.map((b) => ({
+      box_size: b.box_size,
+      boxes: Math.max(0, b.boxes - (locked.find((x) => x.box_size === b.box_size)?.boxes || 0)),
+    }));
+  };
+  // Order lines for trees of each variety: bank boxes from the yard, the rest custom.
+  function planLines(rows) {
+    const lines = [];
+    for (const [vid, trees] of treeTotals(rows)) {
+      const fit = fitBoxes(trees, stockFor(vid), splitBoxSize(session.variety(vid)));
+      for (const b of fit.boxes) lines.push({ kind: 'bank', variety_id: vid, boxes: b.boxes, box_size: b.box_size, trees: b.boxes * b.box_size, short: b.short });
+      if (fit.custom) lines.push({ kind: 'tote', variety_id: vid, trees: fit.custom });
+    }
+    return lines;
+  }
+  const lineKey = (lines) => lines.map((l) => `${l.kind}|${l.variety_id}|${l.kind === 'bank' ? `${l.boxes}|${l.box_size}` : l.trees}`).sort().join(';');
+  const toSend = (lines) => lines.map((l) => (l.kind === 'bank'
+    ? { kind: 'bank', variety_id: l.variety_id, boxes: l.boxes, box_size: l.box_size }
+    : { kind: 'tote', variety_id: l.variety_id, trees: l.trees }));
+  // The order's saved lines with the box mix picked again from the yard right now, or
+  // null when nothing would change (or the mix is already locked in).
+  const freshLines = () => {
+    if (!order || !isFlexible()) return null;
+    const lines = planLines(order.lines);
+    return lineKey(lines) === lineKey(order.lines) ? null : lines;
+  };
   if (isNew) {
     form.totes.push({ variety_id: null, trees: '' });
     form.banks.push({ variety_id: null, boxes: '', box_size: null });
@@ -86,7 +143,7 @@ export async function orderView(idParam, { scan = false } = {}) {
   // Total trees of each variety, shown at the top of the order.
   const totalsBox = h('div', { class: 'order-totals' });
   const sizeOf = (b) => Number(b.box_size) || session.variety(b.variety_id)?.standard_box_size || 0;
-  const totalLines = () => [
+  const totalLines = () => isFlexible() ? form.trees.filter((t) => t.variety_id).map((t) => ({ variety_id: t.variety_id, trees: Number(t.trees) || 0 })) : [
     ...form.totes.filter((t) => t.variety_id).map((t) => ({ variety_id: t.variety_id, trees: Number(t.trees) || 0 })),
     ...form.banks.filter((b) => b.variety_id).map((b) => ({ variety_id: b.variety_id, trees: (Number(b.boxes) || 0) * sizeOf(b) })),
   ];
@@ -101,11 +158,31 @@ export async function orderView(idParam, { scan = false } = {}) {
       dot(v), h('span', { class: 'lc-name' }, v?.name || 'Pick a variety'), h('span', { class: 'lc-amt' }, text), h('span', { class: 'lc-edit' }, 'Edit'));
   }
   const doneBtn = (l) => h('button', { class: 'btn small', title: 'Close', onclick: () => { openLines.delete(l); draw(); } }, 'Done');
-  const formLines = () => [
+  const formLines = () => isFlexible() ? planLines(form.trees) : [
     ...form.totes.map((t) => ({ kind: 'tote', variety_id: t.variety_id, trees: t.trees })),
     ...form.banks.map((b) => ({ kind: 'bank', boxes: b.boxes })),
   ];
-  const updateTotes = () => (updateTotals(), toteBox.replaceChildren(toteLine(formLines()) || h('span', { class: 'muted' }, 'Total tote boxes: 0'), packingBreakdown(formLines()) || ''));
+  const updateTotes = () => {
+    updateTotals();
+    const lines = formLines();
+    toteBox.replaceChildren(toteLine(lines) || h('span', { class: 'muted' }, 'Total tote boxes: 0'), isFlexible() ? boxMix(lines) : '', packingBreakdown(lines) || '');
+  };
+  // Which bank boxes the site picked, one line per variety.
+  function boxMix(lines) {
+    const banks = lines.filter((l) => l.kind === 'bank');
+    if (!banks.length) return '';
+    const byVar = new Map();
+    for (const l of banks) byVar.set(l.variety_id, [...(byVar.get(l.variety_id) || []), l]);
+    const short = banks.reduce((n, l) => n + (l.short || 0), 0);
+    return h('div', { class: 'pack-plan' },
+      h('b', {}, 'Bank boxes picked from the yard'),
+      h('ul', { class: 'plain' }, [...byVar].map(([vid, ls]) => {
+        const v = session.variety(vid);
+        return h('li', {}, dot(v), h('b', {}, ` ${v?.name || ''}: `), ls.map((l) => boxesOf(l.boxes, l.box_size)).join(' and '));
+      })),
+      short > 0 && h('p', { class: 'warn small' }, `${short} of these ${short === 1 ? 'box isn’t' : 'boxes aren’t'} in the yard yet (counted as standard boxes still to pack).`),
+      h('p', { class: 'muted small' }, 'Picked again from the yard each time the order is saved, until the box tag is printed.'));
+  }
 
   // On a saved order, an "Enter change" button shows up right under whatever was just
   // changed, and saves the order when tapped. (A new order keeps its Create button.)
@@ -132,6 +209,14 @@ export async function orderView(idParam, { scan = false } = {}) {
   };
 
   function collectLines() {
+    if (isFlexible()) {
+      for (const t of form.trees) {
+        if (!t.variety_id && !t.trees) continue;
+        if (!t.variety_id) throw new Error('Choose a variety for every line.');
+        if (!(Number(t.trees) > 0)) throw new Error('Enter the number of trees for every line.');
+      }
+      return toSend(planLines(form.trees));
+    }
     const lines = [];
     for (const t of form.totes) {
       if (!t.variety_id && !t.trees) continue;
@@ -217,10 +302,10 @@ export async function orderView(idParam, { scan = false } = {}) {
   // When custom box trees leave the yard and the opened boxes don't have enough left,
   // bank boxes get opened. Show which ones (the suggested mix), and let the person pick
   // a single size instead if that's what was actually brought to the shed.
-  async function boxSizeQuestions(to) {
+  async function boxSizeQuestions(to, lines = order.lines) {
     if (isOut('tote', order.status) || !isOut('tote', to)) return [];
     const totes = new Map();
-    for (const l of order.lines.filter((x) => x.kind === 'tote')) totes.set(l.variety_id, (totes.get(l.variety_id) || 0) + l.trees);
+    for (const l of lines.filter((x) => x.kind === 'tote')) totes.set(l.variety_id, (totes.get(l.variety_id) || 0) + l.trees);
     if (!totes.size) return [];
     const { inventory } = await api.inventory();
     const questions = [];
@@ -246,9 +331,11 @@ export async function orderView(idParam, { scan = false } = {}) {
   }
 
   async function changeStatus(to) {
+    const fresh = to !== order.status ? freshLines() : null;
+    const lines = fresh || order.lines;
     let questions = [];
     try {
-      questions = await boxSizeQuestions(to);
+      questions = await boxSizeQuestions(to, lines);
     } catch (err) {
       return toast(err.message, 'error');
     }
@@ -258,7 +345,7 @@ export async function orderView(idParam, { scan = false } = {}) {
     const ok = await openDialog({
       title: `Mark ${order.customer_name} as ${STATUS[to].label}?`,
       body: [
-        h('ul', { class: 'effects' }, statusEffect(order.lines, order.status, to).map((t) => h('li', {}, t))),
+        h('ul', { class: 'effects' }, statusEffect(lines, order.status, to).map((t) => h('li', {}, t))),
         questions.map((q) => q.node),
         deliveryBox && field('Delivery notes (optional)', deliveryBox),
       ],
@@ -268,6 +355,8 @@ export async function orderView(idParam, { scan = false } = {}) {
         for (const q of questions) open_box_sizes[q.varietyId] = q.value();
         return api.updateOrder(order.id, {
           version: order.version, status: to, open_box_sizes,
+          // Packing an order that wasn't printed locks in today's box mix.
+          ...(fresh ? { lines: toSend(fresh) } : {}),
           ...(deliveryBox ? { delivery_notes: deliveryBox.value } : {}),
         });
       },
@@ -313,6 +402,42 @@ export async function orderView(idParam, { scan = false } = {}) {
     markDirty();
     draw();
     toast(`Moved ${fmt(boxes * size)} ${v.name} trees into ${boxesOf(boxes, size)} (bank boxes).` + (rest ? ` ${fmt(rest)} trees stay in the custom box.` : ''));
+  }
+
+  // Before printing: one line per variety, just the number of trees.
+  function treeRow(t, i) {
+    if (!isOpen(t, t.trees)) return compactRow(t, `${fmt(Number(t.trees))} trees`);
+    const swatch = dot(session.variety(t.variety_id));
+    return h(
+      'div',
+      { class: 'line-row' },
+      swatch,
+      varietySelect(t.variety_id, {
+        includeInactiveId: t.variety_id,
+        onchange: (e) => {
+          t.variety_id = Number(e.target.value) || null;
+          swatch.style.background = session.variety(t.variety_id)?.color_hex || '#ccc';
+          markDirty();
+        },
+      }, session.varieties),
+      h('input', {
+        type: 'number', inputMode: 'numeric', min: 1, placeholder: 'Trees', value: t.trees, class: 'qty', enterKeyHint: 'done',
+        oninput: (e) => { t.trees = e.target.value; markDirty(); },
+        onkeydown: (e) => { if (e.key === 'Enter') { e.preventDefault(); e.target.blur(); } },
+      }),
+      h('span', { class: 'unit' }, 'trees'),
+      h('button', { class: 'btn small ghost', title: 'Remove line', onclick: () => { form.trees.splice(i, 1); markDirty(); draw(); } }, 'Remove'),
+      t.variety_id && Number(t.trees) > 0 && doneBtn(t),
+    );
+  }
+
+  function treeSection() {
+    return [
+      h('h3', {}, 'Trees'),
+      h('p', { class: 'muted small' }, 'Enter how many trees of each variety the customer wants. The site picks the bank boxes from the yard, and locks them in when the box tag is printed.'),
+      form.trees.map(treeRow),
+      h('button', { class: 'btn small', onclick: () => { form.trees.push({ variety_id: null, trees: '' }); draw(); } }, '+ Add another variety'),
+    ];
   }
 
   function toteRow(t, i) {
@@ -427,15 +552,19 @@ export async function orderView(idParam, { scan = false } = {}) {
       field('Customer name', h('input', { type: 'text', required: true, value: form.customer_name, maxLength: 120, oninput: (e) => { form.customer_name = e.target.value; markDirty(); } })),
       pickupFields(),
 
-      h('h3', {}, 'Custom trees'),
-      h('p', { class: 'muted small' }, 'Tap a line to change it. Custom trees leave yard inventory when the order is marked Packed.'),
-      form.totes.map(toteRow),
-      h('button', { class: 'btn small', onclick: () => { form.totes.push({ variety_id: null, trees: '' }); draw(); } }, '+ Add another variety'),
+      isFlexible() ? treeSection() : [
+        order.status === 'not_packed' &&
+          h('p', { class: 'muted small' }, 'The bank boxes were locked in when the box tag was printed. To let the site pick them again, move the order back to Not Printed.'),
+        h('h3', {}, 'Custom trees'),
+        h('p', { class: 'muted small' }, 'Tap a line to change it. Custom trees leave yard inventory when the order is marked Packed.'),
+        form.totes.map(toteRow),
+        h('button', { class: 'btn small', onclick: () => { form.totes.push({ variety_id: null, trees: '' }); draw(); } }, '+ Add another variety'),
 
-      h('h3', {}, 'Bank boxes'),
-      h('p', { class: 'muted small' }, 'Boxes already in the yard. They stay in inventory until the order is marked Delivered.'),
-      form.banks.map(bankRow),
-      h('button', { class: 'btn small', onclick: () => { form.banks.push({ variety_id: null, boxes: '', box_size: null }); draw(); } }, '+ Add another variety'),
+        h('h3', {}, 'Bank boxes'),
+        h('p', { class: 'muted small' }, 'Boxes already in the yard. They stay in inventory until the order is marked Delivered.'),
+        form.banks.map(bankRow),
+        h('button', { class: 'btn small', onclick: () => { form.banks.push({ variety_id: null, boxes: '', box_size: null }); draw(); } }, '+ Add another variety'),
+      ],
       (updateTotes(), toteBox),
 
       field('Notes (optional)', h('textarea', { rows: 2, maxLength: 1000, value: form.notes, oninput: (e) => { form.notes = e.target.value; markDirty(); } })),
@@ -527,14 +656,29 @@ export async function orderView(idParam, { scan = false } = {}) {
   // tag was printed. A draft goes to everyone at that moment.
   function printAndMark() {
     if (dirty) return toast('Tap Enter change first.', 'error');
-    printTag(order, askPrinted);
+    // Lock in the bank boxes picked from the yard right now: the tag shows them, and
+    // the order is saved with them (after the print has started, so the iPhone's Share
+    // sheet still opens).
+    const fresh = freshLines();
+    printTag(fresh ? { ...order, lines: fresh } : order, askPrinted);
+    let chain = Promise.resolve();
+    if (fresh) {
+      chain = api.updateOrder(order.id, { version: order.version, lines: toSend(fresh) }).then((res) => {
+        order.lines = fresh;
+        order.version = res.version;
+        syncForm();
+      });
+    }
     if (order.draft_by) {
-      api.shareDrafts({ id: order.id }).then(() => {
+      chain = chain.then(() => api.shareDrafts({ id: order.id })).then(() => {
         order.draft_by = null;
         toast('Sent to everyone');
-        draw();
-      }).catch((err) => toast(err.message, 'error'));
+      });
     }
+    if (!fresh && !order.draft_by) return;
+    // Sharing changes the order's version too: fetch it so later edits save cleanly.
+    chain.then(() => api.order(order.id)).then((d) => { order.version = d.order.version; draw(); })
+      .catch((err) => toast(err.message, 'error'));
   }
 
   // Back from the box tag: offer to move the order to Printed.
@@ -551,6 +695,13 @@ export async function orderView(idParam, { scan = false } = {}) {
 
   async function setPrinted(printed) {
     try {
+      // Marking Printed by hand also locks in today's box mix.
+      const fresh = printed ? freshLines() : null;
+      if (fresh) {
+        const saved = await api.updateOrder(order.id, { version: order.version, lines: toSend(fresh) });
+        order.lines = fresh;
+        order.version = saved.version;
+      }
       const res = await api.tagPrinted(order.id, printed);
       order.tag_printed_at = res.tag_printed_at;
       if (res.shared) order.draft_by = null;
@@ -558,6 +709,7 @@ export async function orderView(idParam, { scan = false } = {}) {
     } catch (err) {
       toast(err.message, 'error');
     }
+    syncForm();
     draw();
   }
 
@@ -621,6 +773,8 @@ export async function orderView(idParam, { scan = false } = {}) {
   // size can't stand in. Only for orders not delivered yet (they hold their boxes).
   function bankWarning() {
     if (!order || !inv || order.status === 'delivered') return null;
+    // Not printed yet: the boxes get picked again from the yard (shortages show there).
+    if (isFlexible()) return null;
     const need = new Map();
     for (const l of order.lines.filter((l) => l.kind === 'bank')) {
       const key = `${l.variety_id}:${l.box_size}`;

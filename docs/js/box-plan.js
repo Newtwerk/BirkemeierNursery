@@ -66,3 +66,45 @@ export function fillBoxes(trees, stock) {
   walk(0, 0, 0);
   return { boxes: sizes.map((s, i) => ({ box_size: s.box_size, boxes: best.pick[i] })).filter((b) => b.boxes > 0), trees: best.sum };
 }
+
+// The bank boxes for an order of `trees` trees of one variety, picked from the boxes
+// free in the yard (stock: [{ box_size, boxes }]): the mix that leaves the fewest trees
+// for a custom tote or bags, then the fewest boxes, then the bigger boxes. Example:
+// 1,300 trees with 500s and 400s gives 1 box of 500 and 2 boxes of 400.
+// When the yard doesn't have enough boxes, the rest is counted in boxes of the standard
+// size (500, or 600 for Wepster) that still need packing ("short").
+// Returns { boxes: [{ box_size, boxes, short }], custom }.
+export function fitBoxes(trees, stock, standard) {
+  const sizes = stock.filter((s) => s.boxes > 0 && s.box_size > 0).sort((a, b) => b.box_size - a.box_size);
+  const pick = sizes.map(() => 0);
+  let best = { left: trees, count: 0, pick: [...pick] };
+  let tries = 0;
+  const walk = (i, sum, count) => {
+    if (tries > 200000) return;
+    if (i === sizes.length) {
+      tries += 1;
+      const left = trees - sum;
+      if (left < best.left || (left === best.left && count < best.count)) best = { left, count, pick: [...pick] };
+      return;
+    }
+    const max = Math.min(sizes[i].boxes, Math.floor((trees - sum) / sizes[i].box_size));
+    for (let k = max; k >= 0; k--) {
+      pick[i] = k;
+      walk(i + 1, sum + k * sizes[i].box_size, count + k);
+    }
+    pick[i] = 0;
+  };
+  walk(0, 0, 0);
+  const boxes = new Map();
+  sizes.forEach((s, i) => { if (best.pick[i]) boxes.set(s.box_size, { box_size: s.box_size, boxes: best.pick[i], short: 0 }); });
+  let custom = best.left;
+  const extra = standard > 0 ? Math.floor(custom / standard) : 0;
+  if (extra) {
+    const b = boxes.get(standard) || { box_size: standard, boxes: 0, short: 0 };
+    b.boxes += extra;
+    b.short += extra;
+    boxes.set(standard, b);
+    custom -= extra * standard;
+  }
+  return { boxes: [...boxes.values()].sort((a, b) => b.box_size - a.box_size), custom };
+}

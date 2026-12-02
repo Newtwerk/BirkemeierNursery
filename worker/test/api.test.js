@@ -698,6 +698,15 @@ test('Box tag QR codes: no sign-in, forward-only Packed and Delivered', async ()
   assert.ok(!boot.employees.some((e) => e.name === 'Box tag QR code'));
 });
 
+test('Bank boxes are locked in once the box tag is printed', async () => {
+  const lockedYork = async () => ((await call('Nancy', 'GET', '/api/inventory')).body.inventory.find((r) => r.variety_id === ids.York).locked_boxes);
+  const before = (await lockedYork()).find((b) => b.box_size === 400)?.boxes || 0;
+  const o = await call('Nancy', 'POST', '/api/orders', { request_id: rid(), customer_name: 'LockFarm', lines: [{ kind: 'bank', variety_id: ids.York, boxes: 3, box_size: 400 }] });
+  assert.equal((await lockedYork()).find((b) => b.box_size === 400)?.boxes || 0, before);
+  await call('Nancy', 'POST', `/api/orders/${o.body.id}/printed`, { printed: true });
+  assert.equal((await lockedYork()).find((b) => b.box_size === 400)?.boxes || 0, before + 3);
+});
+
 test('Pickup can be a range of days with a note', async () => {
   const lines = [{ kind: 'tote', variety_id: 1, trees: 20 }];
   const o = await call('Nancy', 'POST', '/api/orders', { request_id: rid(), customer_name: 'RangeFarm', lines, pickup_date: '2026-12-10', pickup_end: '2026-12-12', pickup_note: 'Call first' });
