@@ -1,12 +1,12 @@
 // One customer order: create, edit, change status, see its history.
-import { api } from '../api.js?v=2f3e0a353e19';
-import { session } from '../session.js?v=2f3e0a353e19';
-import { h, fill, fmt, chip, dot, toast, openDialog, field, formatPickup, varietySelect, newRequestId, formatWhen, signed, boxesOf, noTimes } from '../ui.js?v=2f3e0a353e19';
-import { STATUS, statusBadge, draftBadge, toteLine, packingBreakdown, splitBoxSize, varietyTotals } from '../orders-common.js?v=2f3e0a353e19';
-import { go, render } from '../app.js?v=2f3e0a353e19';
-import { boxState } from './inventory.js?v=2f3e0a353e19';
-import { printTag } from '../box-tag.js?v=2f3e0a353e19';
-import { planBoxes, planText, fillBoxes } from '../box-plan.js?v=2f3e0a353e19';
+import { api } from '../api.js?v=c6fb14b0f51d';
+import { session } from '../session.js?v=c6fb14b0f51d';
+import { h, fill, fmt, chip, dot, toast, openDialog, field, formatPickup, varietySelect, newRequestId, formatWhen, signed, boxesOf, noTimes } from '../ui.js?v=c6fb14b0f51d';
+import { STATUS, statusBadge, draftBadge, toteLine, packingBreakdown, splitBoxSize, varietyTotals } from '../orders-common.js?v=c6fb14b0f51d';
+import { go, render } from '../app.js?v=c6fb14b0f51d';
+import { boxState } from './inventory.js?v=c6fb14b0f51d';
+import { printTag } from '../box-tag.js?v=c6fb14b0f51d';
+import { planBoxes, planText, fillBoxes } from '../box-plan.js?v=c6fb14b0f51d';
 
 const isOut = (kind, status) => (kind === 'tote' ? status !== 'not_packed' : status === 'delivered');
 
@@ -107,13 +107,28 @@ export async function orderView(idParam, { scan = false } = {}) {
   ];
   const updateTotes = () => (updateTotals(), toteBox.replaceChildren(toteLine(formLines()) || h('span', { class: 'muted' }, 'Total tote boxes: 0'), packingBreakdown(formLines()) || ''));
 
+  // On a saved order, an "Enter change" button shows up right under whatever was just
+  // changed, and saves the order when tapped. (A new order keeps its Create button.)
+  const enterBar = h('div', { class: 'enter-bar' },
+    h('button', { class: 'btn primary', id: 'save-order', onclick: () => save() }, 'Enter change'),
+    h('button', { class: 'btn ghost', onclick: () => { dirty = false; render(); } }, 'Undo'));
+  const placeEnter = (target) => {
+    if (isNew || !dirty) return;
+    const anchor = target?.closest?.('.line-row, .check-line, .field');
+    // Leave it where it is if it's already there: moving it as a field loses focus would
+    // swallow the tap on it.
+    if (anchor && anchor.isConnected) { if (anchor.nextElementSibling !== enterBar) anchor.after(enterBar); }
+    else if (!enterBar.isConnected) toteBox.after(enterBar);
+  };
+
   const markDirty = () => {
     updateTotes();
     dirty = true;
+    placeEnter();
     createRequestId = null;
     root.querySelectorAll('.status-btn').forEach((b) => (b.disabled = true));
     const note = root.querySelector('#status-note');
-    if (note) note.textContent = 'Save your changes before changing the status.';
+    if (note) note.textContent = 'Tap Enter change before changing the status.';
   };
 
   function collectLines() {
@@ -166,7 +181,7 @@ export async function orderView(idParam, { scan = false } = {}) {
     } finally {
       saving = false;
       btn.disabled = false;
-      btn.textContent = isNew ? 'Create order' : 'Save changes';
+      btn.textContent = isNew ? 'Create order' : 'Enter change';
     }
   }
 
@@ -403,7 +418,12 @@ export async function orderView(idParam, { scan = false } = {}) {
   function editForm() {
     return h(
       'div',
-      { class: 'card' },
+      {
+        class: 'card',
+        oninput: (e) => placeEnter(e.target),
+        onchange: (e) => placeEnter(e.target),
+        onclick: (e) => { if (e.target.closest('.date-pick button')) placeEnter(e.target); },
+      },
       field('Customer name', h('input', { type: 'text', required: true, value: form.customer_name, maxLength: 120, oninput: (e) => { form.customer_name = e.target.value; markDirty(); } })),
       pickupFields(),
 
@@ -425,8 +445,8 @@ export async function orderView(idParam, { scan = false } = {}) {
           'Draft: only you see it until you print the box tag'),
       order && order.status !== 'not_packed' &&
         h('p', { class: 'warn small' }, `This order is already ${STATUS[order.status].label}. If you change its contents, inventory will be adjusted to match and the change recorded in History.`),
-      h('div', { class: 'form-actions' },
-        h('button', { class: 'btn primary', id: 'save-order', onclick: save }, isNew ? 'Create order' : 'Save changes'),
+      isNew && h('div', { class: 'form-actions' },
+        h('button', { class: 'btn primary', id: 'save-order', onclick: save }, 'Create order'),
         h('a', { class: 'btn', href: '#/orders' }, 'Cancel'),
       ),
     );
@@ -452,7 +472,7 @@ export async function orderView(idParam, { scan = false } = {}) {
   }
 
   async function shareDraft(e) {
-    if (dirty) return toast('Save your changes first.', 'error');
+    if (dirty) return toast('Tap Enter change first.', 'error');
     e.target.disabled = true;
     try {
       await api.shareDrafts({ id: order.id });
@@ -506,7 +526,7 @@ export async function orderView(idParam, { scan = false } = {}) {
   // Opens the tag to print (right away, so the phone allows it), then records that the
   // tag was printed. A draft goes to everyone at that moment.
   function printAndMark() {
-    if (dirty) return toast('Save your changes first.', 'error');
+    if (dirty) return toast('Tap Enter change first.', 'error');
     printTag(order, askPrinted);
     if (order.draft_by) {
       api.shareDrafts({ id: order.id }).then(() => {

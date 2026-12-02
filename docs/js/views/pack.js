@@ -1,9 +1,9 @@
 // Pack Trees: the screen used on phones in the packing shed.
 // Choose variety → box size → number of boxes → Save. Everything else is automatic.
-import { api } from '../api.js?v=2f3e0a353e19';
-import { session } from '../session.js?v=2f3e0a353e19';
-import { h, fill, fmt, chip, textOn, toast, formatWhen, newRequestId, openDialog, boxesOf } from '../ui.js?v=2f3e0a353e19';
-import { wantsCheer, showCheer } from '../cheer.js?v=2f3e0a353e19';
+import { api } from '../api.js?v=c6fb14b0f51d';
+import { session } from '../session.js?v=c6fb14b0f51d';
+import { h, fill, fmt, chip, textOn, toast, formatWhen, newRequestId, openDialog, boxesOf } from '../ui.js?v=c6fb14b0f51d';
+import { wantsCheer, showCheer } from '../cheer.js?v=c6fb14b0f51d';
 
 // "Today" on this phone, as YYYY-MM-DD (pickup dates are saved that way).
 function localToday() {

@@ -1,9 +1,9 @@
 // All voice notes for Nancy, newest first, each with a player.
-import { api } from '../api.js?v=2f3e0a353e19';
-import { session } from '../session.js?v=2f3e0a353e19';
-import { h, toast, formatWhen } from '../ui.js?v=2f3e0a353e19';
-import { render } from '../app.js?v=2f3e0a353e19';
-import { voicePlayer } from './home.js?v=2f3e0a353e19';
+import { api } from '../api.js?v=c6fb14b0f51d';
+import { session } from '../session.js?v=c6fb14b0f51d';
+import { h, toast, formatWhen } from '../ui.js?v=c6fb14b0f51d';
+import { render } from '../app.js?v=c6fb14b0f51d';
+import { voicePlayer } from './home.js?v=c6fb14b0f51d';
 
 export async function voiceNotesView() {
   const { notes } = await api.voiceNotes();
