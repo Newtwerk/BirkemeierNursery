@@ -1,9 +1,9 @@
 // Customer Orders: the list.
-import { api } from '../api.js?v=c6fb14b0f51d';
-import { session } from '../session.js?v=c6fb14b0f51d';
-import { h, formatDate, formatPickup, toast } from '../ui.js?v=c6fb14b0f51d';
-import { render } from '../app.js?v=c6fb14b0f51d';
-import { statusBadge, draftBadge, varietyTotals, toteLine } from '../orders-common.js?v=c6fb14b0f51d';
+import { api } from '../api.js?v=4526492e0e87';
+import { session } from '../session.js?v=4526492e0e87';
+import { h, formatDate, formatPickup, toast } from '../ui.js?v=4526492e0e87';
+import { render } from '../app.js?v=4526492e0e87';
+import { statusBadge, draftBadge, varietyTotals, toteLine } from '../orders-common.js?v=4526492e0e87';
 
 // "Not Printed" / "Printed": not packed yet, by whether the box tag was printed (set on the order).
 const FILTERS = [
@@ -48,12 +48,18 @@ export async function ordersView(params) {
   if (active[0] === 'delivered') shown.sort((a, b) => (b.delivery_notes_unseen || 0) - (a.delivery_notes_unseen || 0));
   // Sort chosen by the person (kept in the address so it stays when switching tabs).
   // Order size is only used to put the list in order; it is never shown as a number.
-  const sort = SORTS.find(([key]) => key === params.sort) || SORTS[0];
+  // The last sort each person picked is remembered on their phone and used when the
+  // address doesn't name one.
+  const sortKey = `orders-sort-${session.employee?.id || ''}`;
+  let saved = null;
+  try { saved = localStorage.getItem(sortKey); } catch {}
+  const sort = SORTS.find(([key]) => key === (params.sort || saved)) || SORTS[0];
   if (sort[2]) shown.sort(sort[2]);
   const link = (show, q = params.q) =>
     `#/orders?show=${show}${q ? `&q=${encodeURIComponent(q)}` : ''}${sort[0] !== 'default' ? `&sort=${sort[0]}` : ''}`;
   const sortBox = h('select', { class: 'sort-select', 'aria-label': 'Sort orders', onchange: (e) => {
     const key = e.target.value;
+    try { localStorage.setItem(sortKey, key); } catch {}
     location.hash = `#/orders?show=${active[0]}${params.q ? `&q=${encodeURIComponent(params.q)}` : ''}${key !== 'default' ? `&sort=${key}` : ''}`;
   } }, SORTS.map(([key, label]) => h('option', { value: key, selected: key === sort[0] }, label)));
   // Red count on the Delivered tab for the people who get delivery alerts (Nancy).
