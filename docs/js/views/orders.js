@@ -1,9 +1,9 @@
 // Customer Orders: the list.
-import { api } from '../api.js?v=56b2df9dfc57';
-import { session } from '../session.js?v=56b2df9dfc57';
-import { h, formatDate, formatPickup, toast } from '../ui.js?v=56b2df9dfc57';
-import { render } from '../app.js?v=56b2df9dfc57';
-import { statusBadge, draftBadge, varietyTotals, toteLine } from '../orders-common.js?v=56b2df9dfc57';
+import { api } from '../api.js?v=c79c5f51b17c';
+import { session } from '../session.js?v=c79c5f51b17c';
+import { h, formatDate, formatPickup, toast } from '../ui.js?v=c79c5f51b17c';
+import { render } from '../app.js?v=c79c5f51b17c';
+import { statusBadge, draftBadge, varietyTotals, toteLine } from '../orders-common.js?v=c79c5f51b17c';
 
 // "Not Printed" / "Printed": not packed yet, by whether the box tag was printed (set on the order).
 const FILTERS = [
@@ -26,8 +26,13 @@ const SORTS = [
 ];
 
 export async function ordersView(params) {
-  const { orders } = await api.orders();
-  const drafts = orders.filter((o) => o.draft_by);
+  // Orders without a printed box tag are listed for Nancy (drafts first). Admins
+  // (Tyler) see them only on the Not Printed tab.
+  const peek = session.can('is_admin') && !session.employee?.drafts_first;
+  const { orders: all } = await api.orders({ unprinted: peek });
+  const unprinted = (o) => o.status === 'not_packed' && !o.tag_printed_at;
+  const orders = peek && params.show !== 'not_printed' && params.show !== 'drafts' ? all.filter((o) => !unprinted(o) || o.draft_by) : all;
+  const drafts = all.filter((o) => o.draft_by);
   const shareAll = async (e) => {
     e.target.disabled = true;
     try {
@@ -93,7 +98,7 @@ export async function ordersView(params) {
           'a',
           { href: link(key), class: 'pill' + (key === active[0] ? ' active' : '') + (key === 'drafts' ? ' draft-pill' : '') },
           label,
-          (key === 'not_printed' || key === 'printed' || key === 'packed' || key === 'drafts') && h('span', { class: 'count' }, orders.filter(test).length),
+          (key === 'not_printed' || key === 'printed' || key === 'packed' || key === 'drafts') && h('span', { class: 'count' }, all.filter(test).length),
           key === 'delivered' && unseenDelivered > 0 && h('span', { class: 'count alert-count', title: 'New delivery notes' }, `${unseenDelivered} new`),
         ),
       ),

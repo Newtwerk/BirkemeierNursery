@@ -664,6 +664,10 @@ test('Orders without a printed box tag are listed only for Nancy', async () => {
   assert.equal(await listed('Nancy'), true);
   assert.equal(await listed('Tyler'), false);
   assert.equal(await listed('Loren'), false);
+  // Tyler (admin) sees them when asking for the Not Printed tab; others can't.
+  const peek = async (who) => (await call(who, 'GET', '/api/orders?unprinted=1')).body.orders.some((x) => x.id === o.body.id);
+  assert.equal(await peek('Tyler'), true);
+  assert.equal(await peek('Trent'), false);
   // The tag's QR code still opens it.
   assert.equal((await call('Trent', 'GET', `/api/orders/${o.body.id}`)).status, 200);
   await call('Nancy', 'POST', `/api/orders/${o.body.id}/printed`, { printed: true });

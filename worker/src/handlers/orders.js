@@ -84,7 +84,7 @@ export async function listOrders(request, env, employee) {
       `SELECT * FROM orders WHERE deleted_at IS NULL AND ${VISIBLE} AND ${LISTED}
         ORDER BY CASE status WHEN 'not_packed' THEN 0 WHEN 'packed' THEN 1 ELSE 2 END,
                  pickup_date IS NULL, pickup_date, id DESC`,
-    ).bind(employee.id, employee.drafts_first ? 1 : 0),
+    ).bind(employee.id, employee.drafts_first || (employee.is_admin && new URL(request.url).searchParams.get('unprinted') === '1') ? 1 : 0),
     env.DB.prepare(
       'SELECT ol.* FROM order_lines ol JOIN orders o ON o.id = ol.order_id WHERE o.deleted_at IS NULL AND (o.draft_by IS NULL OR o.draft_by = ?) ORDER BY ol.id',
     ).bind(employee.id),
