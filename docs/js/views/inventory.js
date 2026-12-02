@@ -1,9 +1,9 @@
 // Inventory: what is physically in the yard right now, by variety.
-import { api } from '../api.js?v=c79c5f51b17c';
-import { session } from '../session.js?v=c79c5f51b17c';
-import { h, fmt, chip, toast, openDialog, field, newRequestId, textOn, boxesOf, formatWhen } from '../ui.js?v=c79c5f51b17c';
-import { buildXlsx } from '../xlsx.js?v=c79c5f51b17c';
-import { refresh, render } from '../app.js?v=c79c5f51b17c';
+import { api } from '../api.js?v=a70eb0487d70';
+import { session } from '../session.js?v=a70eb0487d70';
+import { h, fmt, chip, toast, openDialog, field, newRequestId, textOn, boxesOf, formatWhen } from '../ui.js?v=a70eb0487d70';
+import { buildXlsx } from '../xlsx.js?v=a70eb0487d70';
+import { refresh, render } from '../app.js?v=a70eb0487d70';
 
 const VIEW_KEY = 'nursery.inventoryView';
 
@@ -13,7 +13,7 @@ export async function inventoryView() {
   // of the yard, and its bank boxes are held until Delivered. Not Packed orders don't
   // change these numbers (see Customer Orders, "Trees needed").
   const rows = inventory
-    .map((r) => ({ ...r, variety: session.variety(r.variety_id), reserved_boxes: r.held_boxes, reserved_bank: r.held_bank, totes_to_pack: 0 }))
+    .map((r) => ({ ...r, variety: session.variety(r.variety_id) }))
     .filter((r) => r.variety && (r.variety.active || r.in_yard || r.reserved_bank));
 
 
@@ -45,11 +45,10 @@ export async function inventoryView() {
     mode === 'daily' ? await dailyView() : mode === 'list' ? listView(rows) : h('div', { class: 'inv-grid' }, rows.map(card)),
     h('ul', { class: 'inv-guide' },
       h('li', {}, h('b', {}, 'Boxes in the yard: '), 'all full boxes here now.'),
-      h('li', {}, h('b', {}, 'Promised: '), 'bank boxes for packed orders, until delivered.'),
+      h('li', {}, h('b', {}, 'Promised: '), 'bank boxes for every order not delivered yet, printed or not.'),
       h('li', {}, h('b', {}, 'Available boxes: '), 'boxes free to sell.'),
-      h('li', {}, h('b', {}, 'Available trees: '), 'trees free to sell.'),
+      h('li', {}, h('b', {}, 'Available trees: '), 'trees free to sell, after custom trees still to pack for orders.'),
       h('li', {}, h('b', {}, 'Total packed: '), 'all trees packed, even ones delivered.'),
-      h('li', {}, h('b', {}, 'Not packed orders: '), 'not counted here. See Customer Orders, Trees needed.'),
       h('li', {}, h('b', { class: 'neg' }, 'Red number: '), 'not enough boxes of that size.'),
     ),
     h('p', { class: 'site-version' }, `Website version ${siteVersion()}`),
@@ -292,9 +291,12 @@ export function bankBySize(r) {
 // True when any box size has more promised than is in the yard.
 const bankShort = (r) => bankBySize(r).some((x) => x.avail < 0);
 
-// "−1 of 600, 1 of 500" when more than one size is involved, otherwise one number.
+// "−1 of 600, 1 of 500" when the variety has more than one box size (in the yard or
+// promised), otherwise one number. Every size is listed, even with 0, so the sizes
+// line up from column to column.
+const sizesOf = (r) => bankBySize(r).filter((x) => x.have || x.promised);
 function perSize(r, key) {
-  const list = bankBySize(r).filter((x) => (key === 'promised' ? x.promised : x.have || x.promised));
+  const list = sizesOf(r);
   if (list.length <= 1) {
     const n = list[0]?.[key] || 0;
     return h('span', { class: n < 0 ? 'neg' : '' }, fmt(n));
@@ -302,7 +304,7 @@ function perSize(r, key) {
   return h('span', { class: 'per-size' }, list.map((x) => h('span', { class: x[key] < 0 ? 'neg' : '' }, `${fmt(x[key])} of ${fmt(x.size)}`)));
 }
 const perSizeText = (r, key) => {
-  const list = bankBySize(r).filter((x) => (key === 'promised' ? x.promised : x.have || x.promised));
+  const list = sizesOf(r);
   return list.length <= 1 ? list[0]?.[key] || 0 : list.map((x) => `${x[key]} of ${x.size}`).join(', ');
 };
 
@@ -325,7 +327,7 @@ function listView(rows) {
         },
       },
       h('td', {}, chip(r.variety)),
-      h('td', {}, fmt(full), loose > 0 && h('small', { class: 'muted' }, ` +${fmt(loose)}`)),
+      h('td', {}, sizesOf(r).length > 1 ? perSize(r, 'have') : fmt(full), loose > 0 && h('small', { class: 'muted' }, ` +${fmt(loose)}`)),
       h('td', {}, perSize(r, 'promised')),
       h('td', { class: 'avail-bank' }, perSize(r, 'avail')),
       h('td', { class: availableTrees(r) < 0 ? 'neg' : '' }, fmt(availableTrees(r))),

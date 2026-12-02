@@ -30,10 +30,10 @@ export async function inventory(request, env) {
                        WHERE l.variety_id = v.id AND l.packing_entry_id IS NOT NULL), 0) AS total_packed,
             COALESCE((SELECT SUM(ol.trees) FROM order_lines ol JOIN orders o ON o.id = ol.order_id
                        WHERE ol.variety_id = v.id AND ol.kind = 'bank'
-                         AND o.status IN ('not_packed','packed') AND o.deleted_at IS NULL AND o.draft_by IS NULL), 0) AS reserved_bank,
+                         AND o.status IN ('not_packed','packed') AND o.deleted_at IS NULL), 0) AS reserved_bank,
             COALESCE((SELECT SUM(ol.trees) FROM order_lines ol JOIN orders o ON o.id = ol.order_id
                        WHERE ol.variety_id = v.id AND ol.kind = 'tote'
-                         AND o.status = 'not_packed' AND o.deleted_at IS NULL AND o.draft_by IS NULL), 0) AS totes_to_pack,
+                         AND o.status = 'not_packed' AND o.deleted_at IS NULL), 0) AS totes_to_pack,
             -- Only orders already Packed (bank boxes wait in the yard until Delivered).
             COALESCE((SELECT SUM(ol.trees) FROM order_lines ol JOIN orders o ON o.id = ol.order_id
                        WHERE ol.variety_id = v.id AND ol.kind = 'bank'
@@ -46,10 +46,11 @@ export async function inventory(request, env) {
     `SELECT variety_id, box_size, SUM(boxes) AS boxes FROM inventory_ledger
       WHERE boxes IS NOT NULL GROUP BY variety_id, box_size HAVING SUM(boxes) != 0 ORDER BY box_size DESC`,
   ).all();
-  // Bank boxes promised to orders that are not delivered yet, by variety and size.
+  // Bank boxes promised to orders that are not delivered yet, by variety and size
+  // (every order, drafts and orders without a printed box tag too).
   const reserved = await env.DB.prepare(
     `SELECT ol.variety_id, ol.box_size, SUM(ol.boxes) AS boxes FROM order_lines ol JOIN orders o ON o.id = ol.order_id
-      WHERE ol.kind = 'bank' AND o.status IN ('not_packed','packed') AND o.deleted_at IS NULL AND o.draft_by IS NULL
+      WHERE ol.kind = 'bank' AND o.status IN ('not_packed','packed') AND o.deleted_at IS NULL
       GROUP BY ol.variety_id, ol.box_size ORDER BY ol.box_size DESC`,
   ).all();
   const packed = await env.DB.prepare(

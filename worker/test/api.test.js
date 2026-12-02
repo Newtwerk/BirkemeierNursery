@@ -471,7 +471,7 @@ test('Draft orders are private until shared', async () => {
   const b = await call('Nancy', 'POST', '/api/orders', { request_id: rid(), customer_name: 'DraftB', lines, draft: true });
   const c = await call('Nancy', 'POST', '/api/orders', { request_id: rid(), customer_name: 'DraftC', lines, draft: true });
   const names = async (who) => (await call(who, 'GET', '/api/orders')).body.orders.map((o) => o.customer_name);
-  // Only Nancy sees them, and they promise nothing.
+  // Only Nancy sees them, but Inventory counts them as promised (Tyler, 2026-12-02).
   assert.ok((await names('Nancy')).includes('DraftA'));
   assert.ok(!(await names('Tyler')).includes('DraftA'));
   assert.equal((await call('Tyler', 'GET', `/api/orders/${a.body.id}`)).status, 404);
@@ -479,8 +479,8 @@ test('Draft orders are private until shared', async () => {
   const hist = (await call('Tyler', 'GET', '/api/changes?kind=orders')).body.rows;
   assert.ok(!hist.some((r) => r.order_id === a.body.id));
   const during = await yard('Jefferson');
-  assert.equal(during.reserved_bank, before.reserved_bank);
-  assert.equal(during.totes_to_pack, before.totes_to_pack);
+  assert.equal(during.reserved_bank, before.reserved_bank + 1500);
+  assert.equal(during.totes_to_pack, before.totes_to_pack + 150);
   // Nancy can edit her draft, but not pack it before sharing.
   assert.equal((await call('Nancy', 'PUT', `/api/orders/${a.body.id}`, { version: 1, notes: 'edited' })).status, 200);
   assert.equal((await call('Nancy', 'PUT', `/api/orders/${a.body.id}`, { version: 2, status: 'packed' })).status, 400);
@@ -492,7 +492,7 @@ test('Draft orders are private until shared', async () => {
   await call('Nancy', 'POST', `/api/orders/${a.body.id}/printed`, { printed: true });
   assert.ok((await names('Tyler')).includes('DraftA'));
   assert.ok(!(await names('Tyler')).includes('DraftB'));
-  assert.equal((await yard('Jefferson')).reserved_bank, before.reserved_bank + 500);
+  assert.equal((await yard('Jefferson')).reserved_bank, before.reserved_bank + 1500);
   assert.equal((await call('Nancy', 'POST', '/api/orders/share-drafts', {})).body.shared, 2);
   await call('Nancy', 'POST', `/api/orders/${c.body.id}/printed`, { printed: true });
   assert.ok((await names('Tyler')).includes('DraftC'));
