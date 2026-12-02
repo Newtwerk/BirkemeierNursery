@@ -371,9 +371,11 @@ button.pill { font: inherit; cursor: pointer; }
 .scan-btn { font-size: 1.4rem; font-weight: 800; padding: 28px 10px; border-width: 2px; }
 .scan-btn.selected { opacity: 1; }
 @media print {
-  /* Small page margins plus a tag a bit smaller than the printable area, so it
-     fits on one sheet even when the phone or printer adds its own margins. */
-  @page { size: letter; margin: 0.25in; }
+  /* No page margins, so browsers leave out their header and footer (web address,
+     title, date). The tag keeps its own white space instead, so printers that
+     can't reach the paper's edge still print all of it. */
+  @page { size: letter; margin: 0; }
+  body.printing-tag .tag-preview { display: flex !important; justify-content: center; padding-top: 0.35in; }
   html, body.printing-tag { height: auto !important; overflow: visible !important; margin: 0 !important; padding: 0 !important; }
   body.printing-tag > *:not(.tag-overlay) { display: none !important; }
   body.printing-tag { background: #fff; }
