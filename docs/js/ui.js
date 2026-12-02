@@ -161,3 +161,19 @@ export function fill(el, ...children) {
   }
   return el;
 }
+
+// "Which bank box did you open?" for a variety with more than one box size in the yard,
+// asked when packing custom trees needs a new box opened. choice: from the server's
+// boxChoices. Nothing is picked at first: value() is null until someone taps one.
+export function openedBoxQuestion(choice) {
+  const name = `open-${choice.variety_id}-${Math.random().toString(36).slice(2)}`;
+  const radios = choice.options.map((o) => h('input', { type: 'radio', name, value: JSON.stringify(o.mix) }));
+  return {
+    varietyId: choice.variety_id,
+    name: choice.name,
+    value: () => { const r = radios.find((x) => x.checked); return r ? JSON.parse(r.value) : null; },
+    node: h('fieldset', { class: 'open-box-q' },
+      h('legend', {}, h('span', { class: 'dot', style: { background: choice.color_hex } }), ` Which ${choice.name} bank box did you open?`),
+      choice.options.map((o, i) => h('label', { class: 'check-line' }, radios[i], o.label))),
+  };
+}

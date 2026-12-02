@@ -1,12 +1,12 @@
 // One customer order: create, edit, change status, see its history.
-import { api } from '../api.js?v=1fe30fc0dfee';
-import { session } from '../session.js?v=1fe30fc0dfee';
-import { h, fill, fmt, chip, dot, toast, openDialog, field, formatPickup, varietySelect, newRequestId, formatWhen, signed, boxesOf, noTimes } from '../ui.js?v=1fe30fc0dfee';
-import { STATUS, statusBadge, draftBadge, toteLine, packingBreakdown, splitBoxSize, varietyTotals } from '../orders-common.js?v=1fe30fc0dfee';
-import { go, render } from '../app.js?v=1fe30fc0dfee';
-import { boxState } from './inventory.js?v=1fe30fc0dfee';
-import { printTag } from '../box-tag.js?v=1fe30fc0dfee';
-import { planBoxes, planText, fillBoxes, fitBoxes } from '../box-plan.js?v=1fe30fc0dfee';
+import { api } from '../api.js?v=4f140f6c1e38';
+import { session } from '../session.js?v=4f140f6c1e38';
+import { h, fill, fmt, chip, dot, toast, openDialog, field, formatPickup, varietySelect, newRequestId, formatWhen, signed, boxesOf, noTimes, openedBoxQuestion } from '../ui.js?v=4f140f6c1e38';
+import { STATUS, statusBadge, draftBadge, toteLine, packingBreakdown, splitBoxSize, varietyTotals } from '../orders-common.js?v=4f140f6c1e38';
+import { go, render } from '../app.js?v=4f140f6c1e38';
+import { boxState } from './inventory.js?v=4f140f6c1e38';
+import { printTag } from '../box-tag.js?v=4f140f6c1e38';
+import { planBoxes, planText, fillBoxes, fitBoxes } from '../box-plan.js?v=4f140f6c1e38';
 
 const isOut = (kind, status) => (kind === 'tote' ? status !== 'not_packed' : status === 'delivered');
 
@@ -307,9 +307,11 @@ export async function orderView(idParam, { scan = false } = {}) {
     const totes = new Map();
     for (const l of lines.filter((x) => x.kind === 'tote')) totes.set(l.variety_id, (totes.get(l.variety_id) || 0) + l.trees);
     if (!totes.size) return [];
-    const { inventory } = await api.inventory();
-    const questions = [];
+    const [{ inventory }, { choices }] = await Promise.all([api.inventory(), api.boxChoices(order.id, toSend(lines))]);
+    // More than one box size in the yard: ask which box was opened (Tyler).
+    const questions = choices.map(openedBoxQuestion);
     for (const [varietyId, trees] of totes) {
+      if (choices.some((c) => c.variety_id === varietyId)) continue;
       const p = customPlan(inventory, varietyId, trees);
       if (!p || !p.plan || !p.plan.boxes.length) continue;
       const v = session.variety(varietyId);
@@ -352,7 +354,11 @@ export async function orderView(idParam, { scan = false } = {}) {
       confirmLabel: `Mark ${STATUS[to].label}`,
       onConfirm: () => {
         const open_box_sizes = {};
-        for (const q of questions) open_box_sizes[q.varietyId] = q.value();
+        for (const q of questions) {
+          const value = q.value();
+          if (value == null) throw new Error(`Pick which ${q.name || ''} bank box you opened.`);
+          open_box_sizes[q.varietyId] = value;
+        }
         return api.updateOrder(order.id, {
           version: order.version, status: to, open_box_sizes,
           // Packing an order that wasn't printed locks in today's box mix.

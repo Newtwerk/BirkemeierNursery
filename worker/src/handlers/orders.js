@@ -429,6 +429,64 @@ export async function deleteOrder(request, env, employee, params) {
 // bank boxes have to be opened. chosenSizes: { varietyId: boxSize } picked by the person
 // when the variety has bank boxes of more than one size; otherwise the only size in the
 // yard is used (or the standard size first, then the largest).
+// When custom trees are packed and the yard's opened boxes don't hold enough, a bank
+// box gets opened. For a variety with more than one box size in the yard, the person
+// packing is asked which box they opened. totes: Map variety_id -> custom trees.
+// Returns [{ variety_id, name, color_hex, options: [{ label, mix: { size: boxes } }] }].
+export async function boxChoices(env, totes) {
+  const out = [];
+  for (const [varietyId, treesWanted] of totes) {
+    const [trees, boxes, variety] = await env.DB.batch([
+      env.DB.prepare('SELECT COALESCE(SUM(quantity), 0) AS n FROM inventory_ledger WHERE variety_id = ?').bind(varietyId),
+      env.DB.prepare(
+        `SELECT box_size, SUM(boxes) AS n FROM inventory_ledger WHERE variety_id = ? AND boxes IS NOT NULL
+          GROUP BY box_size HAVING SUM(boxes) > 0 ORDER BY box_size DESC`,
+      ).bind(varietyId),
+      env.DB.prepare('SELECT id, name, color_hex FROM varieties WHERE id = ?').bind(varietyId),
+    ]);
+    const stock = boxes.results.map((b) => ({ box_size: b.box_size, boxes: b.n }));
+    if (stock.length < 2 || !variety.results[0]) continue;
+    const loose = trees.results[0].n - stock.reduce((s, b) => s + b.boxes * b.box_size, 0);
+    const short = treesWanted - Math.max(0, loose);
+    if (short <= 0) continue;
+    const mixes = stock.map((b) => ({ [b.box_size]: Math.min(b.boxes, Math.ceil(short / b.box_size)) }));
+    const best = planBoxes(short, stock);
+    if (best.boxes.length > 1) mixes.push(Object.fromEntries(best.boxes.map((b) => [b.box_size, b.boxes])));
+    const label = (mix) => Object.entries(mix).sort((x, y) => y[0] - x[0])
+      .map(([size, n]) => `${n} box${n === 1 ? '' : 'es'} of ${Number(size).toLocaleString('en-US')}`).join(' and ');
+    const seen = new Set();
+    const options = [];
+    for (const mix of mixes) {
+      const l = label(mix);
+      if (seen.has(l)) continue;
+      seen.add(l);
+      options.push({ label: l, mix });
+    }
+    out.push({ variety_id: varietyId, name: variety.results[0].name, color_hex: variety.results[0].color_hex, short, options });
+  }
+  return out;
+}
+
+// POST /api/orders/:id/box-choices — { lines? } (the order's own lines if left out)
+export async function orderBoxChoices(request, env, employee, params) {
+  requireAny(employee, 'can_manage_orders');
+  const body = await readJson(request).catch(() => ({}));
+  const lines = Array.isArray(body.lines)
+    ? body.lines
+    : (await env.DB.prepare('SELECT * FROM order_lines WHERE order_id = ?').bind(Number(params.id)).all()).results;
+  return json({ choices: await boxChoices(env, toteTotals(lines)) });
+}
+
+export function toteTotals(lines) {
+  const totes = new Map();
+  for (const l of lines) {
+    const n = Number(l.trees) || 0;
+    const v = Number(l.variety_id);
+    if (l.kind === 'tote' && v && n > 0) totes.set(v, (totes.get(v) || 0) + n);
+  }
+  return totes;
+}
+
 async function planBoxOpenings(env, adjustments, chosenSizes, varieties, customer, orderId) {
   const openings = [];
   for (const a of adjustments) {

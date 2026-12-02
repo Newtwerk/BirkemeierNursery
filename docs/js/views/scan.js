@@ -1,8 +1,8 @@
 // The screen a box tag's QR code opens. No sign-in, nothing else on the website can be
 // reached from it, and it can only move this one order forward: Not Packed to Packed or
 // Delivered, Packed to Delivered. It can never undo a mark.
-import { api } from '../api.js?v=1fe30fc0dfee';
-import { h, toast, openDialog } from '../ui.js?v=1fe30fc0dfee';
+import { api } from '../api.js?v=4f140f6c1e38';
+import { h, toast, openDialog, openedBoxQuestion } from '../ui.js?v=4f140f6c1e38';
 
 const LABEL = { not_packed: 'Not Packed', packed: 'Packed', delivered: 'Delivered' };
 const CLS = { not_packed: 'st-not', packed: 'st-packed', delivered: 'st-done' };
@@ -19,18 +19,28 @@ export async function scanTagView(token) {
   }
   const draw = () => {
     const mark = async (status) => {
+      // Packing may mean opening a bank box: with more than one size in the yard, ask
+      // which one was opened.
+      const questions = (order.box_choices || []).map(openedBoxQuestion);
       const ok = await openDialog({
         title: `Mark ${LABEL[status]}?`,
-        body: h('p', {}, `${order.customer_name} will be marked ${LABEL[status]}. This can't be undone from a box tag.`),
+        body: [
+          h('p', {}, `${order.customer_name} will be marked ${LABEL[status]}. This can't be undone from a box tag.`),
+          questions.map((q) => q.node),
+        ],
         confirmLabel: `Mark ${LABEL[status]}`,
+        onConfirm: async () => {
+          const open_box_sizes = {};
+          for (const q of questions) {
+            const value = q.value();
+            if (value == null) throw new Error(`Pick which ${q.name} bank box you opened.`);
+            open_box_sizes[q.varietyId] = value;
+          }
+          ({ order } = await api.scanMark(token, status, open_box_sizes));
+        },
       });
       if (!ok) return;
-      try {
-        ({ order } = await api.scanMark(token, status));
-        toast(`Marked ${LABEL[status]} ✓`);
-      } catch (err) {
-        toast(err.message, 'error');
-      }
+      toast(`Marked ${LABEL[status]} ✓`);
       draw();
     };
     const btn = (status) => {

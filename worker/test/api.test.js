@@ -711,6 +711,23 @@ test('Bank boxes are locked in once the box tag is printed', async () => {
   assert.equal((await lockedYork()).find((b) => b.box_size === 400)?.boxes || 0, before + 3);
 });
 
+test('Packing asks which bank box was opened when the yard has two sizes', async () => {
+  await call('Tyler', 'POST', '/api/varieties', { name: 'TwoSize', color_name: 'Gray', color_hex: '#888888', standard_box_size: 500 });
+  const v = (await call('Nancy', 'GET', '/api/bootstrap')).body.varieties.find((x) => x.name === 'TwoSize').id;
+  await call('Trent', 'POST', '/api/packing', { request_id: rid(), variety_id: v, box_size: 500, boxes: 2 });
+  await call('Trent', 'POST', '/api/packing', { request_id: rid(), variety_id: v, box_size: 400, boxes: 2 });
+  const o = await call('Nancy', 'POST', '/api/orders', { request_id: rid(), customer_name: 'OpenFarm', lines: [{ kind: 'tote', variety_id: v, trees: 300 }] });
+  const choices = (await call('Nancy', 'POST', `/api/orders/${o.body.id}/box-choices`, {})).body.choices;
+  assert.deepEqual(choices.find((c) => c.variety_id === v).options.map((x) => x.label), ['1 box of 500', '1 box of 400']);
+  const token = (await call('Nancy', 'GET', `/api/orders/${o.body.id}`)).body.order.scan_token;
+  const anon = (method, path, body) => fetch(`${BASE}${path}`, { method, headers: { 'content-type': 'application/json' }, body: body && JSON.stringify(body) })
+    .then(async (r) => ({ status: r.status, body: await r.json() }));
+  assert.equal((await anon('GET', `/api/scan/${token}`)).body.order.box_choices.length, 1);
+  assert.equal((await anon('POST', `/api/scan/${token}`, { status: 'packed', open_box_sizes: { [v]: { 400: 1 } } })).status, 200);
+  const boxes = (await call('Nancy', 'GET', '/api/inventory')).body.inventory.find((r) => r.variety_id === v).bank_boxes;
+  assert.deepEqual(boxes.map((b) => [b.box_size, b.boxes]), [[500, 2], [400, 1]]);
+});
+
 test('Pickup can be a range of days with a note', async () => {
   const lines = [{ kind: 'tote', variety_id: 1, trees: 20 }];
   const o = await call('Nancy', 'POST', '/api/orders', { request_id: rid(), customer_name: 'RangeFarm', lines, pickup_date: '2026-12-10', pickup_end: '2026-12-12', pickup_note: 'Call first' });

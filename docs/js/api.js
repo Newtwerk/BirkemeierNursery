@@ -1,6 +1,6 @@
 // Talks to the Cloudflare Worker. Every screen goes through here.
-import { API_URL } from './config.js?v=1fe30fc0dfee';
-import { session } from './session.js?v=1fe30fc0dfee';
+import { API_URL } from './config.js?v=4f140f6c1e38';
+import { session } from './session.js?v=4f140f6c1e38';
 
 function baseUrl() {
   if (API_URL) return API_URL.replace(/\/$/, '');
@@ -41,7 +41,7 @@ async function request(method, path, body) {
 export const api = {
   bootstrap: () => request('GET', '/api/bootstrap'),
   scanOrder: (token) => request('GET', `/api/scan/${encodeURIComponent(token)}`),
-  scanMark: (token, status) => request('POST', `/api/scan/${encodeURIComponent(token)}`, { status }),
+  scanMark: (token, status, open_box_sizes) => request('POST', `/api/scan/${encodeURIComponent(token)}`, { status, open_box_sizes }),
   login: (employeeId, password) => request('POST', '/api/login', { employee_id: employeeId, password }),
   inventory: () => request('GET', '/api/inventory'),
   adjustInventory: (body) => request('POST', '/api/inventory/adjust', body),
@@ -65,6 +65,7 @@ export const api = {
   inbox: () => request('GET', '/api/inbox'),
   inboxCount: () => request('GET', '/api/inbox/count'),
   inboxSeen: () => request('POST', '/api/inbox/seen', {}),
+  boxChoices: (id, lines) => request('POST', `/api/orders/${id}/box-choices`, lines ? { lines } : {}),
   tagPrinted: (id, printed = true) => request('POST', `/api/orders/${id}/printed`, { printed }),
   deliveryAlerts: () => request('GET', '/api/delivery-alerts'),
   toteReturns: () => request('GET', '/api/tote-returns'),

@@ -496,3 +496,6 @@ body { overflow-x: clip; }
 .info-dialog .dialog-actions .btn:first-child { display: none; }
 .promised-list li { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: baseline; padding: 6px 0; border-bottom: 1px solid var(--line); }
 .promised-list .promised-n { margin-left: auto; font-weight: 700; }
+.open-box-q { border: 1px solid var(--line); border-radius: var(--radius); padding: 8px 12px; margin: 10px 0; }
+.open-box-q legend { font-weight: 700; padding: 0 4px; }
+.open-box-q .check-line { margin: 8px 0; }
