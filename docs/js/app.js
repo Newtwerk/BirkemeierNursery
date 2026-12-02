@@ -1,20 +1,21 @@
 // Starts the website: loads shared data, shows the sign-in screen or the
 // requested section, and draws the menu.
-import { api } from './api.js?v=8bc6a96dd0e7';
-import { session } from './session.js?v=8bc6a96dd0e7';
-import { h, errorBox, toast, formatWhen } from './ui.js?v=8bc6a96dd0e7';
-import { signInView } from './views/signin.js?v=8bc6a96dd0e7';
-import { packView } from './views/pack.js?v=8bc6a96dd0e7';
-import { inventoryView } from './views/inventory.js?v=8bc6a96dd0e7';
-import { ordersView } from './views/orders.js?v=8bc6a96dd0e7';
-import { orderView } from './views/order.js?v=8bc6a96dd0e7';
-import { historyView } from './views/history.js?v=8bc6a96dd0e7';
-import { adminView } from './views/admin.js?v=8bc6a96dd0e7';
-import { returnsView } from './views/returns.js?v=8bc6a96dd0e7';
-import { neededView } from './views/needed.js?v=8bc6a96dd0e7';
-import { homeView, voicePlayer } from './views/home.js?v=8bc6a96dd0e7';
-import { voiceNotesView } from './views/voice-notes.js?v=8bc6a96dd0e7';
-import { showTag, tagFromLink } from './box-tag.js?v=8bc6a96dd0e7';
+import { api } from './api.js?v=1ffa2ae0ed0f';
+import { session } from './session.js?v=1ffa2ae0ed0f';
+import { h, errorBox, toast } from './ui.js?v=1ffa2ae0ed0f';
+import { signInView } from './views/signin.js?v=1ffa2ae0ed0f';
+import { packView } from './views/pack.js?v=1ffa2ae0ed0f';
+import { inventoryView } from './views/inventory.js?v=1ffa2ae0ed0f';
+import { ordersView } from './views/orders.js?v=1ffa2ae0ed0f';
+import { orderView } from './views/order.js?v=1ffa2ae0ed0f';
+import { historyView } from './views/history.js?v=1ffa2ae0ed0f';
+import { adminView } from './views/admin.js?v=1ffa2ae0ed0f';
+import { returnsView } from './views/returns.js?v=1ffa2ae0ed0f';
+import { neededView } from './views/needed.js?v=1ffa2ae0ed0f';
+import { homeView } from './views/home.js?v=1ffa2ae0ed0f';
+import { voiceNotesView } from './views/voice-notes.js?v=1ffa2ae0ed0f';
+import { inboxView } from './views/inbox.js?v=1ffa2ae0ed0f';
+import { showTag, tagFromLink } from './box-tag.js?v=1ffa2ae0ed0f';
 
 const app = document.getElementById('app');
 
@@ -26,6 +27,7 @@ const SECTIONS = [
   ['inventory', 'Inventory', () => true],
   ['orders', 'Customer Orders', () => true],
   ['history', 'History', () => true],
+  ['inbox', 'Notes', () => !!session.employee?.delivery_alerts],
   ['admin', 'Settings', () => session.can('is_admin')],
 ];
 
@@ -104,13 +106,14 @@ export async function render({ keepScroll = false } = {}) {
     history.replaceState(null, '', `#/${section}`);
   }
   drawNav(section);
-  showAlerts();
+  showAlerts(section);
   const views = {
     home: () => homeView(),
     pack: () => packView(),
     inventory: () => inventoryView(),
     orders: () => (parts[1] === 'returns' ? returnsView() : parts[1] === 'voice' ? voiceNotesView() : parts[1] === 'needed' ? neededView() : parts[1] ? orderView(parts[1], { scan: parts[2] === 'scan' }) : ordersView(params)),
     history: () => historyView(params),
+    inbox: () => inboxView(),
     admin: () => adminView(),
   };
   try {
@@ -124,80 +127,27 @@ export async function render({ keepScroll = false } = {}) {
   }
 }
 
-// New delivery notes, in big red letters at the top of every screen, for the people
-// who get delivery note alerts (Nancy), until one of them marks the notes seen.
-export async function showAlerts() {
+// For the people with the Notes tab (Nancy): a red banner on Inventory and Customer
+// Orders, and a red dot on the tab, when anyone has added something new for her.
+export async function showAlerts(section) {
   const box = document.getElementById('alerts');
-  if (!session.employee?.delivery_alerts) {
-    box.hidden = true;
-    return;
-  }
-  let alerts = [];
-  let returns = [];
-  let voice = [];
+  box.hidden = true;
+  box.replaceChildren();
+  if (!session.employee?.delivery_alerts || section === 'inbox') return;
+  let count = 0;
   try {
-    ({ alerts, returns = [], voice = [] } = await api.deliveryAlerts());
+    count = (await api.inboxCount()).new_count;
   } catch {
     return;
   }
-  const seenButton = (mark) =>
-    h('button', { class: 'btn small', onclick: async (e) => {
-      e.target.disabled = true;
-      try {
-        await mark();
-        render({ keepScroll: true });
-      } catch (err) {
-        toast(err.message, 'error');
-        e.target.disabled = false;
-      }
-    } }, 'Mark as seen');
-  const total = alerts.length + returns.length + voice.length;
-  box.hidden = !total;
-  box.replaceChildren(
-    total
-      ? h('div', { class: 'alert-box', role: 'alert' },
-          alerts.length > 0 && h('h2', {}, `⚠ New delivery note${alerts.length === 1 ? '' : 's'} (${alerts.length})`),
-          alerts.length > 0 && h('ul', {}, alerts.map((a) =>
-            h('li', {},
-              h('a', { href: `#/orders/${a.id}` }, `${a.customer_name} #${a.id}`),
-              h('div', { class: 'note' }, a.delivery_notes),
-              h('button', { class: 'btn small', onclick: async (e) => {
-                e.target.disabled = true;
-                try {
-                  await api.deliveryNotesSeen(a.id);
-                  render({ keepScroll: true });
-                } catch (err) {
-                  toast(err.message, 'error');
-                  e.target.disabled = false;
-                }
-              } }, 'Mark as seen')))),
-          voice.length > 0 && h('h2', {}, `⚠ New voice note${voice.length === 1 ? '' : 's'} (${voice.length})`),
-          voice.length > 0 && h('ul', {}, voice.map((v) => {
-            const slot = h('div', { class: 'voice-slot' });
-            const play = h('button', { class: 'btn small primary', onclick: async () => {
-              play.disabled = true;
-              try {
-                const player = await voicePlayer(v.id);
-                slot.replaceChildren(player);
-                player.play().catch(() => {});
-              } catch (err) {
-                toast(err.message, 'error');
-                play.disabled = false;
-              }
-            } }, '▶ Play');
-            return h('li', {},
-              h('a', { href: '#/orders/voice' }, `From ${v.employee_name} · ${v.seconds} sec · ${formatWhen(v.created_at)}`),
-              h('div', { class: 'row-btns' }, play, seenButton(() => api.voiceNoteSeen(v.id))),
-              slot);
-          })),
-          returns.length > 0 && h('h2', {}, `⚠ New tote return${returns.length === 1 ? '' : 's'} (${returns.length})`),
-          returns.length > 0 && h('ul', {}, returns.map((r) =>
-            h('li', {},
-              h('a', { href: '#/orders/returns' }, `${r.customer_name} returned ${r.totes} tote${r.totes === 1 ? '' : 's'}`),
-              h('div', { class: 'note' }, `Recorded by ${r.employee_name}${r.notes ? ` · ${r.notes}` : ''}`),
-              seenButton(() => api.toteReturnSeen(r.id))))))
-      : '',
-  );
+  const tab = document.querySelector('#nav a[href="#/inbox"]');
+  tab?.querySelector('.nav-new')?.remove();
+  if (!count) return;
+  tab?.append(h('span', { class: 'nav-new' }, String(count)));
+  if (section !== 'inventory' && section !== 'orders') return;
+  box.replaceChildren(h('a', { class: 'inbox-banner', href: '#/inbox' },
+    `🔔 ${count} new thing${count === 1 ? '' : 's'} to see. Open Notes`));
+  box.hidden = false;
 }
 
 // Reloads everything from the server (used by the Refresh button and after saves).

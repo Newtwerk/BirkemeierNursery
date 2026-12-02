@@ -6,6 +6,7 @@ import * as general from './handlers/general.js';
 import * as packing from './handlers/packing.js';
 import * as orders from './handlers/orders.js';
 import * as totes from './handlers/totes.js';
+import * as inbox from './handlers/inbox.js';
 import * as voice from './handlers/voice.js';
 import * as admin from './handlers/admin.js';
 import * as cleanup from './handlers/cleanup.js';
@@ -34,6 +35,9 @@ const routes = [
   ['POST', '/api/orders/:id/notes-seen', orders.deliveryNotesSeen, true],
   ['POST', '/api/orders/:id/printed', orders.tagPrinted, true],
   ['GET', '/api/delivery-alerts', orders.deliveryAlerts, true],
+  ['GET', '/api/inbox', inbox.inbox, true],
+  ['GET', '/api/inbox/count', inbox.inboxCount, true],
+  ['POST', '/api/inbox/seen', inbox.inboxSeen, true],
   ['GET', '/api/tote-returns', totes.listReturns, true],
   ['POST', '/api/tote-returns', totes.createReturn, true],
   ['POST', '/api/tote-returns/:id/seen', totes.returnSeen, true],

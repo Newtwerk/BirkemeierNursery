@@ -1,9 +1,9 @@
 // Customer Orders: the list.
-import { api } from '../api.js?v=8bc6a96dd0e7';
-import { session } from '../session.js?v=8bc6a96dd0e7';
-import { h, formatDate, toast } from '../ui.js?v=8bc6a96dd0e7';
-import { render } from '../app.js?v=8bc6a96dd0e7';
-import { statusBadge, draftBadge, varietyTotals, toteLine } from '../orders-common.js?v=8bc6a96dd0e7';
+import { api } from '../api.js?v=1ffa2ae0ed0f';
+import { session } from '../session.js?v=1ffa2ae0ed0f';
+import { h, formatDate, toast } from '../ui.js?v=1ffa2ae0ed0f';
+import { render } from '../app.js?v=1ffa2ae0ed0f';
+import { statusBadge, draftBadge, varietyTotals, toteLine } from '../orders-common.js?v=1ffa2ae0ed0f';
 
 // "Not Printed": not packed yet, and nobody has printed the box tag.
 const FILTERS = [
@@ -74,7 +74,7 @@ export async function ordersView(params) {
       { class: 'toolbar orders-bar' },
       session.can('can_manage_orders') && h('a', { class: 'btn primary small', href: '#/orders/new' }, '+ New order'),
       h('a', { class: 'btn small', href: '#/orders/returns' }, '↩ Totes'),
-      (session.employee?.delivery_alerts || session.can('is_admin')) && h('a', { class: 'btn small', href: '#/orders/voice' }, 'Voice notes'),
+      !session.employee?.delivery_alerts && session.can('is_admin') && h('a', { class: 'btn small', href: '#/orders/voice' }, 'Voice notes'),
       h('a', { class: 'btn small', href: '#/orders/needed' }, 'Trees needed'),
     ),
     h('div', { class: 'orders-search' }, searchBox, sortBox),

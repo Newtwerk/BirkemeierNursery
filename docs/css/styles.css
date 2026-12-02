@@ -451,3 +451,13 @@ dialog.dup-dialog h2 { color: #c0392b; }
 .draft-bar.small { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; font-size: 0.88rem; margin-bottom: 10px; }
 .orders-search input[type="search"], .orders-search .sort-select { min-height: 40px; font-size: 1rem; }
 .orders-bar .btn.small { min-height: 34px; padding: 4px 10px; font-size: 0.86rem; }
+
+/* Nancy's Notes tab and the banner pointing to it. */
+.inbox-banner { display: block; background: #c0392b; color: #fff; font-weight: 800; text-decoration: none; padding: 10px 14px; border-radius: 10px; font-size: 1.05rem; }
+.nav-new { display: inline-block; margin-left: 4px; min-width: 18px; padding: 0 5px; border-radius: 999px; background: #c0392b; color: #fff; font-size: 0.72rem; font-weight: 800; line-height: 18px; text-align: center; }
+.inbox .alert-box { margin-bottom: 10px; }
+.inbox-links { margin: 6px 0 4px; }
+.inbox-h { display: flex; gap: 8px; align-items: center; font-size: 1.1rem; margin: 14px 0 6px; }
+.inbox-list { list-style: none; padding: 0; margin: 0; }
+.inbox-list li { padding: 8px 10px; border-bottom: 1px solid var(--line); background: #fff; }
+.inbox-list li.new { background: #fdecea; border-left: 4px solid #c0392b; }

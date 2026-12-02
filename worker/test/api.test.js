@@ -629,3 +629,20 @@ test('Printing the box tag marks it printed and shares the draft', async () => {
   assert.equal(again.body.shared, false);
   assert.equal(again.body.tag_printed_at, seen.tag_printed_at);
 });
+
+test("Nancy's Notes tab counts new changes by others until she opens it", async () => {
+  await call('Nancy', 'POST', '/api/inbox/seen', {});
+  assert.equal((await call('Nancy', 'GET', '/api/inbox/count')).body.new_count, 0);
+  const lines = [{ kind: 'tote', variety_id: 1, trees: 40 }];
+  const o = await call('Trent', 'POST', '/api/orders', { request_id: rid(), customer_name: 'InboxFarm', lines });
+  await call('Trent', 'POST', '/api/tote-returns', { request_id: rid(), customer_name: 'InboxFarm', totes: 2 });
+  // Her own changes and other people's drafts don't count.
+  await call('Nancy', 'POST', '/api/orders', { request_id: rid(), customer_name: 'MineToo', lines });
+  await call('Tyler', 'POST', '/api/orders', { request_id: rid(), customer_name: 'TylerDraft', lines, draft: true });
+  assert.equal((await call('Nancy', 'GET', '/api/inbox/count')).body.new_count, 2);
+  const box = (await call('Nancy', 'GET', '/api/inbox')).body.changes;
+  assert.ok(box.some((c) => c.order_id === o.body.id && c.is_new && c.employee_name === 'Trent'));
+  assert.ok(!box.some((c) => /TylerDraft|MineToo/.test(c.description)));
+  await call('Nancy', 'POST', '/api/inbox/seen', {});
+  assert.equal((await call('Nancy', 'GET', '/api/inbox/count')).body.new_count, 0);
+});
