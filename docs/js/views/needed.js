@@ -1,10 +1,10 @@
 // Customer Orders, "Trees needed": what the orders not packed yet still need, one line
 // per variety (trees are never added up across varieties), plus a check against what
 // is in the yard. Inventory itself only counts an order once it is Packed.
-import { api } from '../api.js?v=5bafaa77f4bb';
-import { session } from '../session.js?v=5bafaa77f4bb';
-import { h, fmt, chip, boxesOf } from '../ui.js?v=5bafaa77f4bb';
-import { orderCheck } from './inventory.js?v=5bafaa77f4bb';
+import { api } from '../api.js?v=ce5320d39ac6';
+import { session } from '../session.js?v=ce5320d39ac6';
+import { h, fmt, chip, boxesOf } from '../ui.js?v=ce5320d39ac6';
+import { orderCheck } from './inventory.js?v=ce5320d39ac6';
 
 export async function neededView() {
   const [{ orders }, { inventory }] = await Promise.all([api.orders(), api.inventory()]);

@@ -71,14 +71,20 @@ function readStatus(value) {
 // Orders this person may see: everyone's shared orders plus their own drafts.
 const VISIBLE = '(draft_by IS NULL OR draft_by = ?)';
 
+// Orders whose box tag isn't printed yet show in the list only for Nancy (people with
+// "New orders start as drafts" in Settings). Everyone else sees an order once it is
+// marked Printed (Tyler's rule). A direct link or the tag's QR code still opens any
+// shared order.
+const LISTED = `(status != 'not_packed' OR tag_printed_at IS NOT NULL OR ? = 1)`;
+
 // GET /api/orders
 export async function listOrders(request, env, employee) {
   const [orders, lines] = await env.DB.batch([
     env.DB.prepare(
-      `SELECT * FROM orders WHERE deleted_at IS NULL AND ${VISIBLE}
+      `SELECT * FROM orders WHERE deleted_at IS NULL AND ${VISIBLE} AND ${LISTED}
         ORDER BY CASE status WHEN 'not_packed' THEN 0 WHEN 'packed' THEN 1 ELSE 2 END,
                  pickup_date IS NULL, pickup_date, id DESC`,
-    ).bind(employee.id),
+    ).bind(employee.id, employee.drafts_first ? 1 : 0),
     env.DB.prepare(
       'SELECT ol.* FROM order_lines ol JOIN orders o ON o.id = ol.order_id WHERE o.deleted_at IS NULL AND (o.draft_by IS NULL OR o.draft_by = ?) ORDER BY ol.id',
     ).bind(employee.id),

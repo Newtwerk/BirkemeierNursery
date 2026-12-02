@@ -2,10 +2,11 @@
 // yard. The customer's name huge at the top, then each custom box variety in its
 // color with the number of trees, then the bank boxes. The text is made as large
 // as the page allows.
-import { session } from './session.js?v=5bafaa77f4bb';
-import { h, fmt } from './ui.js?v=5bafaa77f4bb';
-import { qrSvg } from './qr.js?v=5bafaa77f4bb';
-import { toteCount } from './orders-common.js?v=5bafaa77f4bb';
+import { session } from './session.js?v=ce5320d39ac6';
+import { h, fmt } from './ui.js?v=ce5320d39ac6';
+import { qrSvg } from './qr.js?v=ce5320d39ac6';
+import { canSharePdf, sharePdf } from './tag-pdf.js?v=ce5320d39ac6';
+import { toteCount } from './orders-common.js?v=ce5320d39ac6';
 
 // The tag's size in inches: a little inside US letter (8.5 by 11), so any printer's
 // margins fit around it.
@@ -107,8 +108,9 @@ export function tagFromLink(param) {
 // the home-screen app from Safari).
 export function printTag(order, onDone) {
   const data = tagData(order);
-  // From the home-screen app, open the tag in Safari, which can print.
-  if (cannotPrint()) {
+  // From the home-screen app, open the tag in Safari, which can print (unless the
+  // phone can print the tag as a PDF from the Share sheet, which works in the app too).
+  if (cannotPrint() && !canSharePdf()) {
     if (window.open(tagLink(data), '_blank')) {
       if (onDone) {
         const back = () => {
@@ -134,10 +136,15 @@ export function showTag(data, onClose, onClosed) {
   const page = tagPage(data);
   const overlay = h('div', { class: 'tag-overlay' },
     h('div', { class: 'tag-bar no-print' },
-      h('button', { class: 'btn primary', onclick: () => window.print() }, 'Print'),
+      h('button', { class: 'btn primary', onclick: () => {
+        // iPhone: print a PDF of the tag from the Share sheet, so no web address or
+        // footer is added and it always fits one page. Elsewhere, the browser's Print.
+        if (canSharePdf()) sharePdf(data, scanLink(data)).catch(() => window.print());
+        else window.print();
+      } }, 'Print'),
       h('button', { class: 'btn', onclick: () => (onClose ? onClose() : close()) }, 'Close')),
     /iPhone|iPad/.test(navigator.userAgent) &&
-      h('p', { class: 'tag-hint no-print' }, 'If no print window opens, tap the Share button, then Print.'),
+      h('p', { class: 'tag-hint no-print' }, canSharePdf() ? 'Tap Print, then choose Print in the list that opens.' : 'If no print window opens, tap the Share button, then Print.'),
     h('div', { class: 'tag-preview' }, h('div', { class: 'tag-scale' }, page)));
   // Only the customer's name in the page title (some printers print the title).
   const oldTitle = document.title;

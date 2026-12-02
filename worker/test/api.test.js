@@ -488,10 +488,13 @@ test('Draft orders are private until shared', async () => {
   assert.equal((await call('Tyler', 'POST', '/api/orders/share-drafts', {})).body.shared, 0);
   // Share one, then the rest.
   assert.equal((await call('Nancy', 'POST', '/api/orders/share-drafts', { id: a.body.id })).body.shared, 1);
+  // Shared orders are listed for everyone once their box tag is marked printed.
+  await call('Nancy', 'POST', `/api/orders/${a.body.id}/printed`, { printed: true });
   assert.ok((await names('Tyler')).includes('DraftA'));
   assert.ok(!(await names('Tyler')).includes('DraftB'));
   assert.equal((await yard('Jefferson')).reserved_bank, before.reserved_bank + 500);
   assert.equal((await call('Nancy', 'POST', '/api/orders/share-drafts', {})).body.shared, 2);
+  await call('Nancy', 'POST', `/api/orders/${c.body.id}/printed`, { printed: true });
   assert.ok((await names('Tyler')).includes('DraftC'));
   const shared = (await call('Tyler', 'GET', '/api/changes?kind=orders')).body.rows.filter((r) => r.action === 'order_shared');
   assert.equal(shared.length, 3);
@@ -626,7 +629,7 @@ test('Printing the box tag marks it printed and shares the draft', async () => {
   assert.ok(seen && !seen.draft_by && seen.tag_printed_at);
   // Moving back to Not Printed, and printing again.
   assert.equal((await call('Nancy', 'POST', `/api/orders/${d.body.id}/printed`, { printed: false })).body.tag_printed_at, null);
-  assert.equal((await call('Tyler', 'GET', '/api/orders')).body.orders.find((o) => o.id === d.body.id).tag_printed_at, null);
+  assert.equal((await call('Nancy', 'GET', '/api/orders')).body.orders.find((o) => o.id === d.body.id).tag_printed_at, null);
   await call('Nancy', 'POST', `/api/orders/${d.body.id}/printed`, {});
   seen.tag_printed_at = (await call('Tyler', 'GET', '/api/orders')).body.orders.find((o) => o.id === d.body.id).tag_printed_at;
   const again = await call('Trent', 'POST', `/api/orders/${d.body.id}/printed`, {});
@@ -649,4 +652,20 @@ test("Nancy's Notes tab counts new changes by others until she opens it", async 
   assert.ok(!box.some((c) => /TylerDraft|MineToo/.test(c.description)));
   await call('Nancy', 'POST', '/api/inbox/seen', {});
   assert.equal((await call('Nancy', 'GET', '/api/inbox/count')).body.new_count, 0);
+});
+
+test('Orders without a printed box tag are listed only for Nancy', async () => {
+  const lines = [{ kind: 'tote', variety_id: 1, trees: 25 }];
+  const o = await call('Loren', 'POST', '/api/orders', { request_id: rid(), customer_name: 'UnprintedFarm', lines });
+  const listed = async (who) => (await call(who, 'GET', '/api/orders')).body.orders.some((x) => x.id === o.body.id);
+  assert.equal(await listed('Trent'), false);
+  assert.equal(await listed('Nancy'), true);
+  assert.equal(await listed('Tyler'), false);
+  assert.equal(await listed('Loren'), false);
+  // The tag's QR code still opens it.
+  assert.equal((await call('Trent', 'GET', `/api/orders/${o.body.id}`)).status, 200);
+  await call('Nancy', 'POST', `/api/orders/${o.body.id}/printed`, { printed: true });
+  assert.equal(await listed('Trent'), true);
+  await call('Nancy', 'POST', `/api/orders/${o.body.id}/printed`, { printed: false });
+  assert.equal(await listed('Trent'), false);
 });

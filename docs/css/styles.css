@@ -375,7 +375,9 @@ button.pill { font: inherit; cursor: pointer; }
      title, date). The tag keeps its own white space instead, so printers that
      can't reach the paper's edge still print all of it. */
   @page { size: letter; margin: 0; }
-  body.printing-tag .tag-preview { display: flex !important; justify-content: center; padding-top: 0.35in; }
+  body.printing-tag .tag-preview { display: flex !important; justify-content: center; padding-top: 0.1in; }
+  /* A little smaller than the sheet, so it still fits one page if the browser adds a header or footer. */
+  body.printing-tag .tag-page { zoom: 0.9; }
   html, body.printing-tag { height: auto !important; overflow: visible !important; margin: 0 !important; padding: 0 !important; }
   body.printing-tag > *:not(.tag-overlay) { display: none !important; }
   body.printing-tag { background: #fff; }

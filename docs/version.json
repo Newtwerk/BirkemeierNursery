@@ -1,5 +1,5 @@
 {
- "version": "5bafaa77f4bb",
+ "version": "ce5320d39ac6",
  "files": [
   "css/styles.css",
   "index.html",
@@ -12,6 +12,7 @@
   "js/orders-common.js",
   "js/qr.js",
   "js/session.js",
+  "js/tag-pdf.js",
   "js/ui.js",
   "js/views/admin.js",
   "js/views/history.js",
