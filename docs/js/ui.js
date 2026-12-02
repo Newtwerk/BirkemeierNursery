@@ -83,7 +83,7 @@ export function toast(message, kind = 'ok') {
 
 // A simple pop-up form. Resolves with the result of onConfirm, or null if cancelled.
 // onConfirm may throw to show an error and keep the dialog open.
-export function openDialog({ title, body, confirmLabel = 'Save', danger = false, onConfirm, className = '' }) {
+export function openDialog({ title, body, confirmLabel = 'Save', cancelLabel = 'Cancel', danger = false, onConfirm, className = '' }) {
   return new Promise((resolve) => {
     const error = h('p', { class: 'error' });
     const confirm = h('button', { class: `btn ${danger ? 'danger' : 'primary'}`, type: 'submit' }, confirmLabel);
@@ -93,7 +93,7 @@ export function openDialog({ title, body, confirmLabel = 'Save', danger = false,
       h('h2', {}, title),
       body,
       error,
-      h('div', { class: 'dialog-actions' }, h('button', { class: 'btn', type: 'button', onclick: () => close(null) }, 'Cancel'), confirm),
+      h('div', { class: 'dialog-actions' }, h('button', { class: 'btn', type: 'button', onclick: () => close(null) }, cancelLabel), confirm),
     );
     const dialog = h('dialog', { class: className }, form);
     function close(value) {

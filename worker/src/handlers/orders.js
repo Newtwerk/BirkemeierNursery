@@ -291,10 +291,17 @@ export async function shareDrafts(request, env, employee) {
   return json({ ok: true, shared: drafts.length });
 }
 
-// POST /api/orders/:id/printed — the box tag was printed. Marks the order printed, and
-// a draft of mine is shared with everyone at the same time.
+// POST /api/orders/:id/printed — { printed: true } moves the order to Printed (a draft
+// of mine is shared with everyone at the same time); { printed: false } moves it back
+// to Not Printed.
 export async function tagPrinted(request, env, employee, params) {
   const id = wholeNumber(params.id, 'Order');
+  const body = await readJson(request).catch(() => ({}));
+  if (body?.printed === false) {
+    const res = await env.DB.prepare(`UPDATE orders SET tag_printed_at = NULL WHERE id = ? AND deleted_at IS NULL AND ${VISIBLE}`).bind(id, employee.id).run();
+    if (!res.meta.changes) throw new HttpError(404, 'That order was not found.');
+    return json({ ok: true, shared: false, tag_printed_at: null });
+  }
   const order = await env.DB.prepare(`SELECT * FROM orders WHERE id = ? AND deleted_at IS NULL AND ${VISIBLE}`).bind(id, employee.id).first();
   if (!order) throw new HttpError(404, 'That order was not found.');
   const now = nowIso();

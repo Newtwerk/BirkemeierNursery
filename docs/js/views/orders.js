@@ -1,14 +1,15 @@
 // Customer Orders: the list.
-import { api } from '../api.js?v=1ffa2ae0ed0f';
-import { session } from '../session.js?v=1ffa2ae0ed0f';
-import { h, formatDate, toast } from '../ui.js?v=1ffa2ae0ed0f';
-import { render } from '../app.js?v=1ffa2ae0ed0f';
-import { statusBadge, draftBadge, varietyTotals, toteLine } from '../orders-common.js?v=1ffa2ae0ed0f';
+import { api } from '../api.js?v=e113c317402a';
+import { session } from '../session.js?v=e113c317402a';
+import { h, formatDate, toast } from '../ui.js?v=e113c317402a';
+import { render } from '../app.js?v=e113c317402a';
+import { statusBadge, draftBadge, varietyTotals, toteLine } from '../orders-common.js?v=e113c317402a';
 
-// "Not Printed": not packed yet, and nobody has printed the box tag.
+// "Not Printed" / "Printed": not packed yet, by whether the box tag was printed (set on the order).
 const FILTERS = [
   ['all', 'All Orders', () => true],
   ['not_printed', 'Not Printed', (o) => o.status === 'not_packed' && !o.tag_printed_at],
+  ['printed', 'Printed', (o) => o.status === 'not_packed' && !!o.tag_printed_at],
   ['packed', 'Packed', (o) => o.status === 'packed'],
   ['delivered', 'Delivered', (o) => o.status === 'delivered'],
 ];
@@ -86,7 +87,7 @@ export async function ordersView(params) {
           'a',
           { href: link(key), class: 'pill' + (key === active[0] ? ' active' : '') + (key === 'drafts' ? ' draft-pill' : '') },
           label,
-          (key === 'not_printed' || key === 'packed' || key === 'drafts') && h('span', { class: 'count' }, orders.filter(test).length),
+          (key === 'not_printed' || key === 'printed' || key === 'packed' || key === 'drafts') && h('span', { class: 'count' }, orders.filter(test).length),
           key === 'delivered' && unseenDelivered > 0 && h('span', { class: 'count alert-count', title: 'New delivery notes' }, `${unseenDelivered} new`),
         ),
       ),

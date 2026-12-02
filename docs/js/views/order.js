@@ -1,12 +1,12 @@
 // One customer order: create, edit, change status, see its history.
-import { api } from '../api.js?v=1ffa2ae0ed0f';
-import { session } from '../session.js?v=1ffa2ae0ed0f';
-import { h, fill, fmt, chip, dot, toast, openDialog, field, varietySelect, newRequestId, formatWhen, signed, boxesOf, noTimes } from '../ui.js?v=1ffa2ae0ed0f';
-import { STATUS, statusBadge, draftBadge, toteLine, packingBreakdown, splitBoxSize, varietyTotals } from '../orders-common.js?v=1ffa2ae0ed0f';
-import { go, render } from '../app.js?v=1ffa2ae0ed0f';
-import { bankBySize } from './inventory.js?v=1ffa2ae0ed0f';
-import { printTag } from '../box-tag.js?v=1ffa2ae0ed0f';
-import { planBoxes, planText, fillBoxes } from '../box-plan.js?v=1ffa2ae0ed0f';
+import { api } from '../api.js?v=e113c317402a';
+import { session } from '../session.js?v=e113c317402a';
+import { h, fill, fmt, chip, dot, toast, openDialog, field, varietySelect, newRequestId, formatWhen, signed, boxesOf, noTimes } from '../ui.js?v=e113c317402a';
+import { STATUS, statusBadge, draftBadge, toteLine, packingBreakdown, splitBoxSize, varietyTotals } from '../orders-common.js?v=e113c317402a';
+import { go, render } from '../app.js?v=e113c317402a';
+import { bankBySize } from './inventory.js?v=e113c317402a';
+import { printTag } from '../box-tag.js?v=e113c317402a';
+import { planBoxes, planText, fillBoxes } from '../box-plan.js?v=e113c317402a';
 
 const isOut = (kind, status) => (kind === 'tote' ? status !== 'not_packed' : status === 'delivered');
 
@@ -462,16 +462,45 @@ export async function orderView(idParam, { scan = false } = {}) {
   // tag was printed. A draft goes to everyone at that moment.
   function printAndMark() {
     if (dirty) return toast('Save your changes first.', 'error');
-    printTag(order);
-    api.tagPrinted(order.id).then((res) => {
-      order.tag_printed_at = res.tag_printed_at;
-      if (res.shared) {
+    printTag(order, askPrinted);
+    if (order.draft_by) {
+      api.shareDrafts({ id: order.id }).then(() => {
         order.draft_by = null;
         toast('Sent to everyone');
         draw();
-      }
-    }).catch((err) => toast(err.message, 'error'));
+      }).catch((err) => toast(err.message, 'error'));
+    }
   }
+
+  // Back from the box tag: offer to move the order to Printed.
+  async function askPrinted() {
+    if (order.tag_printed_at || order.status !== 'not_packed') return;
+    const yes = await openDialog({
+      title: 'Move to Printed?',
+      body: h('p', {}, `Did the box tag for ${order.customer_name} print?`),
+      confirmLabel: 'Yes, move to Printed',
+      cancelLabel: 'Not yet',
+    });
+    if (yes) setPrinted(true);
+  }
+
+  async function setPrinted(printed) {
+    try {
+      const res = await api.tagPrinted(order.id, printed);
+      order.tag_printed_at = res.tag_printed_at;
+      if (res.shared) order.draft_by = null;
+      toast(printed ? 'Moved to Printed' : 'Moved to Not Printed');
+    } catch (err) {
+      toast(err.message, 'error');
+    }
+    draw();
+  }
+
+  // Printed / Not Printed switch on the order.
+  const printedToggle = () => order.status === 'not_packed' &&
+    h('label', { class: 'check-line printed-toggle' },
+      h('input', { type: 'checkbox', checked: !!order.tag_printed_at, onchange: (e) => setPrinted(e.target.checked) }),
+      order.tag_printed_at ? 'Box tag printed' : 'Box tag not printed yet');
 
   function draftPanel() {
     return h(
@@ -492,6 +521,7 @@ export async function orderView(idParam, { scan = false } = {}) {
       { class: 'card status-card' },
       h('div', { class: 'status-head' }, h('span', {}, 'Status: '), statusBadge(order.status)),
       h('button', { class: 'btn print-tag-btn', onclick: printAndMark }, '🖨 Print box tag'),
+      printedToggle(),
       canEdit &&
         h(
           'div',

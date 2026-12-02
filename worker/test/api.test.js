@@ -624,7 +624,11 @@ test('Printing the box tag marks it printed and shares the draft', async () => {
   assert.equal(r.body.shared, true);
   const seen = (await call('Tyler', 'GET', '/api/orders')).body.orders.find((o) => o.id === d.body.id);
   assert.ok(seen && !seen.draft_by && seen.tag_printed_at);
-  // Printing again keeps the first time.
+  // Moving back to Not Printed, and printing again.
+  assert.equal((await call('Nancy', 'POST', `/api/orders/${d.body.id}/printed`, { printed: false })).body.tag_printed_at, null);
+  assert.equal((await call('Tyler', 'GET', '/api/orders')).body.orders.find((o) => o.id === d.body.id).tag_printed_at, null);
+  await call('Nancy', 'POST', `/api/orders/${d.body.id}/printed`, {});
+  seen.tag_printed_at = (await call('Tyler', 'GET', '/api/orders')).body.orders.find((o) => o.id === d.body.id).tag_printed_at;
   const again = await call('Trent', 'POST', `/api/orders/${d.body.id}/printed`, {});
   assert.equal(again.body.shared, false);
   assert.equal(again.body.tag_printed_at, seen.tag_printed_at);

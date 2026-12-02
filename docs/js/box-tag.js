@@ -2,10 +2,10 @@
 // yard. The customer's name huge at the top, then each custom box variety in its
 // color with the number of trees, then the bank boxes. The text is made as large
 // as the page allows.
-import { session } from './session.js?v=1ffa2ae0ed0f';
-import { h, fmt } from './ui.js?v=1ffa2ae0ed0f';
-import { qrSvg } from './qr.js?v=1ffa2ae0ed0f';
-import { toteCount } from './orders-common.js?v=1ffa2ae0ed0f';
+import { session } from './session.js?v=e113c317402a';
+import { h, fmt } from './ui.js?v=e113c317402a';
+import { qrSvg } from './qr.js?v=e113c317402a';
+import { toteCount } from './orders-common.js?v=e113c317402a';
 
 // The tag's size in inches: a little inside US letter (8.5 by 11), so any printer's
 // margins fit around it.
@@ -99,18 +99,30 @@ export function tagFromLink(param) {
   }
 }
 
-export function printTag(order) {
+// onDone: called when the person comes back from the tag (closes it, or returns to
+// the home-screen app from Safari).
+export function printTag(order, onDone) {
   const data = tagData(order);
   // From the home-screen app, open the tag in Safari, which can print.
   if (cannotPrint()) {
-    if (window.open(tagLink(data), '_blank')) return;
+    if (window.open(tagLink(data), '_blank')) {
+      if (onDone) {
+        const back = () => {
+          if (document.visibilityState !== 'visible') return;
+          document.removeEventListener('visibilitychange', back);
+          onDone();
+        };
+        setTimeout(() => document.addEventListener('visibilitychange', back), 500);
+      }
+      return;
+    }
   }
-  showTag(data);
+  showTag(data, undefined, onDone);
 }
 
 // Shows the tag full screen with Print and Close buttons. onClose: where to go after
 // Close when the tag was opened from a link.
-export function showTag(data, onClose) {
+export function showTag(data, onClose, onClosed) {
   const page = tagPage(data);
   const overlay = h('div', { class: 'tag-overlay' },
     h('div', { class: 'tag-bar no-print' },
@@ -126,6 +138,7 @@ export function showTag(data, onClose) {
     overlay.remove();
     document.body.classList.remove('printing-tag');
     document.title = oldTitle;
+    if (onClosed) setTimeout(onClosed, 0);
   };
   window.addEventListener('hashchange', close, { once: true });
   document.body.append(overlay);
