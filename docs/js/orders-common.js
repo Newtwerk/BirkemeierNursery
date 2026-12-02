@@ -1,6 +1,6 @@
 // Shared order wording, used by the order list and the order screen.
-import { session } from './session.js?v=e113c317402a';
-import { h, fmt, dot } from './ui.js?v=e113c317402a';
+import { session } from './session.js?v=6b55908d84b2';
+import { h, fmt, dot } from './ui.js?v=6b55908d84b2';
 
 export const STATUS = {
   not_packed: { label: 'Not Packed', cls: 'st-not' },
@@ -21,6 +21,8 @@ export const TOTE_TREES = 500;
 export const splitBoxSize = (variety) => (/^wepster$/i.test(variety?.name?.trim() || '') ? 600 : 500);
 // Fewer leftover custom trees than this go in bags instead of a tote.
 export const BAG_LIMIT = 260;
+// A bag holds up to 80 trees, one variety per bag.
+export const BAG_TREES = 80;
 
 // Tote boxes going out with an order: one for each bank box, one for every full 500
 // custom trees, and one more for the leftover custom trees when there are 260 or more
@@ -32,7 +34,8 @@ export function toteCount(lines) {
   const custom = plan.custom;
   const customTotes = plan.totes.length;
   const bagged = plan.bags.reduce((s, p) => s + p.trees, 0);
-  return { totes: bankBoxes + customTotes, bankBoxes, custom, customTotes, customTote: customTotes > 0, bags: bagged > 0, bagged, plan };
+  const bagCount = plan.bags.reduce((s, p) => s + Math.ceil(p.trees / BAG_TREES), 0);
+  return { totes: bankBoxes + customTotes, bankBoxes, custom, customTotes, customTote: customTotes > 0, bags: bagged > 0, bagged, bagCount, plan };
 }
 
 // How to pack the custom trees: which trees go in each custom tote (500 at most),
@@ -75,18 +78,19 @@ export function customPlan(lines) {
 export function toteLine(lines, { short = false } = {}) {
   const t = toteCount(lines);
   if (!t.bankBoxes && !t.custom) return null;
-  if (short) return h('span', { class: 'tote-line' }, h('b', {}, `Total tote boxes: ${t.totes}`));
+  const bagText = t.bagCount ? ` + ${t.bagCount} bag${t.bagCount === 1 ? '' : 's'}` : '';
+  if (short) return h('span', { class: 'tote-line' }, h('b', {}, `Total tote boxes: ${t.totes}${bagText}`));
   const parts = [];
   if (t.bankBoxes) parts.push(`${t.bankBoxes} for bank boxes`);
   if (t.customTotes) parts.push(`${t.customTotes} for custom trees`);
   return h('span', { class: 'tote-line' },
-    h('b', {}, `Total tote boxes: ${t.totes}`),
+    h('b', {}, `Total tote boxes: ${t.totes}${bagText}`),
     parts.length > 0 && ` (${parts.join(', ')})`);
 }
 
 // Packing guide for the order screen: what goes in each custom tote, and in bags.
 export function packingBreakdown(lines) {
-  const { plan } = toteCount(lines);
+  const { plan, bagCount } = toteCount(lines);
   if (!plan.custom) return null;
   const list = (items) => items.map((x, i) => {
     const v = session.variety(x.variety_id);
@@ -96,7 +100,7 @@ export function packingBreakdown(lines) {
     h('b', {}, 'How to pack the custom trees'),
     h('ul', { class: 'plain' },
       plan.totes.map((items, i) => h('li', {}, h('b', {}, `Custom tote ${i + 1}: `), list(items))),
-      plan.bags.length > 0 && h('li', { class: 'bags' }, h('b', {}, 'Bags: '), list(plan.bags))));
+      plan.bags.length > 0 && h('li', { class: 'bags' }, h('b', {}, `${bagCount} bag${bagCount === 1 ? '' : 's'}: `), list(plan.bags), ` (up to ${BAG_TREES} trees a bag)`)));
 }
 
 // Order list card: total trees of each variety (custom and bank together), never

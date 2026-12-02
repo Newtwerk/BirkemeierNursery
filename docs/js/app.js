@@ -1,21 +1,21 @@
 // Starts the website: loads shared data, shows the sign-in screen or the
 // requested section, and draws the menu.
-import { api } from './api.js?v=e113c317402a';
-import { session } from './session.js?v=e113c317402a';
-import { h, errorBox, toast } from './ui.js?v=e113c317402a';
-import { signInView } from './views/signin.js?v=e113c317402a';
-import { packView } from './views/pack.js?v=e113c317402a';
-import { inventoryView } from './views/inventory.js?v=e113c317402a';
-import { ordersView } from './views/orders.js?v=e113c317402a';
-import { orderView } from './views/order.js?v=e113c317402a';
-import { historyView } from './views/history.js?v=e113c317402a';
-import { adminView } from './views/admin.js?v=e113c317402a';
-import { returnsView } from './views/returns.js?v=e113c317402a';
-import { neededView } from './views/needed.js?v=e113c317402a';
-import { homeView } from './views/home.js?v=e113c317402a';
-import { voiceNotesView } from './views/voice-notes.js?v=e113c317402a';
-import { inboxView } from './views/inbox.js?v=e113c317402a';
-import { showTag, tagFromLink } from './box-tag.js?v=e113c317402a';
+import { api } from './api.js?v=6b55908d84b2';
+import { session } from './session.js?v=6b55908d84b2';
+import { h, errorBox, toast } from './ui.js?v=6b55908d84b2';
+import { signInView } from './views/signin.js?v=6b55908d84b2';
+import { packView } from './views/pack.js?v=6b55908d84b2';
+import { inventoryView } from './views/inventory.js?v=6b55908d84b2';
+import { ordersView } from './views/orders.js?v=6b55908d84b2';
+import { orderView } from './views/order.js?v=6b55908d84b2';
+import { historyView } from './views/history.js?v=6b55908d84b2';
+import { adminView } from './views/admin.js?v=6b55908d84b2';
+import { returnsView } from './views/returns.js?v=6b55908d84b2';
+import { neededView } from './views/needed.js?v=6b55908d84b2';
+import { homeView } from './views/home.js?v=6b55908d84b2';
+import { voiceNotesView } from './views/voice-notes.js?v=6b55908d84b2';
+import { inboxView } from './views/inbox.js?v=6b55908d84b2';
+import { showTag, tagFromLink } from './box-tag.js?v=6b55908d84b2';
 
 const app = document.getElementById('app');
 

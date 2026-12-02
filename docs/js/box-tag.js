@@ -2,10 +2,10 @@
 // yard. The customer's name huge at the top, then each custom box variety in its
 // color with the number of trees, then the bank boxes. The text is made as large
 // as the page allows.
-import { session } from './session.js?v=e113c317402a';
-import { h, fmt } from './ui.js?v=e113c317402a';
-import { qrSvg } from './qr.js?v=e113c317402a';
-import { toteCount } from './orders-common.js?v=e113c317402a';
+import { session } from './session.js?v=6b55908d84b2';
+import { h, fmt } from './ui.js?v=6b55908d84b2';
+import { qrSvg } from './qr.js?v=6b55908d84b2';
+import { toteCount } from './orders-common.js?v=6b55908d84b2';
 
 // The tag's size in inches: a little inside US letter (8.5 by 11), so any printer's
 // margins fit around it.
@@ -28,6 +28,7 @@ export function tagData(order) {
     id: order.id,
     name: order.customer_name,
     totes: toteCount(order.lines).totes,
+    bags: toteCount(order.lines).bagCount,
     lines: order.lines.filter((l) => l.kind === 'tote' || l.kind === 'bank').map(line),
   };
 }
@@ -48,7 +49,7 @@ export function tagPage(data) {
     h('div', { class: 'tag-foot' },
       h('div', { class: 'tag-foot-row' },
         h('div', { class: 'tag-qr' }, qrSvg(scanLink(data), 2)),
-        h('div', { class: 'tag-totes' }, h('span', { class: 'tag-fit' }, `Total Totes: ${data.totes}`))),
+        h('div', { class: 'tag-totes' }, h('span', { class: 'tag-fit' }, `Total Totes: ${data.totes}`, data.bags ? `  +  ${data.bags} Bag${data.bags === 1 ? '' : 's'}` : ''))),
       h('div', { class: 'tag-scan' }, `Scan the code to mark Packed or Delivered · Order #${data.id}`)),
   );
 }
