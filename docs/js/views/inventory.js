@@ -1,9 +1,9 @@
 // Inventory: what is physically in the yard right now, by variety.
-import { api } from '../api.js?v=564042ae9960';
-import { session } from '../session.js?v=564042ae9960';
-import { h, fmt, chip, toast, openDialog, field, newRequestId, textOn, boxesOf, formatWhen } from '../ui.js?v=564042ae9960';
-import { buildXlsx } from '../xlsx.js?v=564042ae9960';
-import { refresh, render } from '../app.js?v=564042ae9960';
+import { api } from '../api.js?v=e77979dffb87';
+import { session } from '../session.js?v=e77979dffb87';
+import { h, fmt, chip, toast, openDialog, field, newRequestId, textOn, boxesOf, formatWhen } from '../ui.js?v=e77979dffb87';
+import { buildXlsx } from '../xlsx.js?v=e77979dffb87';
+import { refresh, render } from '../app.js?v=e77979dffb87';
 
 const VIEW_KEY = 'nursery.inventoryView';
 
@@ -107,24 +107,17 @@ async function dailyView() {
   const allSizes = [...new Set((data.sizes || []).map((d) => d.box_size))].sort((x, y) => x - y);
   const num = (n) => h('td', { class: 'num' }, n ? fmt(n) : '–');
 
-  // One line per variety and box size, plus custom trees, with a total when a variety has more than one line.
-  const varietyRows = today.flatMap((d) => {
+  // One line per variety: bank boxes packed, with custom trees added as "+460".
+  const varietyRows = today.map((d) => {
     const v = session.variety(d.variety_id);
     const tint = { '--tint': (v?.color_hex || '#cccccc') + '1f' };
-    const sizes = daySizes.filter((s) => s.variety_id === d.variety_id);
-    const custom = d.trees - bankTrees(sizes);
-    const lines = [
-      ...sizes.map((s) => [`${fmt(s.box_size)} box`, s.boxes, s.boxes * s.box_size]),
-      ...(custom > 0 ? [['Custom', null, custom]] : []),
-    ];
-    const rows = lines.map(([size, boxes, trees]) =>
-      h('tr', { class: 'inv-row', style: tint },
-        h('td', {}, chip(v)), h('td', {}, size), num(boxes), num(trees)));
-    if (lines.length > 1) {
-      rows.push(h('tr', { class: 'inv-row sub-total', style: tint },
-        h('td', {}, chip(v)), h('td', {}, 'Total'), num(d.boxes), num(d.trees)));
-    }
-    return rows;
+    const custom = d.trees - bankTrees(daySizes.filter((s) => s.variety_id === d.variety_id));
+    return h('tr', { class: 'inv-row', style: tint },
+      h('td', {}, chip(v)),
+      h('td', { class: 'num' },
+        d.boxes ? h('strong', {}, fmt(d.boxes)) : '',
+        custom > 0 && h('span', { class: 'plus-custom' }, `${d.boxes ? ' ' : ''}+${fmt(custom)}`)),
+      num(d.trees));
   });
 
   return h(
@@ -146,7 +139,7 @@ async function dailyView() {
           sizeTotals.size > 1 && h('tr', { class: 'sub-total' }, h('td', {}, 'Total'), num(dayBoxes)))),
       h('h2', { class: 'daily-h' }, 'By variety'),
       h('table', { class: 'inv-list daily-varieties' },
-        h('thead', {}, h('tr', {}, h('th', {}, 'Variety'), h('th', {}, 'Box size'), h('th', {}, 'Boxes'), h('th', {}, 'Trees'))),
+        h('thead', {}, h('tr', {}, h('th', {}, 'Variety'), h('th', {}, 'Bank boxes +custom'), h('th', {}, 'Trees'))),
         h('tbody', {}, varietyRows)),
     ],
     !today.length && h('p', { class: 'muted center' }, `Nothing packed on ${dayLabel(dailyDay)}.`),

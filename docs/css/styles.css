@@ -435,3 +435,4 @@ dialog.dup-dialog h2 { color: #c0392b; }
 .cheer-card p { font-size: 1.35rem; font-weight: 800; color: #2f5d34; margin: 10px 0 8px; }
 .cheer-card small { color: #777; }
 @keyframes cheer-in { from { opacity: 0; transform: scale(0.9); } to { opacity: 1; transform: scale(1); } }
+.plus-custom { font-weight: 700; color: #8a5a00; white-space: nowrap; }
