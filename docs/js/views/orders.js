@@ -1,26 +1,27 @@
 // Customer Orders: the list.
-import { api } from '../api.js?v=771f3250bdba';
-import { session } from '../session.js?v=771f3250bdba';
-import { h, formatDate, toast } from '../ui.js?v=771f3250bdba';
-import { render } from '../app.js?v=771f3250bdba';
-import { recordToteReturn } from './returns.js?v=771f3250bdba';
-import { statusBadge, draftBadge, varietyTotals, toteLine } from '../orders-common.js?v=771f3250bdba';
+import { api } from '../api.js?v=8bc6a96dd0e7';
+import { session } from '../session.js?v=8bc6a96dd0e7';
+import { h, formatDate, toast } from '../ui.js?v=8bc6a96dd0e7';
+import { render } from '../app.js?v=8bc6a96dd0e7';
+import { statusBadge, draftBadge, varietyTotals, toteLine } from '../orders-common.js?v=8bc6a96dd0e7';
 
+// "Not Printed": not packed yet, and nobody has printed the box tag.
 const FILTERS = [
-  ['open', 'Open', (o) => o.status !== 'delivered'],
-  ['not_packed', 'To pack', (o) => o.status === 'not_packed'],
-  ['packed', 'Awaiting delivery', (o) => o.status === 'packed'],
+  ['all', 'All Orders', () => true],
+  ['not_printed', 'Not Printed', (o) => o.status === 'not_packed' && !o.tag_printed_at],
+  ['packed', 'Packed', (o) => o.status === 'packed'],
   ['delivered', 'Delivered', (o) => o.status === 'delivered'],
-  ['all', 'All', () => true],
 ];
+// Only shown to someone with drafts (Nancy).
+const DRAFTS = ['drafts', 'My drafts', (o) => !!o.draft_by];
 
 const orderSize = (o) => o.lines.reduce((sum, l) => sum + (Number(l.trees) || 0), 0);
 const byPickup = (a, b) => (a.pickup_date || '9999').localeCompare(b.pickup_date || '9999') || a.customer_name.localeCompare(b.customer_name);
 const SORTS = [
-  ['default', 'Sort: usual order', null],
-  ['name', 'Sort: A to Z', (a, b) => a.customer_name.localeCompare(b.customer_name, 'en', { sensitivity: 'base' })],
-  ['pickup', 'Sort: pickup date, soonest first', byPickup],
-  ['size', 'Sort: biggest order first', (a, b) => orderSize(b) - orderSize(a) || a.customer_name.localeCompare(b.customer_name)],
+  ['default', 'Sort', null],
+  ['name', 'A to Z', (a, b) => a.customer_name.localeCompare(b.customer_name, 'en', { sensitivity: 'base' })],
+  ['pickup', 'Pickup date', byPickup],
+  ['size', 'Biggest first', (a, b) => orderSize(b) - orderSize(a) || a.customer_name.localeCompare(b.customer_name)],
 ];
 
 export async function ordersView(params) {
@@ -37,10 +38,11 @@ export async function ordersView(params) {
       e.target.disabled = false;
     }
   };
-  const active = FILTERS.find(([key]) => key === params.show) || FILTERS[0];
+  const tabs = drafts.length ? [...FILTERS, DRAFTS] : FILTERS;
+  const active = tabs.find(([key]) => key === params.show) || FILTERS[0];
   const search = (params.q || '').toLowerCase();
   const shown = orders.filter(active[2]).filter((o) => !search || o.customer_name.toLowerCase().includes(search));
-  if (active[0] === 'delivered' || active[0] === 'all') shown.sort((a, b) => b.id - a.id);
+  if (active[0] === 'delivered') shown.sort((a, b) => b.id - a.id);
   // Delivered orders with new delivery notes come first.
   if (active[0] === 'delivered') shown.sort((a, b) => (b.delivery_notes_unseen || 0) - (a.delivery_notes_unseen || 0));
   // Sort chosen by the person (kept in the address so it stays when switching tabs).
@@ -69,32 +71,30 @@ export async function ordersView(params) {
     { class: 'orders' },
     h(
       'div',
-      { class: 'toolbar' },
-      session.can('can_manage_orders') && h('a', { class: 'btn primary', href: '#/orders/new' }, '+ New order'),
-      h('button', { class: 'btn', onclick: () => recordToteReturn(orders.map((o) => o.customer_name)) }, '↩ Tote return'),
-      h('a', { class: 'btn', href: '#/orders/returns' }, 'Tote returns list'),
-      (session.employee?.delivery_alerts || session.can('is_admin')) && h('a', { class: 'btn', href: '#/orders/voice' }, 'Voice notes'),
-      searchBox,
-      sortBox,
+      { class: 'toolbar orders-bar' },
+      session.can('can_manage_orders') && h('a', { class: 'btn primary small', href: '#/orders/new' }, '+ New order'),
+      h('a', { class: 'btn small', href: '#/orders/returns' }, '↩ Totes'),
+      (session.employee?.delivery_alerts || session.can('is_admin')) && h('a', { class: 'btn small', href: '#/orders/voice' }, 'Voice notes'),
+      h('a', { class: 'btn small', href: '#/orders/needed' }, 'Trees needed'),
     ),
-    drafts.length > 0 &&
-      h('div', { class: 'card draft-card draft-bar' },
-        h('span', {}, `You have ${drafts.length} draft order${drafts.length === 1 ? '' : 's'} only you can see.`),
-        h('button', { class: 'btn primary', onclick: shareAll }, 'Share all drafts')),
+    h('div', { class: 'orders-search' }, searchBox, sortBox),
     h(
       'div',
-      { class: 'filters' },
-      FILTERS.map(([key, label, test]) =>
+      { class: 'filters small-tabs' },
+      tabs.map(([key, label, test]) =>
         h(
           'a',
-          { href: link(key), class: 'pill' + (key === active[0] ? ' active' : '') },
+          { href: link(key), class: 'pill' + (key === active[0] ? ' active' : '') + (key === 'drafts' ? ' draft-pill' : '') },
           label,
-          key !== 'all' && key !== 'delivered' && h('span', { class: 'count' }, orders.filter(test).length),
+          (key === 'not_printed' || key === 'packed' || key === 'drafts') && h('span', { class: 'count' }, orders.filter(test).length),
           key === 'delivered' && unseenDelivered > 0 && h('span', { class: 'count alert-count', title: 'New delivery notes' }, `${unseenDelivered} new`),
         ),
       ),
-      h('a', { href: '#/orders/needed', class: 'pill needed-pill' }, 'Trees needed'),
     ),
+    active[0] === 'drafts' && drafts.length > 1 &&
+      h('div', { class: 'draft-bar small' },
+        h('span', {}, 'Only you can see these until you print their box tags.'),
+        h('button', { class: 'btn small', onclick: shareAll }, 'Send all to everyone')),
     shown.length
       ? h(
           'ul',

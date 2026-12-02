@@ -1,9 +1,9 @@
 // Tote returns: customers bringing tote boxes back. Recording one flags it in red for
 // Nancy (everyone with delivery alerts) until she marks it seen.
-import { api } from '../api.js?v=771f3250bdba';
-import { session } from '../session.js?v=771f3250bdba';
-import { h, fmt, toast, openDialog, field, newRequestId, formatWhen } from '../ui.js?v=771f3250bdba';
-import { render } from '../app.js?v=771f3250bdba';
+import { api } from '../api.js?v=8bc6a96dd0e7';
+import { session } from '../session.js?v=8bc6a96dd0e7';
+import { h, fmt, toast, openDialog, field, newRequestId, formatWhen } from '../ui.js?v=8bc6a96dd0e7';
+import { render } from '../app.js?v=8bc6a96dd0e7';
 
 // The "Tote return" form. customers: names to suggest (typing any name also works).
 export async function recordToteReturn(customers = []) {
@@ -47,9 +47,9 @@ export async function returnsView() {
   };
   return h('section', { class: 'returns' },
     h('a', { href: '#/orders', class: 'link' }, '← All orders'),
-    h('h1', {}, 'Tote returns'),
+    h('h1', {}, 'Totes'),
     h('div', { class: 'toolbar' },
-      h('button', { class: 'btn primary', onclick: () => recordToteReturn(orders.map((o) => o.customer_name)) }, '↩ Tote return')),
+      h('button', { class: 'btn primary', onclick: () => recordToteReturn(orders.map((o) => o.customer_name)) }, '↩ Record a tote return')),
     returns.length
       ? h('div', { class: 'hist-wrap' }, h('table', { class: 'order-log' },
           h('thead', {}, h('tr', {}, h('th', {}, 'When'), h('th', {}, 'Customer'), h('th', {}, 'Totes'), h('th', {}, 'Notes'), h('th', {}, 'Recorded by'))),

@@ -291,6 +291,29 @@ export async function shareDrafts(request, env, employee) {
   return json({ ok: true, shared: drafts.length });
 }
 
+// POST /api/orders/:id/printed — the box tag was printed. Marks the order printed, and
+// a draft of mine is shared with everyone at the same time.
+export async function tagPrinted(request, env, employee, params) {
+  const id = wholeNumber(params.id, 'Order');
+  const order = await env.DB.prepare(`SELECT * FROM orders WHERE id = ? AND deleted_at IS NULL AND ${VISIBLE}`).bind(id, employee.id).first();
+  if (!order) throw new HttpError(404, 'That order was not found.');
+  const now = nowIso();
+  const share = order.draft_by === employee.id;
+  if (share) requireAny(employee, 'can_manage_orders');
+  const statements = [
+    env.DB.prepare(
+      `UPDATE orders SET tag_printed_at = COALESCE(tag_printed_at, ?), draft_by = ${share ? 'NULL' : 'draft_by'}${share ? ', version = version + 1, updated_at = ?' : ''} WHERE id = ?`,
+    ).bind(...(share ? [now, now, id] : [now, id])),
+  ];
+  if (share) {
+    statements.push(env.DB.prepare(
+      `INSERT INTO change_log (employee_id, action, description, order_id) VALUES (?, 'order_shared', ?, ?)`,
+    ).bind(employee.id, `Box tag printed; draft order for ${order.customer_name} shared with everyone`, id));
+  }
+  await env.DB.batch(statements);
+  return json({ ok: true, shared: share, tag_printed_at: order.tag_printed_at || now });
+}
+
 // GET /api/delivery-alerts — orders with new delivery notes nobody has marked seen yet.
 export async function deliveryAlerts(request, env) {
   const { results } = await env.DB.prepare(

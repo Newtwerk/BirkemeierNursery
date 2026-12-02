@@ -32,6 +32,7 @@ const routes = [
   ['POST', '/api/orders', orders.createOrder, true],
   ['POST', '/api/orders/share-drafts', orders.shareDrafts, true],
   ['POST', '/api/orders/:id/notes-seen', orders.deliveryNotesSeen, true],
+  ['POST', '/api/orders/:id/printed', orders.tagPrinted, true],
   ['GET', '/api/delivery-alerts', orders.deliveryAlerts, true],
   ['GET', '/api/tote-returns', totes.listReturns, true],
   ['POST', '/api/tote-returns', totes.createReturn, true],

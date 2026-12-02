@@ -610,3 +610,22 @@ test('Clearing history (runs last: it empties the test database)', async () => {
   assert.ok(inv.every((r) => r.in_yard === 0 && r.bank_boxes.length === 0));
   assert.equal((await call('Tyler', 'GET', '/api/changes')).body.rows.length, 1);
 });
+
+test('Printing the box tag marks it printed and shares the draft', async () => {
+  const boot = await (await fetch(`${BASE}/api/bootstrap`)).json();
+  assert.equal(boot.employees.find((e) => e.name === 'Nancy').drafts_first, 1);
+  assert.equal(boot.employees.find((e) => e.name === 'Tyler').drafts_first, 0);
+  const lines = [{ kind: 'tote', variety_id: 1, trees: 30 }];
+  const d = await call('Nancy', 'POST', '/api/orders', { request_id: rid(), customer_name: 'PrintDraft', lines, draft: true });
+  // Others can't see or print it yet.
+  assert.equal((await call('Tyler', 'POST', `/api/orders/${d.body.id}/printed`, {})).status, 404);
+  const r = await call('Nancy', 'POST', `/api/orders/${d.body.id}/printed`, {});
+  assert.equal(r.status, 200);
+  assert.equal(r.body.shared, true);
+  const seen = (await call('Tyler', 'GET', '/api/orders')).body.orders.find((o) => o.id === d.body.id);
+  assert.ok(seen && !seen.draft_by && seen.tag_printed_at);
+  // Printing again keeps the first time.
+  const again = await call('Trent', 'POST', `/api/orders/${d.body.id}/printed`, {});
+  assert.equal(again.body.shared, false);
+  assert.equal(again.body.tag_printed_at, seen.tag_printed_at);
+});

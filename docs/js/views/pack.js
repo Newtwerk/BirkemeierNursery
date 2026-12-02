@@ -1,9 +1,9 @@
 // Pack Trees: the screen used on phones in the packing shed.
 // Choose variety → box size → number of boxes → Save. Everything else is automatic.
-import { api } from '../api.js?v=771f3250bdba';
-import { session } from '../session.js?v=771f3250bdba';
-import { h, fill, fmt, chip, textOn, toast, formatWhen, newRequestId, openDialog, boxesOf } from '../ui.js?v=771f3250bdba';
-import { wantsCheer, showCheer } from '../cheer.js?v=771f3250bdba';
+import { api } from '../api.js?v=8bc6a96dd0e7';
+import { session } from '../session.js?v=8bc6a96dd0e7';
+import { h, fill, fmt, chip, textOn, toast, formatWhen, newRequestId, openDialog, boxesOf } from '../ui.js?v=8bc6a96dd0e7';
+import { wantsCheer, showCheer } from '../cheer.js?v=8bc6a96dd0e7';
 
 // "Today" on this phone, as YYYY-MM-DD (pickup dates are saved that way).
 function localToday() {
@@ -20,7 +20,7 @@ export async function packView() {
   const dueToday = (orderList?.orders || []).filter((o) => o.status === 'not_packed' && !o.draft_by && o.pickup_date === today);
   const pickupBanner = () =>
     dueToday.length > 0 &&
-    h('a', { class: 'pickup-banner', href: '#/orders?show=not_packed&sort=pickup' },
+    h('a', { class: 'pickup-banner', href: '#/orders?show=all&sort=pickup' },
       `⚠ ${dueToday.length} unpacked order${dueToday.length === 1 ? '' : 's'} to pick up today`);
   const root = h('section', { class: 'pack' });
 
