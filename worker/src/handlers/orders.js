@@ -321,8 +321,15 @@ export async function tagPrinted(request, env, employee, params) {
   const id = wholeNumber(params.id, 'Order');
   const body = await readJson(request).catch(() => ({}));
   if (body?.printed === false) {
-    const res = await env.DB.prepare(`UPDATE orders SET tag_printed_at = NULL WHERE id = ? AND deleted_at IS NULL AND ${VISIBLE}`).bind(id, employee.id).run();
-    if (!res.meta.changes) throw new HttpError(404, 'That order was not found.');
+    const before = await env.DB.prepare(`SELECT * FROM orders WHERE id = ? AND deleted_at IS NULL AND ${VISIBLE}`).bind(id, employee.id).first();
+    if (!before) throw new HttpError(404, 'That order was not found.');
+    if (before.tag_printed_at) {
+      await env.DB.batch([
+        env.DB.prepare('UPDATE orders SET tag_printed_at = NULL WHERE id = ?').bind(id),
+        env.DB.prepare(`INSERT INTO change_log (employee_id, action, description, order_id) VALUES (?, 'order_shared', ?, ?)`)
+          .bind(employee.id, `Moved back to Not Printed; ${before.customer_name} is hidden from everyone but Nancy`, id),
+      ]);
+    }
     return json({ ok: true, shared: false, tag_printed_at: null });
   }
   const order = await env.DB.prepare(`SELECT * FROM orders WHERE id = ? AND deleted_at IS NULL AND ${VISIBLE}`).bind(id, employee.id).first();
@@ -335,10 +342,11 @@ export async function tagPrinted(request, env, employee, params) {
       `UPDATE orders SET tag_printed_at = COALESCE(tag_printed_at, ?), draft_by = ${share ? 'NULL' : 'draft_by'}${share ? ', version = version + 1, updated_at = ?' : ''} WHERE id = ?`,
     ).bind(...(share ? [now, now, id] : [now, id])),
   ];
-  if (share) {
+  // Marked Printed: the order now shows for everyone (see LISTED).
+  if (share || !order.tag_printed_at) {
     statements.push(env.DB.prepare(
       `INSERT INTO change_log (employee_id, action, description, order_id) VALUES (?, 'order_shared', ?, ?)`,
-    ).bind(employee.id, `Box tag printed; draft order for ${order.customer_name} shared with everyone`, id));
+    ).bind(employee.id, `Marked Printed; ${order.customer_name} shared with everyone`, id));
   }
   await env.DB.batch(statements);
   return json({ ok: true, shared: share, tag_printed_at: order.tag_printed_at || now });

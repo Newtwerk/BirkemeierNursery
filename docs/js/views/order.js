@@ -1,12 +1,12 @@
 // One customer order: create, edit, change status, see its history.
-import { api } from '../api.js?v=b9b6198f0888';
-import { session } from '../session.js?v=b9b6198f0888';
-import { h, fill, fmt, chip, dot, toast, openDialog, field, formatPickup, varietySelect, newRequestId, formatWhen, signed, boxesOf, noTimes } from '../ui.js?v=b9b6198f0888';
-import { STATUS, statusBadge, draftBadge, toteLine, packingBreakdown, splitBoxSize, varietyTotals } from '../orders-common.js?v=b9b6198f0888';
-import { go, render } from '../app.js?v=b9b6198f0888';
-import { boxState } from './inventory.js?v=b9b6198f0888';
-import { printTag } from '../box-tag.js?v=b9b6198f0888';
-import { planBoxes, planText, fillBoxes } from '../box-plan.js?v=b9b6198f0888';
+import { api } from '../api.js?v=8c48ba597078';
+import { session } from '../session.js?v=8c48ba597078';
+import { h, fill, fmt, chip, dot, toast, openDialog, field, formatPickup, varietySelect, newRequestId, formatWhen, signed, boxesOf, noTimes } from '../ui.js?v=8c48ba597078';
+import { STATUS, statusBadge, draftBadge, toteLine, packingBreakdown, splitBoxSize, varietyTotals } from '../orders-common.js?v=8c48ba597078';
+import { go, render } from '../app.js?v=8c48ba597078';
+import { boxState } from './inventory.js?v=8c48ba597078';
+import { printTag } from '../box-tag.js?v=8c48ba597078';
+import { planBoxes, planText, fillBoxes } from '../box-plan.js?v=8c48ba597078';
 
 const isOut = (kind, status) => (kind === 'tote' ? status !== 'not_packed' : status === 'delivered');
 
@@ -118,6 +118,8 @@ export async function orderView(idParam, { scan = false } = {}) {
     const btn = root.querySelector('#save-order');
     btn.disabled = true;
     btn.textContent = 'Saving…';
+    // Days entered the wrong way round: use the earlier one as the first pickup day.
+    if (form.pickup_date && form.pickup_end && form.pickup_end < form.pickup_date) [form.pickup_date, form.pickup_end] = [form.pickup_end, form.pickup_date];
     const body = { customer_name: form.customer_name, pickup_date: form.pickup_date || null, pickup_end: (form.pickup_date && form.pickup_end) || null, pickup_note: form.pickup_note, notes: form.notes, lines };
     try {
       if (isNew) {
@@ -351,6 +353,13 @@ export async function orderView(idParam, { scan = false } = {}) {
     const range = h('input', { type: 'checkbox', checked: !!form.pickup_end, onchange: (e) => {
       endField.style.display = e.target.checked ? '' : 'none';
       if (!e.target.checked) { form.pickup_end = ''; endInput.value = ''; }
+      // Start the range at the day after the first pickup day.
+      else if (!form.pickup_end && form.pickup_date) {
+        const [y, m, d] = form.pickup_date.split('-').map(Number);
+        const next = new Date(y, m - 1, d + 1);
+        form.pickup_end = `${next.getFullYear()}-${String(next.getMonth() + 1).padStart(2, '0')}-${String(next.getDate()).padStart(2, '0')}`;
+        endInput.value = form.pickup_end;
+      }
       markDirty();
     } });
     return [

@@ -496,8 +496,9 @@ test('Draft orders are private until shared', async () => {
   assert.equal((await call('Nancy', 'POST', '/api/orders/share-drafts', {})).body.shared, 2);
   await call('Nancy', 'POST', `/api/orders/${c.body.id}/printed`, { printed: true });
   assert.ok((await names('Tyler')).includes('DraftC'));
-  const shared = (await call('Tyler', 'GET', '/api/changes?kind=orders')).body.rows.filter((r) => r.action === 'order_shared');
-  assert.equal(shared.length, 3);
+  const shared = (await call('Tyler', 'GET', '/api/changes?kind=orders')).body.rows.filter((r) => r.action === 'order_shared' && [a.body.id, b.body.id, c.body.id].includes(r.order_id));
+  // Shared 3 times, and marked Printed twice.
+  assert.equal(shared.length, 5);
   // Nancy can delete orders.
   const v = (await call('Nancy', 'GET', `/api/orders/${b.body.id}`)).body.order.version;
   assert.equal((await call('Nancy', 'DELETE', `/api/orders/${b.body.id}`, { version: v })).status, 200);
@@ -540,7 +541,8 @@ test('Tote returns are recorded and flagged until seen', async () => {
   assert.equal((await call('Nancy', 'POST', `/api/tote-returns/${list[0].id}/seen`, {})).status, 200);
   alerts = (await call('Nancy', 'GET', '/api/delivery-alerts')).body.returns;
   assert.ok(!alerts.some((r) => r.id === list[0].id));
-  const hist = (await call('Tyler', 'GET', '/api/changes?kind=orders')).body.rows.map((r) => r.action);
+  // Tote returns are kept in the change log, but not in the order history.
+  const hist = (await call('Tyler', 'GET', '/api/changes')).body.rows.map((r) => r.action);
   assert.ok(hist.includes('order_tote_return') && hist.includes('order_tote_seen'));
 });
 
@@ -707,4 +709,15 @@ test('Pickup can be a range of days with a note', async () => {
   got = (await call('Nancy', 'GET', `/api/orders/${o.body.id}`)).body.order;
   assert.equal(got.pickup_end, null);
   assert.equal(got.pickup_note, null);
+});
+
+test('Order history lists created, edited, shared, packed and delivered only', async () => {
+  const lines = [{ kind: 'tote', variety_id: 1, trees: 15 }];
+  const o = await call('Nancy', 'POST', '/api/orders', { request_id: rid(), customer_name: 'HistFarm', lines });
+  await call('Nancy', 'POST', `/api/orders/${o.body.id}/printed`, { printed: true });
+  await call('Trent', 'POST', '/api/tote-returns', { request_id: rid(), customer_name: 'HistFarm', totes: 1 });
+  const rows = (await call('Tyler', 'GET', '/api/changes?kind=orders')).body.rows;
+  const mine = rows.filter((r) => r.order_id === o.body.id).map((r) => r.action);
+  assert.deepEqual(mine.sort(), ['order_created', 'order_shared']);
+  assert.ok(!rows.some((r) => ['order_tote_return', 'order_tote_seen', 'order_notes_seen'].includes(r.action)));
 });

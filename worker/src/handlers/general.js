@@ -117,14 +117,18 @@ export async function history(request, env) {
 }
 
 // Changes that do not move trees: box sizes, order edits, employees, settings.
-// kind=orders: only order created / edited / status / deleted notes; kind=other: everything else.
+// kind=orders: only orders created, edited, shared with everyone (printed), packed or
+// delivered, and deleted (Tyler's list); kind=other: everything that isn't about orders.
+const ORDER_HISTORY = ['order_created', 'order_details', 'order_contents', 'order_delivery', 'order_status', 'order_shared', 'order_deleted']
+  .map((a) => `'${a}'`).join(', ');
+
 export async function changeLog(request, env, employee) {
   const url = new URL(request.url);
   const orderId = url.searchParams.get('order_id');
   const kind = url.searchParams.get('kind');
   // Someone else's draft order stays private, including its history.
   const mine = `(o.draft_by IS NULL OR o.draft_by = ${Number(employee?.id) || 0})`;
-  const where = kind === 'orders' ? `WHERE c.action LIKE 'order\\_%' ESCAPE '\\' AND ${mine}` : kind === 'other' ? "WHERE c.action NOT LIKE 'order\\_%' ESCAPE '\\'" : `WHERE ${mine}`;
+  const where = kind === 'orders' ? `WHERE c.action IN (${ORDER_HISTORY}) AND ${mine}` : kind === 'other' ? "WHERE c.action NOT LIKE 'order\\_%' ESCAPE '\\'" : `WHERE ${mine}`;
   const select = `SELECT c.*, e.name AS employee_name, o.customer_name FROM change_log c
       LEFT JOIN employees e ON e.id = c.employee_id LEFT JOIN orders o ON o.id = c.order_id`;
   const stmt = orderId
