@@ -695,3 +695,16 @@ test('Box tag QR codes: no sign-in, forward-only Packed and Delivered', async ()
   const boot = await (await fetch(`${BASE}/api/bootstrap`)).json();
   assert.ok(!boot.employees.some((e) => e.name === 'Box tag QR code'));
 });
+
+test('Pickup can be a range of days with a note', async () => {
+  const lines = [{ kind: 'tote', variety_id: 1, trees: 20 }];
+  const o = await call('Nancy', 'POST', '/api/orders', { request_id: rid(), customer_name: 'RangeFarm', lines, pickup_date: '2026-12-10', pickup_end: '2026-12-12', pickup_note: 'Call first' });
+  let got = (await call('Nancy', 'GET', `/api/orders/${o.body.id}`)).body.order;
+  assert.equal(got.pickup_end, '2026-12-12');
+  assert.equal(got.pickup_note, 'Call first');
+  assert.equal((await call('Nancy', 'PUT', `/api/orders/${o.body.id}`, { version: got.version, pickup_date: '2026-12-10', pickup_end: '2026-12-09' })).status, 400);
+  assert.equal((await call('Nancy', 'PUT', `/api/orders/${o.body.id}`, { version: got.version, pickup_date: '2026-12-11', pickup_end: null, pickup_note: '' })).status, 200);
+  got = (await call('Nancy', 'GET', `/api/orders/${o.body.id}`)).body.order;
+  assert.equal(got.pickup_end, null);
+  assert.equal(got.pickup_note, null);
+});

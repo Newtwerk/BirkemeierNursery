@@ -1,12 +1,12 @@
 // One customer order: create, edit, change status, see its history.
-import { api } from '../api.js?v=4a5b5dfe7db3';
-import { session } from '../session.js?v=4a5b5dfe7db3';
-import { h, fill, fmt, chip, dot, toast, openDialog, field, varietySelect, newRequestId, formatWhen, signed, boxesOf, noTimes } from '../ui.js?v=4a5b5dfe7db3';
-import { STATUS, statusBadge, draftBadge, toteLine, packingBreakdown, splitBoxSize, varietyTotals } from '../orders-common.js?v=4a5b5dfe7db3';
-import { go, render } from '../app.js?v=4a5b5dfe7db3';
-import { bankBySize } from './inventory.js?v=4a5b5dfe7db3';
-import { printTag } from '../box-tag.js?v=4a5b5dfe7db3';
-import { planBoxes, planText, fillBoxes } from '../box-plan.js?v=4a5b5dfe7db3';
+import { api } from '../api.js?v=0d4f439611a2';
+import { session } from '../session.js?v=0d4f439611a2';
+import { h, fill, fmt, chip, dot, toast, openDialog, field, formatPickup, varietySelect, newRequestId, formatWhen, signed, boxesOf, noTimes } from '../ui.js?v=0d4f439611a2';
+import { STATUS, statusBadge, draftBadge, toteLine, packingBreakdown, splitBoxSize, varietyTotals } from '../orders-common.js?v=0d4f439611a2';
+import { go, render } from '../app.js?v=0d4f439611a2';
+import { bankBySize } from './inventory.js?v=0d4f439611a2';
+import { printTag } from '../box-tag.js?v=0d4f439611a2';
+import { planBoxes, planText, fillBoxes } from '../box-plan.js?v=0d4f439611a2';
 
 const isOut = (kind, status) => (kind === 'tote' ? status !== 'not_packed' : status === 'delivered');
 
@@ -38,6 +38,8 @@ export async function orderView(idParam, { scan = false } = {}) {
   const form = {
     customer_name: order?.customer_name || '',
     pickup_date: order?.pickup_date || '',
+    pickup_end: order?.pickup_end || '',
+    pickup_note: order?.pickup_note || '',
     notes: order?.notes || '',
     totes: (order?.lines || []).filter((l) => l.kind === 'tote').map((l) => ({ ...l })),
     banks: (order?.lines || []).filter((l) => l.kind === 'bank').map((l) => ({ ...l })),
@@ -116,7 +118,7 @@ export async function orderView(idParam, { scan = false } = {}) {
     const btn = root.querySelector('#save-order');
     btn.disabled = true;
     btn.textContent = 'Saving…';
-    const body = { customer_name: form.customer_name, pickup_date: form.pickup_date || null, notes: form.notes, lines };
+    const body = { customer_name: form.customer_name, pickup_date: form.pickup_date || null, pickup_end: (form.pickup_date && form.pickup_end) || null, pickup_note: form.pickup_note, notes: form.notes, lines };
     try {
       if (isNew) {
         createRequestId ||= newRequestId();
@@ -356,12 +358,30 @@ export async function orderView(idParam, { scan = false } = {}) {
     );
   }
 
+  // Pickup: one day, or a range of days, and an optional note.
+  function pickupFields() {
+    const endInput = h('input', { type: 'date', value: form.pickup_end, min: form.pickup_date || undefined, oninput: (e) => { form.pickup_end = e.target.value; markDirty(); } });
+    const endField = field('Last pickup day', endInput);
+    endField.style.display = form.pickup_end ? '' : 'none';
+    const range = h('input', { type: 'checkbox', checked: !!form.pickup_end, onchange: (e) => {
+      endField.style.display = e.target.checked ? '' : 'none';
+      if (!e.target.checked) { form.pickup_end = ''; endInput.value = ''; }
+      markDirty();
+    } });
+    return [
+      field('Pickup date (optional)', h('input', { type: 'date', value: form.pickup_date, oninput: (e) => { form.pickup_date = e.target.value; endInput.min = e.target.value; markDirty(); } })),
+      h('label', { class: 'check-line' }, range, 'More than one day (a range)'),
+      endField,
+      field('Pickup note (optional)', h('input', { type: 'text', maxLength: 300, value: form.pickup_note, placeholder: 'e.g. Call before coming', oninput: (e) => { form.pickup_note = e.target.value; markDirty(); } })),
+    ];
+  }
+
   function editForm() {
     return h(
       'div',
       { class: 'card' },
       field('Customer name', h('input', { type: 'text', required: true, value: form.customer_name, maxLength: 120, oninput: (e) => { form.customer_name = e.target.value; markDirty(); } })),
-      field('Pickup date (optional)', h('input', { type: 'date', value: form.pickup_date, oninput: (e) => { form.pickup_date = e.target.value; markDirty(); } })),
+      pickupFields(),
 
       h('h3', {}, 'Custom trees'),
       h('p', { class: 'muted small' }, 'Tap a line to change it. Custom trees leave yard inventory when the order is marked Packed.'),
@@ -392,7 +412,8 @@ export async function orderView(idParam, { scan = false } = {}) {
     return h(
       'div',
       { class: 'card' },
-      order.pickup_date && h('p', {}, `Pickup: ${order.pickup_date}`),
+      order.pickup_date && h('p', {}, `Pickup: ${formatPickup(order)}`),
+      order.pickup_note && h('p', {}, `Pickup note: ${order.pickup_note}`),
       ['tote', 'bank'].map((kind) => {
         const items = order.lines.filter((l) => l.kind === kind);
         if (!items.length) return null;

@@ -117,6 +117,14 @@ export async function getOrder(request, env, employee, params) {
   return json({ order: { ...order.results[0], lines: lines.results }, ledger: ledger.results, changes: changes.results });
 }
 
+// Last day of a pickup range: only with a first day, and not before it.
+function readPickupEnd(value, start) {
+  const end = optionalDate(value, 'Last pickup day');
+  if (!end || !start || end === start) return null;
+  if (end < start) throw new HttpError(400, 'The last pickup day is before the first one.');
+  return end;
+}
+
 // The secret code in the box tag's QR link (see scan.js).
 const newScanToken = () => [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, '0')).join('');
 
@@ -127,6 +135,8 @@ export async function createOrder(request, env, employee) {
   const rid = requestId(body.request_id);
   const customer = text(body.customer_name, 'Customer name', { required: true, max: 120 });
   const pickup = optionalDate(body.pickup_date, 'Pickup date');
+  const pickupEnd = readPickupEnd(body.pickup_end, pickup);
+  const pickupNote = text(body.pickup_note, 'Pickup note', { max: 300 }) || null;
   const notes = text(body.notes, 'Notes', { max: 1000 });
   const varieties = await varietyMap(env);
   const lines = splitFullTotes(readLines(body.lines || [], varieties), varieties);
@@ -137,8 +147,8 @@ export async function createOrder(request, env, employee) {
   try {
     await env.DB.batch([
       env.DB.prepare(
-        `INSERT INTO orders (customer_name, pickup_date, notes, created_by, request_id, draft_by, scan_token) VALUES (?, ?, ?, ?, ?, ?, ?)`,
-      ).bind(customer, pickup, notes, employee.id, rid, draft ? employee.id : null, newScanToken()),
+        `INSERT INTO orders (customer_name, pickup_date, pickup_end, pickup_note, notes, created_by, request_id, draft_by, scan_token) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      ).bind(customer, pickup, pickupEnd, pickupNote, notes, employee.id, rid, draft ? employee.id : null, newScanToken()),
       ...lines.map((l) =>
         env.DB.prepare(
           `INSERT INTO order_lines (order_id, kind, variety_id, boxes, box_size, trees) VALUES (${orderIdSql}, ?, ?, ?, ?, ?)`,
@@ -189,6 +199,8 @@ export async function updateOrder(request, env, employee, params) {
     ? text(body.customer_name, 'Customer name', { required: true, max: 120 })
     : order.customer_name;
   const pickup = body.pickup_date !== undefined ? optionalDate(body.pickup_date, 'Pickup date') : order.pickup_date;
+  const pickupEnd = body.pickup_end !== undefined || body.pickup_date !== undefined ? readPickupEnd(body.pickup_end, pickup) : order.pickup_end;
+  const pickupNote = body.pickup_note !== undefined ? text(body.pickup_note, 'Pickup note', { max: 300 }) || null : order.pickup_note;
   const notes = body.notes !== undefined ? text(body.notes, 'Notes', { max: 1000 }) : order.notes;
   const deliveryNotes = body.delivery_notes !== undefined
     ? text(body.delivery_notes, 'Delivery notes', { max: 1000 }) || null
@@ -211,7 +223,9 @@ export async function updateOrder(request, env, employee, params) {
   const changeNotes = [];
   if (status !== order.status) changeNotes.push(['status', `Status changed from ${STATUS_LABELS[order.status]} to ${STATUS_LABELS[status]}`]);
   if (customer !== order.customer_name) changeNotes.push(['details', `Customer name changed from "${order.customer_name}" to "${customer}"`]);
-  if (pickup !== order.pickup_date) changeNotes.push(['details', `Pickup date changed from ${order.pickup_date || 'none'} to ${pickup || 'none'}`]);
+  const when = (a, b) => (a ? (b ? `${a} to ${b}` : a) : 'none');
+  if (pickup !== order.pickup_date || (pickupEnd || null) !== (order.pickup_end || null)) changeNotes.push(['details', `Pickup date changed from ${when(order.pickup_date, order.pickup_end)} to ${when(pickup, pickupEnd)}`]);
+  if ((pickupNote || null) !== (order.pickup_note || null)) changeNotes.push(['details', pickupNote ? `Pickup note: "${pickupNote}"` : 'Pickup note removed']);
   const short = (t) => (t ? `"${t.length > 80 ? t.slice(0, 80) + '…' : t}"` : 'none');
   if (notes !== order.notes) changeNotes.push(['details', `Notes changed from ${short(order.notes)} to ${short(notes)}`]);
   const before = summarizeLines(oldLines, name);
@@ -227,11 +241,11 @@ export async function updateOrder(request, env, employee, params) {
   const guard = 'EXISTS (SELECT 1 FROM orders WHERE id = ? AND edit_token = ?)';
   const statements = [
     env.DB.prepare(
-      `UPDATE orders SET customer_name = ?, pickup_date = ?, notes = ?, status = ?, updated_at = ?,
+      `UPDATE orders SET customer_name = ?, pickup_date = ?, pickup_end = ?, pickup_note = ?, notes = ?, status = ?, updated_at = ?,
                          delivery_notes = ?, delivery_notes_unseen = ?,
                          version = version + 1, edit_token = ?
         WHERE id = ? AND version = ? AND deleted_at IS NULL`,
-    ).bind(customer, pickup, notes, status, nowIso(), deliveryNotes,
+    ).bind(customer, pickup, pickupEnd, pickupNote, notes, status, nowIso(), deliveryNotes,
       deliveryChanged ? (deliveryNotes ? 1 : 0) : order.delivery_notes_unseen, token, id, version),
   ];
   if (linesChanged) {

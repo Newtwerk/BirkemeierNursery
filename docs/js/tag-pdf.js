@@ -1,7 +1,7 @@
 // The box tag as a one-page PDF (US letter), drawn in the browser. Printing a PDF
 // from an iPhone leaves out the web address, date and page number that Safari adds
 // when it prints a web page, and a PDF always comes out as exactly one page.
-import { qrMatrix } from './qr.js?v=4a5b5dfe7db3';
+import { qrMatrix } from './qr.js?v=0d4f439611a2';
 
 const DPI = 200;
 const PAGE_W = 8.5;
@@ -31,6 +31,7 @@ function drawTag(data, qrText) {
 
   const customs = data.lines.filter((l) => l.k === 'tote');
   const banks = data.lines.filter((l) => l.k === 'bank');
+  const bags = data.lines.filter((l) => l.k === 'bag');
   const fmt = (n) => Number(n || 0).toLocaleString('en-US');
   const customText = (l) => `${l.n}  ${fmt(l.t)}`;
   const bankText = (l) => `${l.n}  ${l.b} - ${fmt(l.s)}`;
@@ -39,8 +40,9 @@ function drawTag(data, qrText) {
 
   const nameSize = fit([data.name], 2.4, W);
   const customSize = customs.length ? fit(customs.map(customText), 2.4, W - 0.2) : 0;
-  const bankSize = banks.length ? fit(banks.map(bankText), customs.length ? customSize * 0.8 : 2.0, W - 0.2) : 0;
-  const headSize = fit(['BANK BOXES'], 0.55, W);
+  const smallBands = [...banks.map(bankText), ...bags.map(customText)];
+  const bankSize = smallBands.length ? fit(smallBands, customs.length ? customSize * 0.8 : 2.0, W - 0.2) : 0;
+  const headSize = fit(['BANK BOXES', 'IN BAGS', ...(data.label ? [data.label.toUpperCase()] : [])], 0.55, W);
   const totesSize = fit([totesText], 0.9, W - 1.4);
   const LH = 1.08;
 
@@ -52,6 +54,12 @@ function drawTag(data, qrText) {
     ctx.fillText(data.name, px(PAGE_W / 2), px(y + (nameSize * s * LH) / 2));
     ctx.fillRect(px(M_SIDE), px(y + nameSize * s * LH + 0.06 * s), px(W), px(0.08 * s));
   }]);
+  const head = (text) => [headSize * LH + 0.1, (y, s) => {
+    setFont(headSize * s);
+    ctx.fillStyle = '#000';
+    ctx.fillText(text, px(PAGE_W / 2), px(y + 0.1 * s + (headSize * s * LH) / 2));
+  }];
+  if (data.label) blocks.push(head(data.label.toUpperCase()));
   const band = (text, color, size) => [size * LH + 0.04, (y, s) => {
     setFont(size * s);
     const cy = px(y + 0.02 * s + (size * s * LH) / 2);
@@ -70,6 +78,10 @@ function drawTag(data, qrText) {
       ctx.fillText('BANK BOXES', px(PAGE_W / 2), px(y + 0.1 * s + (headSize * s * LH) / 2));
     }]);
     banks.forEach((l) => blocks.push(band(bankText(l), l.c, bankSize)));
+  }
+  if (bags.length) {
+    blocks.push(head('IN BAGS'));
+    bags.forEach((l) => blocks.push(band(customText(l), l.c, bankSize)));
   }
   const qrSize = totesSize * 1.45;
   blocks.push([0.06 + 0.02 + Math.max(qrSize, totesSize * LH) + 0.02 + 0.13 * 1.3, (y, s) => {
@@ -115,10 +127,9 @@ function drawTag(data, qrText) {
   return canvas;
 }
 
-// A one-page PDF holding the tag as a picture.
-export function tagPdf(data, qrText) {
-  const canvas = drawTag(data, qrText);
-  const jpeg = Uint8Array.from(atob(canvas.toDataURL('image/jpeg', 0.92).split(',')[1]), (c) => c.charCodeAt(0));
+// A PDF with one page per tag (each tag as a picture). sheets: one tag's data, or a list.
+export function tagPdf(sheets, qrText) {
+  const list = Array.isArray(sheets) ? sheets : [sheets];
   const enc = new TextEncoder();
   const parts = [];
   const offsets = [];
@@ -132,18 +143,26 @@ export function tagPdf(data, qrText) {
   const w = PAGE_W * 72;
   const hgt = PAGE_H * 72;
   const content = `q ${w} 0 0 ${hgt} 0 0 cm /Im0 Do Q`;
+  // Objects: 1 catalog, 2 page list, then for each page: page, contents, picture.
+  const pageNum = (i) => 3 + i * 3;
   add('%PDF-1.4\n');
   obj(1, '<< /Type /Catalog /Pages 2 0 R >>');
-  obj(2, '<< /Type /Pages /Kids [3 0 R] /Count 1 >>');
-  obj(3, `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${w} ${hgt}] /Resources << /XObject << /Im0 5 0 R >> >> /Contents 4 0 R >>`);
-  obj(4, `<< /Length ${content.length} >>\nstream\n${content}\nendstream`);
-  offsets[5] = length;
-  add(`5 0 obj\n<< /Type /XObject /Subtype /Image /Width ${canvas.width} /Height ${canvas.height} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${jpeg.length} >>\nstream\n`);
-  add(jpeg);
-  add('\nendstream\nendobj\n');
+  obj(2, `<< /Type /Pages /Kids [${list.map((_, i) => `${pageNum(i)} 0 R`).join(' ')}] /Count ${list.length} >>`);
+  list.forEach((sheet, i) => {
+    const canvas = drawTag(sheet, qrText);
+    const jpeg = Uint8Array.from(atob(canvas.toDataURL('image/jpeg', 0.92).split(',')[1]), (c) => c.charCodeAt(0));
+    const n = pageNum(i);
+    obj(n, `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${w} ${hgt}] /Resources << /XObject << /Im0 ${n + 2} 0 R >> >> /Contents ${n + 1} 0 R >>`);
+    obj(n + 1, `<< /Length ${content.length} >>\nstream\n${content}\nendstream`);
+    offsets[n + 2] = length;
+    add(`${n + 2} 0 obj\n<< /Type /XObject /Subtype /Image /Width ${canvas.width} /Height ${canvas.height} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${jpeg.length} >>\nstream\n`);
+    add(jpeg);
+    add('\nendstream\nendobj\n');
+  });
+  const size = 3 + list.length * 3;
   const xref = length;
-  add(`xref\n0 6\n0000000000 65535 f \n${offsets.slice(1).map((o) => `${String(o).padStart(10, '0')} 00000 n \n`).join('')}`);
-  add(`trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF`);
+  add(`xref\n0 ${size}\n0000000000 65535 f \n${offsets.slice(1, size).map((o) => `${String(o).padStart(10, '0')} 00000 n \n`).join('')}`);
+  add(`trailer\n<< /Size ${size} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF`);
   return new Blob(parts, { type: 'application/pdf' });
 }
 
@@ -157,9 +176,10 @@ export const canSharePdf = () => {
   }
 };
 
-export async function sharePdf(data, qrText) {
-  const blob = tagPdf(data, qrText);
-  const name = `Box tag ${data.name}`.replace(/[^\w\- #]+/g, '').trim() || 'Box tag';
+export async function sharePdf(sheets, qrText) {
+  const blob = tagPdf(sheets, qrText);
+  const first = Array.isArray(sheets) ? sheets[0] : sheets;
+  const name = `Box tag ${first.name}`.replace(/[^\w\- #]+/g, '').trim() || 'Box tag';
   const file = new File([blob], `${name}.pdf`, { type: 'application/pdf' });
   try {
     await navigator.share({ files: [file], title: name });

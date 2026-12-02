@@ -1,9 +1,9 @@
 // Customer Orders: the list.
-import { api } from '../api.js?v=4a5b5dfe7db3';
-import { session } from '../session.js?v=4a5b5dfe7db3';
-import { h, formatDate, toast } from '../ui.js?v=4a5b5dfe7db3';
-import { render } from '../app.js?v=4a5b5dfe7db3';
-import { statusBadge, draftBadge, varietyTotals, toteLine } from '../orders-common.js?v=4a5b5dfe7db3';
+import { api } from '../api.js?v=0d4f439611a2';
+import { session } from '../session.js?v=0d4f439611a2';
+import { h, formatDate, formatPickup, toast } from '../ui.js?v=0d4f439611a2';
+import { render } from '../app.js?v=0d4f439611a2';
+import { statusBadge, draftBadge, varietyTotals, toteLine } from '../orders-common.js?v=0d4f439611a2';
 
 // "Not Printed" / "Printed": not packed yet, by whether the box tag was printed (set on the order).
 const FILTERS = [
@@ -108,7 +108,8 @@ export async function ordersView(params) {
                 'a',
                 { href: `#/orders/${o.id}` },
                 h('div', { class: 'ol-top' }, h('strong', {}, o.customer_name), o.delivery_notes_unseen ? h('span', { class: 'badge st-alert' }, 'New delivery note') : '', o.draft_by ? draftBadge() : statusBadge(o.status)),
-                h('div', { class: 'ol-date muted' }, o.pickup_date ? `Pickup ${formatDate(o.pickup_date)}` : 'No pickup date', ` · #${o.id}`),
+                h('div', { class: 'ol-date muted' }, o.pickup_date ? `Pickup ${formatPickup(o)}` : 'No pickup date', ` · #${o.id}`),
+                o.pickup_note && h('div', { class: 'small' }, `Pickup note: ${o.pickup_note}`),
                 varietyTotals(o.lines),
                 o.delivery_notes && h('div', { class: 'small' + (o.delivery_notes_unseen ? ' red-flag' : '') }, `Delivery notes: ${o.delivery_notes}`),
                 h('div', { class: 'small' }, toteLine(o.lines, { short: true })),

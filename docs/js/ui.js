@@ -67,6 +67,12 @@ export function formatDate(ymd) {
   return new Date(y, m - 1, d).toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' });
 }
 
+// "Tue, Dec 10", or a range "Tue, Dec 10 to Thu, Dec 12".
+export function formatPickup(o) {
+  if (!o?.pickup_date) return '';
+  return o.pickup_end && o.pickup_end !== o.pickup_date ? `${formatDate(o.pickup_date)} to ${formatDate(o.pickup_end)}` : formatDate(o.pickup_date);
+}
+
 export function newRequestId() {
   if (crypto.randomUUID) return crypto.randomUUID();
   return Date.now().toString(36) + Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2);

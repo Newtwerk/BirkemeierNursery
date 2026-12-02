@@ -1,9 +1,9 @@
 // Pack Trees: the screen used on phones in the packing shed.
 // Choose variety → box size → number of boxes → Save. Everything else is automatic.
-import { api } from '../api.js?v=4a5b5dfe7db3';
-import { session } from '../session.js?v=4a5b5dfe7db3';
-import { h, fill, fmt, chip, textOn, toast, formatWhen, newRequestId, openDialog, boxesOf } from '../ui.js?v=4a5b5dfe7db3';
-import { wantsCheer, showCheer } from '../cheer.js?v=4a5b5dfe7db3';
+import { api } from '../api.js?v=0d4f439611a2';
+import { session } from '../session.js?v=0d4f439611a2';
+import { h, fill, fmt, chip, textOn, toast, formatWhen, newRequestId, openDialog, boxesOf } from '../ui.js?v=0d4f439611a2';
+import { wantsCheer, showCheer } from '../cheer.js?v=0d4f439611a2';
 
 // "Today" on this phone, as YYYY-MM-DD (pickup dates are saved that way).
 function localToday() {
@@ -17,7 +17,7 @@ export async function packView() {
   // Red banner (for people with "Pickup banner" in Settings): orders to pick up today
   // that are not packed yet. Worked out fresh each time the screen opens.
   const today = localToday();
-  const dueToday = (orderList?.orders || []).filter((o) => o.status === 'not_packed' && !o.draft_by && o.pickup_date === today);
+  const dueToday = (orderList?.orders || []).filter((o) => o.status === 'not_packed' && !o.draft_by && o.pickup_date && o.pickup_date <= today && today <= (o.pickup_end || o.pickup_date));
   const pickupBanner = () =>
     dueToday.length > 0 &&
     h('a', { class: 'pickup-banner', href: '#/orders?show=all&sort=pickup' },

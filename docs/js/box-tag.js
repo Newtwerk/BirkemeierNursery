@@ -2,11 +2,11 @@
 // yard. The customer's name huge at the top, then each custom box variety in its
 // color with the number of trees, then the bank boxes. The text is made as large
 // as the page allows.
-import { session } from './session.js?v=4a5b5dfe7db3';
-import { h, fmt } from './ui.js?v=4a5b5dfe7db3';
-import { qrSvg } from './qr.js?v=4a5b5dfe7db3';
-import { canSharePdf, sharePdf } from './tag-pdf.js?v=4a5b5dfe7db3';
-import { toteCount } from './orders-common.js?v=4a5b5dfe7db3';
+import { session } from './session.js?v=0d4f439611a2';
+import { h, fmt } from './ui.js?v=0d4f439611a2';
+import { qrSvg } from './qr.js?v=0d4f439611a2';
+import { canSharePdf, sharePdf } from './tag-pdf.js?v=0d4f439611a2';
+import { toteCount } from './orders-common.js?v=0d4f439611a2';
 
 // The tag's size in inches: a little inside US letter (8.5 by 11), so any printer's
 // margins fit around it.
@@ -27,28 +27,50 @@ export function tagData(order) {
     const v = session.variety(l.variety_id);
     return { k: l.kind, n: v?.name || 'Unknown', c: v?.color_hex || '#dddddd', t: l.trees, b: l.boxes, s: l.box_size };
   };
-  return {
+  const count = toteCount(order.lines);
+  const data = {
     id: order.id,
     tk: order.scan_token,
     name: order.customer_name,
-    totes: toteCount(order.lines).totes,
-    bags: toteCount(order.lines).bagCount,
+    totes: count.totes,
+    bags: count.bagCount,
     lines: order.lines.filter((l) => l.kind === 'tote' || l.kind === 'bank').map(line),
   };
+  // Two or more custom totes: one tag for each, showing what goes in that tote. The
+  // first tag also lists the bank boxes and anything going in bags.
+  const { plan } = count;
+  if (plan.totes.length > 1) {
+    const item = (k) => (x) => line({ kind: k, variety_id: x.variety_id, trees: x.trees });
+    const banks = data.lines.filter((l) => l.k === 'bank');
+    data.p = plan.totes.map((items, i) => ({
+      label: `Custom tote ${i + 1} of ${plan.totes.length}`,
+      lines: [...items.map(item('tote')), ...(i === 0 ? [...banks, ...plan.bags.map(item('bag'))] : [])],
+    }));
+  }
+  return data;
 }
+
+// The tags to print for an order: usually one, or one per custom tote.
+export const tagSheets = (data) => (data.p?.length ? data.p.map((p) => ({ ...data, label: p.label, lines: p.lines })) : [data]);
 
 export function tagPage(data) {
   const totes = data.lines.filter((l) => l.k === 'tote');
   const banks = data.lines.filter((l) => l.k === 'bank');
+  const bags = data.lines.filter((l) => l.k === 'bag');
   const band = (l, text, kind) =>
     h('div', { class: `tag-band ${kind}`, style: { color: l.c } }, h('span', { class: 'tag-fit' }, text));
 
   return h('div', { class: 'tag-page' },
     h('div', { class: 'tag-name' }, h('span', { class: 'tag-fit' }, data.name)),
+    data.label && h('div', { class: 'tag-head tag-label' }, h('span', { class: 'tag-fit' }, data.label)),
     totes.map((l) => band(l, `${l.n}  ${fmt(l.t)}`, 'custom')),
     banks.length > 0 && [
       h('div', { class: 'tag-head' }, h('span', { class: 'tag-fit' }, 'Bank boxes')),
       banks.map((l) => band(l, `${l.n}  ${l.b} - ${fmt(l.s)}`, 'bank')),
+    ],
+    bags.length > 0 && [
+      h('div', { class: 'tag-head' }, h('span', { class: 'tag-fit' }, 'In bags')),
+      bags.map((l) => band(l, `${l.n}  ${fmt(l.t)}`, 'bank')),
     ],
     h('div', { class: 'tag-foot' },
       h('div', { class: 'tag-foot-row' },
@@ -136,19 +158,20 @@ export function printTag(order, onDone) {
 // Shows the tag full screen with Print and Close buttons. onClose: where to go after
 // Close when the tag was opened from a link.
 export function showTag(data, onClose, onClosed) {
-  const page = tagPage(data);
+  const pages = tagSheets(data).map(tagPage);
   const overlay = h('div', { class: 'tag-overlay' },
     h('div', { class: 'tag-bar no-print' },
       h('button', { class: 'btn primary', onclick: () => {
         // iPhone: print a PDF of the tag from the Share sheet, so no web address or
         // footer is added and it always fits one page. Elsewhere, the browser's Print.
-        if (canSharePdf()) sharePdf(data, scanLink(data)).catch(() => window.print());
+        if (canSharePdf()) sharePdf(tagSheets(data), scanLink(data)).catch(() => window.print());
         else window.print();
       } }, 'Print'),
       h('button', { class: 'btn', onclick: () => (onClose ? onClose() : close()) }, 'Close')),
     /iPhone|iPad/.test(navigator.userAgent) &&
       h('p', { class: 'tag-hint no-print' }, canSharePdf() ? 'Tap Print, then choose Print in the list that opens.' : 'If no print window opens, tap the Share button, then Print.'),
-    h('div', { class: 'tag-preview' }, h('div', { class: 'tag-scale' }, page)));
+    pages.length > 1 && h('p', { class: 'tag-hint no-print' }, `${pages.length} tags: one for each custom tote.`),
+    pages.map((page) => h('div', { class: 'tag-preview' }, h('div', { class: 'tag-scale' }, page))));
   // Only the customer's name in the page title (some printers print the title).
   const oldTitle = document.title;
   document.title = data.name || 'Box tag';
@@ -161,9 +184,9 @@ export function showTag(data, onClose, onClosed) {
   window.addEventListener('hashchange', close, { once: true });
   document.body.append(overlay);
   document.body.classList.add('printing-tag');
-  fitTag(page);
+  pages.forEach(fitTag);
   // Show the whole page on a phone screen.
   const scale = Math.min(1, (window.innerWidth - 24) / (8.5 * 96));
-  overlay.querySelector('.tag-scale').style.transform = `scale(${scale})`;
-  overlay.querySelector('.tag-preview').style.height = `${11 * 96 * scale + 8}px`;
+  overlay.querySelectorAll('.tag-scale').forEach((el) => (el.style.transform = `scale(${scale})`));
+  overlay.querySelectorAll('.tag-preview').forEach((el) => (el.style.height = `${11 * 96 * scale + 8}px`));
 }

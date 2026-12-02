@@ -386,6 +386,7 @@ button.pill { font: inherit; cursor: pointer; }
   .tag-preview { display: block; height: auto !important; }
   .tag-scale { transform: none !important; box-shadow: none; width: auto; height: auto; padding: 0; }
   .tag-page { break-inside: avoid; page-break-inside: avoid; break-after: avoid; }
+  .tag-preview + .tag-preview { break-before: page; page-break-before: always; }
 }
 .print-tag-btn { margin: 8px 0; }
 /* Delivery notes: new ones are flagged in red for the people who get the alerts. */
@@ -468,3 +469,6 @@ dialog.dup-dialog h2 { color: #c0392b; }
 .scan-lines li { margin: 4px 0; }
 .scan-lines .dot { display: inline-block; width: 12px; height: 12px; border-radius: 50%; border: 1px solid #0003; }
 body.scan-mode #topbar, body.scan-mode #alerts, body.scan-mode #nav { display: none !important; }
+
+.tag-preview + .tag-preview { margin-top: 12px; }
+.tag-label { margin-top: 0; }
