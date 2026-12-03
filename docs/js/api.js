@@ -1,6 +1,6 @@
 // Talks to the Cloudflare Worker. Every screen goes through here.
-import { API_URL } from './config.js?v=b3692f1b5ab5';
-import { session } from './session.js?v=b3692f1b5ab5';
+import { API_URL } from './config.js?v=8de1b876ac71';
+import { session } from './session.js?v=8de1b876ac71';
 
 function baseUrl() {
   if (API_URL) return API_URL.replace(/\/$/, '');
@@ -51,6 +51,9 @@ export const api = {
   clearHistory: (scope) => request('POST', '/api/history/clear', { scope, confirm: 'CLEAR' }),
 
   myPacking: () => request('GET', '/api/packing/mine'),
+  customOrders: (varietyId) => request('GET', `/api/packing/custom-orders?variety_id=${varietyId}`),
+  customBoxChoices: (id) => request('POST', `/api/packing/custom-orders/${id}/box-choices`, {}),
+  markCustomPacked: (id, version, open_box_sizes) => request('POST', `/api/packing/custom-orders/${id}/packed`, { version, open_box_sizes }),
   lastEntries: () => request('GET', '/api/packing/last'),
   dailyPacking: (params) => request('GET', '/api/packing/daily?' + new URLSearchParams(params)),
   pack: (body) => request('POST', '/api/packing', body),

@@ -2,6 +2,7 @@
 import { json, HttpError, readJson, isUniqueViolation } from '../http.js';
 import { requireAny } from '../auth.js';
 import { wholeNumber, text, requestId } from '../validate.js';
+import { updateOrder, boxChoices, toteTotals } from './orders.js';
 
 const fmt = (n) => n.toLocaleString('en-US');
 
@@ -231,4 +232,53 @@ export async function correctEntry(request, env, employee, params) {
   }
   if (results[1].meta.changes !== 1) throw new HttpError(409, 'That entry was already corrected. Please refresh.');
   return json({ ok: true });
+}
+
+// Orders not packed yet whose custom trees are mostly this variety (by any order,
+// including ones without a printed tag and drafts), for "Show <variety> custom
+// orders" on Pack Trees. Printed orders first, then soonest pickup.
+// GET /api/packing/custom-orders?variety_id=
+export async function customOrders(request, env, employee) {
+  requireAny(employee, 'can_pack');
+  const varietyId = wholeNumber(new URL(request.url).searchParams.get('variety_id'), 'Variety');
+  const { results } = await env.DB.prepare(
+    `SELECT o.id, o.customer_name, o.pickup_date, o.pickup_end, o.pickup_note, o.version,
+            o.tag_printed_at IS NOT NULL AS printed, o.draft_by IS NOT NULL AS draft,
+            ol.variety_id, SUM(ol.trees) AS trees
+       FROM orders o JOIN order_lines ol ON ol.order_id = o.id AND ol.kind = 'tote'
+      WHERE o.status = 'not_packed' AND o.deleted_at IS NULL
+      GROUP BY o.id, ol.variety_id`,
+  ).all();
+  const byOrder = new Map();
+  for (const r of results) {
+    const o = byOrder.get(r.id) || { ...r, custom: [] };
+    o.custom.push({ variety_id: r.variety_id, trees: r.trees });
+    byOrder.set(r.id, o);
+  }
+  const orders = [];
+  for (const o of byOrder.values()) {
+    o.custom.sort((a, b) => b.trees - a.trees);
+    if (o.custom[0].variety_id !== varietyId) continue;
+    delete o.variety_id;
+    delete o.trees;
+    orders.push({ ...o, printed: !!o.printed, draft: !!o.draft });
+  }
+  orders.sort((a, b) => (b.printed - a.printed) || (a.pickup_date || '9999').localeCompare(b.pickup_date || '9999') || a.id - b.id);
+  return json({ orders });
+}
+
+// POST /api/packing/custom-orders/:id/packed — { version, open_box_sizes } marks an order
+// Packed from Pack Trees, for anyone who packs (the same as on the order screen).
+export async function markCustomPacked(request, env, employee, params) {
+  requireAny(employee, 'can_pack');
+  const body = await readJson(request);
+  const inner = new Request('https://internal/', { method: 'PUT', body: JSON.stringify({ version: body.version, status: 'packed', open_box_sizes: body.open_box_sizes || {} }) });
+  return updateOrder(inner, env, { ...employee, can_manage_orders: 1 }, { id: params.id });
+}
+
+// POST /api/packing/custom-orders/:id/box-choices — which bank box was opened (see orders.js).
+export async function customBoxChoices(request, env, employee, params) {
+  requireAny(employee, 'can_pack');
+  const lines = (await env.DB.prepare('SELECT * FROM order_lines WHERE order_id = ?').bind(wholeNumber(params.id, 'Order')).all()).results;
+  return json({ choices: await boxChoices(env, toteTotals(lines)) });
 }

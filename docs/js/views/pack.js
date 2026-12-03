@@ -1,9 +1,9 @@
 // Pack Trees: the screen used on phones in the packing shed.
 // Choose variety → box size → number of boxes → Save. Everything else is automatic.
-import { api } from '../api.js?v=b3692f1b5ab5';
-import { session } from '../session.js?v=b3692f1b5ab5';
-import { h, fill, fmt, chip, textOn, toast, formatWhen, newRequestId, openDialog, boxesOf } from '../ui.js?v=b3692f1b5ab5';
-import { wantsCheer, showCheer } from '../cheer.js?v=b3692f1b5ab5';
+import { api } from '../api.js?v=8de1b876ac71';
+import { session } from '../session.js?v=8de1b876ac71';
+import { h, fill, fmt, chip, textOn, toast, formatWhen, newRequestId, openDialog, boxesOf } from '../ui.js?v=8de1b876ac71';
+import { wantsCheer, showCheer } from '../cheer.js?v=8de1b876ac71';
 
 // "Today" on this phone, as YYYY-MM-DD (pickup dates are saved that way).
 function localToday() {
@@ -131,6 +131,18 @@ export async function packView() {
     });
   }
 
+  // "Show McDonald custom orders (4)": orders whose custom tote is mostly this variety.
+  const customCounts = new Map();
+  function customOrdersBtn(variety) {
+    const n = customCounts.get(variety.id);
+    if (n === undefined) {
+      customCounts.set(variety.id, null);
+      api.customOrders(variety.id).then((r) => { customCounts.set(variety.id, r.orders.length); draw(); }).catch(() => {});
+    }
+    return h('a', { class: 'show-custom', href: `#/pack/custom?v=${variety.id}` },
+      `Show ${variety.name} custom orders`, typeof n === 'number' ? ` (${n})` : '');
+  }
+
   function draw() {
     const variety = session.variety(state.varietyId);
     const sizes = new Set(session.boxSizeChoices());
@@ -168,6 +180,7 @@ export async function packView() {
         ),
       ),
 
+      variety && !state.pickVariety && customOrdersBtn(variety),
       variety &&
         h(
           'div',

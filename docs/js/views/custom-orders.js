@@ -1,0 +1,122 @@
+// Pack Trees, "Show <variety> custom orders": orders not packed yet whose custom
+// trees are mostly that variety (all of them, unprinted ones and drafts too), printed
+// first, soonest pickup first. Tapping one shows two buttons: pack that variety's
+// custom trees for it, and mark the order Packed.
+import { api } from '../api.js?v=8de1b876ac71';
+import { session } from '../session.js?v=8de1b876ac71';
+import { h, fmt, toast, openDialog, formatPickup, newRequestId, openedBoxQuestion, textOn } from '../ui.js?v=8de1b876ac71';
+import { statusBadge } from '../orders-common.js?v=8de1b876ac71';
+import { wantsCheer, showCheer } from '../cheer.js?v=8de1b876ac71';
+
+const mix = (o) => h('div', { class: 'co-mix' }, o.custom.map((c, i) => {
+  const v = session.variety(c.variety_id);
+  return [i ? ' · ' : '', h('span', { class: 'dot', style: { background: v?.color_hex || '#ccc' } }), ` ${v?.name || ''} ${fmt(c.trees)}`];
+}));
+const where = (o, withId = true) => [o.pickup_date ? `Pickup ${formatPickup(o)}` : 'No pickup date', withId && `#${o.id}`, o.draft ? 'Nancy’s draft' : !o.printed && 'not printed'].filter(Boolean).join(' · ');
+
+export async function customOrdersView(varietyId, orderId) {
+  const variety = session.variety(Number(varietyId));
+  const root = h('section', { class: 'custom-orders' });
+  if (!variety) {
+    root.append(h('p', {}, 'Choose a variety on Pack Trees first.'), h('a', { class: 'link', href: '#/pack' }, '← Pack Trees'));
+    return root;
+  }
+  const { orders } = await api.customOrders(variety.id);
+  const order = orderId && orders.find((o) => o.id === Number(orderId));
+  if (orderId) {
+    root.append(order ? details(variety, order) : h('div', {},
+      h('a', { class: 'link', href: `#/pack/custom?v=${variety.id}` }, `← ${variety.name} custom orders`),
+      h('p', {}, 'This order is packed already, or its custom trees are no longer mostly ' + variety.name + '.')));
+    return root;
+  }
+  const card = (o) => h('li', {}, h('a', { href: `#/pack/custom/${o.id}?v=${variety.id}` },
+    h('div', { class: 'co-top' }, h('b', {}, o.customer_name), statusBadge('not_packed')),
+    h('div', { class: 'co-sub' }, where(o)),
+    mix(o)));
+  const printed = orders.filter((o) => o.printed);
+  const rest = orders.filter((o) => !o.printed);
+  root.append(h('div', {},
+    h('a', { class: 'link', href: '#/pack' }, '← Pack Trees'),
+    h('h1', { class: 'co-title' }, `${variety.name} custom orders`),
+    h('p', { class: 'co-sub' }, `Orders not packed yet whose custom tote is mostly ${variety.name}. Soonest pickup first.`),
+    !orders.length && h('p', {}, 'None right now.'),
+    printed.length > 0 && [h('div', { class: 'co-sec' }, 'Printed'), h('ul', { class: 'co-list' }, printed.map(card))],
+    rest.length > 0 && [h('div', { class: 'co-sec' }, 'Not printed yet'), h('ul', { class: 'co-list' }, rest.map(card))],
+  ));
+  return root;
+}
+
+function details(variety, order) {
+  const trees = order.custom.find((c) => c.variety_id === variety.id)?.trees || 0;
+  let requestId = null;
+  let packedTrees = false;
+  const packBtn = h('button', {
+    class: 'btn co-pack',
+    style: { background: variety.color_hex, color: textOn(variety.color_hex) },
+    onclick: async () => {
+      if (packedTrees) {
+        const again = await openDialog({ title: `Pack ${fmt(trees)} ${variety.name} again?`, body: h('p', {}, 'These trees were already added for this order a moment ago.'), confirmLabel: 'Yes, add again', danger: true });
+        if (!again) return;
+        requestId = null;
+      }
+      requestId ||= newRequestId();
+      packBtn.disabled = true;
+      try {
+        await api.pack({ request_id: requestId, variety_id: variety.id, custom_trees: trees });
+        packedTrees = true;
+        requestId = null;
+        toast(`Saved ✓ ${fmt(trees)} ${variety.name}`);
+        if (wantsCheer(session.employee)) showCheer();
+        packBtn.textContent = `Packed ${fmt(trees)} ${variety.name} ✓`;
+      } catch (err) {
+        toast(err.message, 'error');
+      } finally {
+        packBtn.disabled = false;
+      }
+    },
+  }, `Pack ${fmt(trees)} ${variety.name}`);
+
+  const markBtn = h('button', {
+    class: 'btn co-mark',
+    disabled: order.draft,
+    onclick: async () => {
+      let questions = [];
+      try {
+        questions = (await api.customBoxChoices(order.id)).choices.map(openedBoxQuestion);
+      } catch (err) {
+        return toast(err.message, 'error');
+      }
+      const ok = await openDialog({
+        title: `Mark ${order.customer_name} Packed?`,
+        body: [h('p', {}, 'The order will show as Packed for everyone, and its custom trees leave the yard count.'), questions.map((q) => q.node)],
+        confirmLabel: 'Mark Packed',
+        onConfirm: async () => {
+          const open_box_sizes = {};
+          for (const q of questions) {
+            const value = q.value();
+            if (value == null) throw new Error(`Pick which ${q.name} bank box you opened.`);
+            open_box_sizes[q.varietyId] = value;
+          }
+          await api.markCustomPacked(order.id, order.version, open_box_sizes);
+        },
+      });
+      if (!ok) return;
+      toast(`Marked ${order.customer_name} Packed ✓`);
+      location.hash = `#/pack/custom?v=${variety.id}`;
+    },
+  }, 'Mark order Packed');
+
+  return h('div', {},
+    h('a', { class: 'link', href: `#/pack/custom?v=${variety.id}` }, `← ${variety.name} custom orders`),
+    h('h1', { class: 'co-title' }, order.customer_name, h('small', { class: 'muted' }, ` #${order.id}`)),
+    h('div', { class: 'co-sub' }, where(order, false), ' ', statusBadge('not_packed')),
+    order.pickup_note && h('p', { class: 'small' }, `Pickup note: ${order.pickup_note}`),
+    h('div', { class: 'card co-card' }, h('b', {}, 'Custom tote'), mix(order)),
+    packBtn,
+    h('p', { class: 'co-hint' }, `Adds ${fmt(trees)} ${variety.name} trees to the yard, the same as packing them on Pack Trees.`),
+    markBtn,
+    h('p', { class: 'co-hint' }, order.draft
+      ? 'This is Nancy’s draft. It can be marked Packed once she prints the box tag.'
+      : `Marks ${order.customer_name} Packed for everyone, the same as the button on the order.`),
+  );
+}

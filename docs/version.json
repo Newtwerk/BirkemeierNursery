@@ -1,5 +1,5 @@
 {
- "version": "b3692f1b5ab5",
+ "version": "8de1b876ac71",
  "files": [
   "css/styles.css",
   "index.html",
@@ -17,6 +17,7 @@
   "js/ui.js",
   "js/verses.js",
   "js/views/admin.js",
+  "js/views/custom-orders.js",
   "js/views/history.js",
   "js/views/home.js",
   "js/views/inbox.js",
