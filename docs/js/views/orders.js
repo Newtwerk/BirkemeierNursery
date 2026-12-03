@@ -1,9 +1,10 @@
 // Customer Orders: the list.
-import { api } from '../api.js?v=4f140f6c1e38';
-import { session } from '../session.js?v=4f140f6c1e38';
-import { h, formatDate, formatPickup, toast } from '../ui.js?v=4f140f6c1e38';
-import { render } from '../app.js?v=4f140f6c1e38';
-import { statusBadge, draftBadge, varietyTotals, toteLine } from '../orders-common.js?v=4f140f6c1e38';
+import { api } from '../api.js?v=e3fc53c0c45d';
+import { session } from '../session.js?v=e3fc53c0c45d';
+import { h, formatDate, formatPickup, toast } from '../ui.js?v=e3fc53c0c45d';
+import { matchScore } from '../fuzzy.js?v=e3fc53c0c45d';
+import { render } from '../app.js?v=e3fc53c0c45d';
+import { statusBadge, draftBadge, varietyTotals, toteLine } from '../orders-common.js?v=e3fc53c0c45d';
 
 // "Not Printed" / "Printed": not packed yet, by whether the box tag was printed (set on the order).
 const FILTERS = [
@@ -46,8 +47,10 @@ export async function ordersView(params) {
   };
   const tabs = drafts.length ? [...FILTERS, DRAFTS] : FILTERS;
   const active = tabs.find(([key]) => key === params.show) || FILTERS[0];
-  const search = (params.q || '').toLowerCase();
-  const shown = orders.filter(active[2]).filter((o) => !search || o.customer_name.toLowerCase().includes(search));
+  // Search forgives small misspellings (see fuzzy.js); best matches first.
+  const search = params.q || '';
+  const scoreOf = new Map(search ? orders.map((o) => [o.id, matchScore(search, o.customer_name)]) : []);
+  const shown = orders.filter(active[2]).filter((o) => !search || scoreOf.get(o.id) != null);
   if (active[0] === 'delivered') shown.sort((a, b) => b.id - a.id);
   // Delivered orders with new delivery notes come first.
   if (active[0] === 'delivered') shown.sort((a, b) => (b.delivery_notes_unseen || 0) - (a.delivery_notes_unseen || 0));
@@ -60,6 +63,7 @@ export async function ordersView(params) {
   try { saved = localStorage.getItem(sortKey); } catch {}
   const sort = SORTS.find(([key]) => key === (params.sort || saved)) || SORTS[0];
   if (sort[2]) shown.sort(sort[2]);
+  if (search) shown.sort((a, b) => scoreOf.get(a.id) - scoreOf.get(b.id));
   const link = (show, q = params.q) =>
     `#/orders?show=${show}${q ? `&q=${encodeURIComponent(q)}` : ''}${sort[0] !== 'default' ? `&sort=${sort[0]}` : ''}`;
   const sortBox = h('select', { class: 'sort-select', 'aria-label': 'Sort orders', onchange: (e) => {
@@ -71,11 +75,31 @@ export async function ordersView(params) {
   const alertsFor = session.employee?.delivery_alerts || session.can('is_admin');
   const unseenDelivered = alertsFor ? orders.filter((o) => o.status === 'delivered' && o.delivery_notes_unseen).length : 0;
 
+  // Suggestions under the search box while typing: the closest customer names (from
+  // the orders this person can see), even with a letter or two wrong. Tap one to open it.
+  const suggestBox = h('ul', { class: 'suggest', hidden: true });
+  let picked = false; // a suggestion was tapped: don't also run the search
+  const suggest = (text) => {
+    const q = text.trim();
+    const best = q
+      ? orders.map((o) => ({ o, s: matchScore(q, o.customer_name) })).filter((x) => x.s != null)
+        .sort((a, b) => a.s - b.s || a.o.customer_name.localeCompare(b.o.customer_name)).slice(0, 6)
+      : [];
+    suggestBox.replaceChildren(...best.map(({ o }) => h('li', {},
+      h('a', { href: `#/orders/${o.id}`, onpointerdown: (e) => { e.preventDefault(); picked = true; location.hash = `#/orders/${o.id}`; } },
+        h('b', {}, o.customer_name), h('span', { class: 'muted small' }, ` #${o.id}`), ' ', statusBadge(o.status)))));
+    suggestBox.hidden = !best.length;
+  };
   const searchBox = h('input', {
     type: 'search',
     placeholder: 'Search customer',
+    autocomplete: 'off',
     value: params.q || '',
-    onchange: (e) => (location.hash = link(active[0], e.target.value)),
+    oninput: (e) => suggest(e.target.value),
+    onfocus: (e) => e.target.value && suggest(e.target.value),
+    onblur: () => setTimeout(() => (suggestBox.hidden = true), 150),
+    onchange: (e) => { if (!picked) location.hash = link(active[0], e.target.value); },
+    onkeydown: (e) => { if (e.key === 'Enter') e.target.blur(); },
   });
 
   return h(
@@ -89,7 +113,7 @@ export async function ordersView(params) {
       !session.employee?.delivery_alerts && session.can('is_admin') && h('a', { class: 'btn small', href: '#/orders/voice' }, 'Voice notes'),
       h('a', { class: 'btn small', href: '#/orders/needed' }, 'Trees needed'),
     ),
-    h('div', { class: 'orders-search' }, searchBox, sortBox),
+    h('div', { class: 'orders-search' }, h('div', { class: 'search-wrap' }, searchBox, suggestBox), sortBox),
     h(
       'div',
       { class: 'filters small-tabs' },

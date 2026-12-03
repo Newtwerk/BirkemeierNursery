@@ -1,9 +1,9 @@
 // Tote returns: customers bringing tote boxes back. Recording one flags it in red for
 // Nancy (everyone with delivery alerts) until she marks it seen.
-import { api } from '../api.js?v=4f140f6c1e38';
-import { session } from '../session.js?v=4f140f6c1e38';
-import { h, fmt, toast, openDialog, field, newRequestId, formatWhen } from '../ui.js?v=4f140f6c1e38';
-import { render } from '../app.js?v=4f140f6c1e38';
+import { api } from '../api.js?v=e3fc53c0c45d';
+import { session } from '../session.js?v=e3fc53c0c45d';
+import { h, fmt, toast, openDialog, field, newRequestId, formatWhen } from '../ui.js?v=e3fc53c0c45d';
+import { render } from '../app.js?v=e3fc53c0c45d';
 
 // The "Tote return" form. customers: names to suggest (typing any name also works).
 export async function recordToteReturn(customers = []) {
