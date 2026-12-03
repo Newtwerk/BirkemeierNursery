@@ -1,9 +1,9 @@
 // Pack Trees: the screen used on phones in the packing shed.
 // Choose variety → box size → number of boxes → Save. Everything else is automatic.
-import { api } from '../api.js?v=87ea69155db0';
-import { session } from '../session.js?v=87ea69155db0';
-import { h, fill, fmt, chip, textOn, toast, formatWhen, newRequestId, openDialog, boxesOf } from '../ui.js?v=87ea69155db0';
-import { wantsCheer, showCheer } from '../cheer.js?v=87ea69155db0';
+import { api } from '../api.js?v=2b2ff3a60891';
+import { session } from '../session.js?v=2b2ff3a60891';
+import { h, fill, fmt, chip, textOn, toast, formatWhen, newRequestId, openDialog, boxesOf } from '../ui.js?v=2b2ff3a60891';
+import { wantsCheer, showCheer } from '../cheer.js?v=2b2ff3a60891';
 
 // "Today" on this phone, as YYYY-MM-DD (pickup dates are saved that way).
 function localToday() {
@@ -36,6 +36,8 @@ export async function packView() {
     customTrees: '',
     requestId: null, // kept while retrying the same entry so it can never be saved twice
     saving: false,
+    // Once a variety is chosen it fills the top and the others hide; tap it to choose again.
+    pickVariety: false,
   };
 
   function defaultBoxSize(varietyId) {
@@ -138,7 +140,13 @@ export async function packView() {
     fill(root,
       pickupBanner(),
       h('h2', { class: 'step' }, '1. Variety'),
-      h(
+      variety && !state.pickVariety
+        ? h('button', {
+          class: 'variety-btn variety-chosen',
+          style: { background: variety.color_hex, color: textOn(variety.color_hex) },
+          onclick: () => { state.pickVariety = true; draw(); },
+        }, variety.name, h('small', {}, 'Tap to change variety'))
+        : h(
         'div',
         { class: 'variety-grid' },
         session.activeVarieties().map((v) =>
@@ -151,6 +159,7 @@ export async function packView() {
               onclick: () => {
                 state.varietyId = v.id;
                 state.boxSize = defaultBoxSize(v.id);
+                state.pickVariety = false;
                 changed();
               },
             },
@@ -254,6 +263,20 @@ export async function packView() {
     fill(btn, `Finish packing ${variety.name}`, h('span', { class: 'save-total' }, detail));
   }
 
+  // Entries of one variety by one person within 2 minutes of each other (the server
+  // gives them the same group) show as one line, e.g. "3 boxes of 500 + 346 trees".
+  // Corrected entries stay on their own. Oldest part first.
+  function combine(list) {
+    const groups = new Map();
+    for (const e of list) {
+      const key = e.superseded_by ? `x${e.id}` : `g${e.group_id || e.id}`;
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push(e);
+    }
+    return [...groups.values()].map((g) => g.sort((a, b) => a.id - b.id))
+      .sort((a, b) => b[b.length - 1].id - a[a.length - 1].id);
+  }
+
   function recentList() {
     // Recent packing by everyone, with who packed it.
     const list = mine.everyone || mine.recent;
@@ -265,17 +288,21 @@ export async function packView() {
       h(
         'ul',
         { class: 'plain' },
-        list.map((e) =>
-          h(
+        combine(list).slice(0, 15).map((g) => {
+          const e = g[0];
+          const parts = g.map((x) => (x.boxes ? boxesOf(x.boxes, x.box_size) : `${fmt(x.trees)} trees`));
+          const trees = g.reduce((n, x) => n + x.trees, 0);
+          const what = g.length === 1 && !e.boxes ? fmt(e.trees) : `${parts.join(' + ')} = ${fmt(trees)}`;
+          return h(
             'li',
             { class: e.superseded_by ? 'struck' : '' },
             h('span', { class: 'when' }, formatWhen(e.created_at)),
             e.employee_name && h('strong', { class: 'who-packed' }, `${e.employee_name} `),
             chip(session.variety(e.variety_id)),
-            ` ${e.boxes ? `${boxesOf(e.boxes, e.box_size)} = ` : ''}${fmt(e.trees)}`,
+            ` ${what}`,
             e.superseded_by && h('small', {}, ' corrected'),
-          ),
-        ),
+          );
+        }),
       ),
       h('a', { href: '#/history', class: 'link' }, 'Made a mistake? Fix it in History'),
     );

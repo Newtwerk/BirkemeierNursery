@@ -39,9 +39,13 @@ export async function createEntry(request, env, employee) {
   try {
     await env.DB.batch([
       env.DB.prepare(
-        `INSERT INTO packing_entries (request_id, employee_id, variety_id, box_size, boxes, trees)
-         VALUES (?, ?, ?, ?, ?, ?)`,
-      ).bind(rid, employee.id, variety.id, q.box_size, q.boxes, q.trees),
+        // Joins the same person's entry of this variety from the last 2 minutes, if any.
+        `INSERT INTO packing_entries (request_id, employee_id, variety_id, box_size, boxes, trees, group_id)
+         VALUES (?, ?, ?, ?, ?, ?, (SELECT COALESCE(g.group_id, g.id) FROM packing_entries g
+                                     WHERE g.employee_id = ? AND g.variety_id = ? AND g.corrects_id IS NULL AND g.superseded_by IS NULL
+                                       AND g.created_at >= strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-2 minutes')
+                                     ORDER BY g.id DESC LIMIT 1))`,
+      ).bind(rid, employee.id, variety.id, q.box_size, q.boxes, q.trees, employee.id, variety.id),
       env.DB.prepare(
         `INSERT INTO inventory_ledger (employee_id, variety_id, quantity, kind, description, packing_entry_id, box_size, boxes)
          SELECT ?, ?, ?, 'packed', ?, id, ?, ? FROM packing_entries WHERE request_id = ?`,
@@ -73,7 +77,7 @@ export async function myEntries(request, env, employee) {
     env.DB.prepare(
       `SELECT p.*, v.name AS variety_name, e.name AS employee_name FROM packing_entries p
          JOIN varieties v ON v.id = p.variety_id JOIN employees e ON e.id = p.employee_id
-        WHERE p.corrects_id IS NULL ORDER BY p.id DESC LIMIT 15`,
+        WHERE p.corrects_id IS NULL ORDER BY p.id DESC LIMIT 20`,
     ),
   ]);
   return json({ recent: recent.results, remembered: remembered.results, everyone: everyone.results });

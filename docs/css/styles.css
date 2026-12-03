@@ -518,3 +518,6 @@ body { overflow-x: clip; }
   .inv-list .per-size .size-label { font-size: 0.6rem; }
   .inv-list > tbody > tr > td small { font-size: 0.62rem; }
 }
+/* Pack Trees: the chosen variety fills the top; tap it to choose another. */
+.variety-btn.variety-chosen { display: flex; flex-direction: column; align-items: center; justify-content: center; width: 100%; min-height: 96px; font-size: 2rem; margin-bottom: 4px; }
+.variety-btn.variety-chosen small { font-size: 0.85rem; font-weight: 600; opacity: 0.85; margin-top: 2px; }

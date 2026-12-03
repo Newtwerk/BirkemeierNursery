@@ -728,6 +728,15 @@ test('Packing asks which bank box was opened when the yard has two sizes', async
   assert.deepEqual(boxes.map((b) => [b.box_size, b.boxes]), [[500, 2], [400, 1]]);
 });
 
+test('Packing the same variety within 2 minutes joins one group', async () => {
+  await call('Trent', 'POST', '/api/packing', { request_id: rid(), variety_id: ids.Dorris, box_size: 500, boxes: 3 });
+  await call('Trent', 'POST', '/api/packing', { request_id: rid(), variety_id: ids.Dorris, custom_trees: 346 });
+  await call('Trent', 'POST', '/api/packing', { request_id: rid(), variety_id: ids.York, box_size: 500, boxes: 1 });
+  const [york, custom, boxes] = (await call('Trent', 'GET', '/api/packing/mine')).body.everyone;
+  assert.equal(custom.group_id, boxes.group_id || boxes.id);
+  assert.notEqual(york.group_id || york.id, boxes.group_id || boxes.id);
+});
+
 test('Pickup can be a range of days with a note', async () => {
   const lines = [{ kind: 'tote', variety_id: 1, trees: 20 }];
   const o = await call('Nancy', 'POST', '/api/orders', { request_id: rid(), customer_name: 'RangeFarm', lines, pickup_date: '2026-12-10', pickup_end: '2026-12-12', pickup_note: 'Call first' });
