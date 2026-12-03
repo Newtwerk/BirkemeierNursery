@@ -87,8 +87,25 @@ function corsHeaders(request, env) {
     : { Vary: 'Origin' };
 }
 
+// Orders not delivered never show a pickup day in the past: once the day has passed it
+// moves to today (Pacific time), every day, until the order is delivered or someone
+// changes the date. Checked on every request (one small database update).
+async function rollPickupDates(env) {
+  const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Los_Angeles', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+  await env.DB.batch([
+    // A range that is still going on starts today; one that is over becomes just today.
+    env.DB.prepare(
+      `UPDATE orders SET pickup_date = ?1, pickup_end = CASE WHEN pickup_end > ?1 THEN pickup_end ELSE NULL END
+        WHERE status != 'delivered' AND deleted_at IS NULL AND pickup_date IS NOT NULL AND pickup_date < ?1`,
+    ).bind(today),
+  ]);
+}
+
 async function handle(request, env) {
   const url = new URL(request.url);
+  if (url.pathname.startsWith('/api/')) {
+    try { await rollPickupDates(env); } catch (err) { console.error(err); }
+  }
   for (const route of routes) {
     if (route.method !== request.method) continue;
     const match = url.pathname.match(route.regex);

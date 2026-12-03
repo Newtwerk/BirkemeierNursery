@@ -13,6 +13,8 @@ const persist = mkdtempSync(join(tmpdir(), 'nursery-test-'));
 let server;
 let ids = {};
 let adminToken = null;
+// A day n days from today (Pacific), so tests keep working as the calendar moves.
+const day = (n) => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Los_Angeles', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(Date.now() + n * 864e5));
 
 const wrangler = (args) =>
   execFileSync('npx', ['wrangler', ...args, '--persist-to', persist], { stdio: 'pipe', cwd: new URL('..', import.meta.url) });
@@ -740,9 +742,9 @@ test('Packing the same variety within 2 minutes joins one group', async () => {
 test('Pack Trees lists custom orders that are mostly one variety, and can mark them Packed', async () => {
   const mk = (name, lines, extra = {}) => call('Nancy', 'POST', '/api/orders', { request_id: rid(), customer_name: name, lines, ...extra });
   const t = (v, trees) => ({ kind: 'tote', variety_id: ids[v], trees });
-  const late = await mk('CO Late', [t('Yamhill', 200), t('York', 20)], { pickup_date: '2026-12-20' });
-  const soon = await mk('CO Soon', [t('Yamhill', 150)], { pickup_date: '2026-12-05' });
-  const printed = await mk('CO Printed', [t('Yamhill', 100), t('York', 50)], { pickup_date: '2026-12-30' });
+  const late = await mk('CO Late', [t('Yamhill', 200), t('York', 20)], { pickup_date: day(17) });
+  const soon = await mk('CO Soon', [t('Yamhill', 150)], { pickup_date: day(2) });
+  const printed = await mk('CO Printed', [t('Yamhill', 100), t('York', 50)], { pickup_date: day(27) });
   const draft = await mk('CO Draft', [t('Yamhill', 90)], { draft: true });
   await mk('CO Other', [t('York', 200), t('Yamhill', 100)]);
   await call('Nancy', 'POST', `/api/orders/${printed.body.id}/printed`, { printed: true });
@@ -755,14 +757,24 @@ test('Pack Trees lists custom orders that are mostly one variety, and can mark t
   assert.equal(late.status, 200);
 });
 
+test('Undelivered orders with a past pickup day move to today', async () => {
+  const pacific = (d) => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Los_Angeles', year: 'numeric', month: '2-digit', day: '2-digit' }).format(d);
+  const today = pacific(new Date());
+  const lastWeek = pacific(new Date(Date.now() - 7 * 864e5));
+  const o = await call('Nancy', 'POST', '/api/orders', { request_id: rid(), customer_name: 'LateFarm', lines: [{ kind: 'tote', variety_id: 1, trees: 20 }], pickup_date: lastWeek });
+  assert.equal(o.status, 200);
+  const got = (await call('Nancy', 'GET', `/api/orders/${o.body.id}`)).body.order;
+  assert.equal(got.pickup_date, today);
+});
+
 test('Pickup can be a range of days with a note', async () => {
   const lines = [{ kind: 'tote', variety_id: 1, trees: 20 }];
-  const o = await call('Nancy', 'POST', '/api/orders', { request_id: rid(), customer_name: 'RangeFarm', lines, pickup_date: '2026-12-10', pickup_end: '2026-12-12', pickup_note: 'Call first' });
+  const o = await call('Nancy', 'POST', '/api/orders', { request_id: rid(), customer_name: 'RangeFarm', lines, pickup_date: day(7), pickup_end: day(9), pickup_note: 'Call first' });
   let got = (await call('Nancy', 'GET', `/api/orders/${o.body.id}`)).body.order;
-  assert.equal(got.pickup_end, '2026-12-12');
+  assert.equal(got.pickup_end, day(9));
   assert.equal(got.pickup_note, 'Call first');
-  assert.equal((await call('Nancy', 'PUT', `/api/orders/${o.body.id}`, { version: got.version, pickup_date: '2026-12-10', pickup_end: '2026-12-09' })).status, 400);
-  assert.equal((await call('Nancy', 'PUT', `/api/orders/${o.body.id}`, { version: got.version, pickup_date: '2026-12-11', pickup_end: null, pickup_note: '' })).status, 200);
+  assert.equal((await call('Nancy', 'PUT', `/api/orders/${o.body.id}`, { version: got.version, pickup_date: day(7), pickup_end: day(6) })).status, 400);
+  assert.equal((await call('Nancy', 'PUT', `/api/orders/${o.body.id}`, { version: got.version, pickup_date: day(8), pickup_end: null, pickup_note: '' })).status, 200);
   got = (await call('Nancy', 'GET', `/api/orders/${o.body.id}`)).body.order;
   assert.equal(got.pickup_end, null);
   assert.equal(got.pickup_note, null);
