@@ -1,7 +1,8 @@
 // The box tag as a one-page PDF (US letter), drawn in the browser. Printing a PDF
 // from an iPhone leaves out the web address, date and page number that Safari adds
 // when it prints a web page, and a PDF always comes out as exactly one page.
-import { qrMatrix } from './qr.js?v=2b2ff3a60891';
+import { verseFor } from './verses.js?v=b3692f1b5ab5';
+import { qrMatrix } from './qr.js?v=b3692f1b5ab5';
 
 const DPI = 200;
 const PAGE_W = 8.5;
@@ -37,6 +38,25 @@ function drawTag(data, qrText) {
   const bankText = (l) => `${l.n}  ${l.b} - ${fmt(l.s)}`;
   const totesText = `Total Totes: ${data.totes}${data.bags ? `  +  ${data.bags} Bag${data.bags === 1 ? '' : 's'}` : ''}`;
   const scanText = `Scan the code to mark Packed or Delivered · Order #${data.id}`;
+  const verse = verseFor(data.id);
+  const verseText = `\u201c${verse.text}\u201d ${verse.ref}`;
+  // Bottom left: the scan message (under the QR code). Bottom right: the verse.
+  // Both in small type, wrapped to their half of the page.
+  const SMALL = 0.13;
+  const wrap = (text, room) => {
+    setFont(SMALL, 600, SMALL_FONT);
+    const lines = [];
+    let line = '';
+    for (const word of text.split(' ')) {
+      const next = line ? `${line} ${word}` : word;
+      if (line && ctx.measureText(next).width / DPI > room) { lines.push(line); line = word; } else line = next;
+    }
+    if (line) lines.push(line);
+    return lines;
+  };
+  const scanLines = wrap(scanText, W * 0.42);
+  const verseLines = wrap(verseText, W * 0.55);
+  const footLines = Math.max(scanLines.length, verseLines.length);
 
   const nameSize = fit([data.name], 2.4, W);
   const customSize = customs.length ? fit(customs.map(customText), 2.4, W - 0.2) : 0;
@@ -84,7 +104,7 @@ function drawTag(data, qrText) {
     bags.forEach((l) => blocks.push(band(customText(l), l.c, bankSize)));
   }
   const qrSize = totesSize * 1.45;
-  blocks.push([0.06 + 0.02 + Math.max(qrSize, totesSize * LH) + 0.02 + 0.13 * 1.3, (y, s) => {
+  blocks.push([0.06 + 0.02 + Math.max(qrSize, totesSize * LH) + 0.04 + footLines * SMALL * 1.25, (y, s) => {
     ctx.fillStyle = '#000';
     ctx.fillRect(px(M_SIDE), px(y), px(W), px(0.06 * s));
     const rowTop = y + 0.08 * s;
@@ -92,7 +112,7 @@ function drawTag(data, qrText) {
     setFont(totesSize * s);
     const tw = ctx.measureText(totesText).width / DPI;
     const gap = 0.25;
-    const left = PAGE_W / 2 - (qrSize * s + gap + tw) / 2;
+    const left = M_SIDE;
     // QR code, with a thin white border.
     const m = qrMatrix(qrText);
     const quiet = 2;
@@ -105,10 +125,14 @@ function drawTag(data, qrText) {
     }));
     ctx.textAlign = 'left';
     ctx.fillText(totesText, px(left + qrSize * s + gap), px(rowTop + rowH / 2));
-    ctx.textAlign = 'center';
-    setFont(0.13, 600, SMALL_FONT);
+    setFont(SMALL, 600, SMALL_FONT);
     ctx.fillStyle = '#333';
-    ctx.fillText(scanText, px(PAGE_W / 2), px(rowTop + rowH + 0.02 + 0.13 * 0.65));
+    const textTop = rowTop + rowH + 0.04;
+    scanLines.forEach((t, i) => ctx.fillText(t, px(M_SIDE), px(textTop + (i + 0.5) * SMALL * 1.25)));
+    ctx.textAlign = 'right';
+    setFont(SMALL, 'italic 600', SMALL_FONT);
+    verseLines.forEach((t, i) => ctx.fillText(t, px(PAGE_W - M_SIDE), px(textTop + (i + 0.5) * SMALL * 1.25)));
+    ctx.textAlign = 'center';
   }]);
 
   // Scale down until it fits, then spread the leftover space between the blocks.

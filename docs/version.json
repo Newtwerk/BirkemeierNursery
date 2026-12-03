@@ -1,5 +1,5 @@
 {
- "version": "2b2ff3a60891",
+ "version": "b3692f1b5ab5",
  "files": [
   "css/styles.css",
   "index.html",
@@ -15,6 +15,7 @@
   "js/session.js",
   "js/tag-pdf.js",
   "js/ui.js",
+  "js/verses.js",
   "js/views/admin.js",
   "js/views/history.js",
   "js/views/home.js",
