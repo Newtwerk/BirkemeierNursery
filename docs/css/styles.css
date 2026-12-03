@@ -539,3 +539,4 @@ body { overflow-x: clip; }
 .btn.co-mark { width: 100%; min-height: 56px; font-size: 1.15rem; font-weight: 800; background: #b7791f; border-color: #b7791f; color: #fff; }
 .btn.co-mark:disabled { opacity: 0.5; }
 .co-hint { font-size: 0.82rem; color: var(--muted); margin: 6px 0 14px; }
+.co-card + .co-card { margin-top: -6px; }

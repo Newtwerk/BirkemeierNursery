@@ -244,21 +244,28 @@ export async function customOrders(request, env, employee) {
   const { results } = await env.DB.prepare(
     `SELECT o.id, o.customer_name, o.pickup_date, o.pickup_end, o.pickup_note, o.version,
             o.tag_printed_at IS NOT NULL AS printed, o.draft_by IS NOT NULL AS draft,
-            ol.variety_id, SUM(ol.trees) AS trees
-       FROM orders o JOIN order_lines ol ON ol.order_id = o.id AND ol.kind = 'tote'
+            ol.kind, ol.variety_id, SUM(ol.trees) AS trees
+       FROM orders o JOIN order_lines ol ON ol.order_id = o.id
       WHERE o.status = 'not_packed' AND o.deleted_at IS NULL
-      GROUP BY o.id, ol.variety_id`,
+      GROUP BY o.id, ol.kind, ol.variety_id`,
   ).all();
   const byOrder = new Map();
   for (const r of results) {
-    const o = byOrder.get(r.id) || { ...r, custom: [] };
-    o.custom.push({ variety_id: r.variety_id, trees: r.trees });
+    const o = byOrder.get(r.id) || { ...r, custom: [], totals: [] };
+    if (r.kind === 'tote') o.custom.push({ variety_id: r.variety_id, trees: r.trees });
+    // The order's total trees of each variety (custom and bank boxes together), never
+    // added up across varieties.
+    const t = o.totals.find((x) => x.variety_id === r.variety_id);
+    if (t) t.trees += r.trees;
+    else o.totals.push({ variety_id: r.variety_id, trees: r.trees });
     byOrder.set(r.id, o);
   }
   const orders = [];
   for (const o of byOrder.values()) {
     o.custom.sort((a, b) => b.trees - a.trees);
-    if (o.custom[0].variety_id !== varietyId) continue;
+    o.totals.sort((a, b) => b.trees - a.trees);
+    if (!o.custom.length || o.custom[0].variety_id !== varietyId) continue;
+    delete o.kind;
     delete o.variety_id;
     delete o.trees;
     orders.push({ ...o, printed: !!o.printed, draft: !!o.draft });

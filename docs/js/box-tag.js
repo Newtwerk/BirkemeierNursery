@@ -2,12 +2,12 @@
 // yard. The customer's name huge at the top, then each custom box variety in its
 // color with the number of trees, then the bank boxes. The text is made as large
 // as the page allows.
-import { session } from './session.js?v=8de1b876ac71';
-import { h, fmt } from './ui.js?v=8de1b876ac71';
-import { verseFor } from './verses.js?v=8de1b876ac71';
-import { qrSvg } from './qr.js?v=8de1b876ac71';
-import { canSharePdf, sharePdf } from './tag-pdf.js?v=8de1b876ac71';
-import { toteCount } from './orders-common.js?v=8de1b876ac71';
+import { session } from './session.js?v=96af84f989ae';
+import { h, fmt } from './ui.js?v=96af84f989ae';
+import { verseFor } from './verses.js?v=96af84f989ae';
+import { qrSvg } from './qr.js?v=96af84f989ae';
+import { canSharePdf, sharePdf } from './tag-pdf.js?v=96af84f989ae';
+import { toteCount } from './orders-common.js?v=96af84f989ae';
 
 // The tag's size in inches: a little inside US letter (8.5 by 11), so any printer's
 // margins fit around it.

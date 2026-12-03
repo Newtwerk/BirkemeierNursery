@@ -2,13 +2,13 @@
 // trees are mostly that variety (all of them, unprinted ones and drafts too), printed
 // first, soonest pickup first. Tapping one shows two buttons: pack that variety's
 // custom trees for it, and mark the order Packed.
-import { api } from '../api.js?v=8de1b876ac71';
-import { session } from '../session.js?v=8de1b876ac71';
-import { h, fmt, toast, openDialog, formatPickup, newRequestId, openedBoxQuestion, textOn } from '../ui.js?v=8de1b876ac71';
-import { statusBadge } from '../orders-common.js?v=8de1b876ac71';
-import { wantsCheer, showCheer } from '../cheer.js?v=8de1b876ac71';
+import { api } from '../api.js?v=96af84f989ae';
+import { session } from '../session.js?v=96af84f989ae';
+import { h, fmt, toast, openDialog, formatPickup, newRequestId, openedBoxQuestion, textOn } from '../ui.js?v=96af84f989ae';
+import { statusBadge } from '../orders-common.js?v=96af84f989ae';
+import { wantsCheer, showCheer } from '../cheer.js?v=96af84f989ae';
 
-const mix = (o) => h('div', { class: 'co-mix' }, o.custom.map((c, i) => {
+const mix = (o, key = 'custom') => h('div', { class: 'co-mix' }, o[key].map((c, i) => {
   const v = session.variety(c.variety_id);
   return [i ? ' · ' : '', h('span', { class: 'dot', style: { background: v?.color_hex || '#ccc' } }), ` ${v?.name || ''} ${fmt(c.trees)}`];
 }));
@@ -112,6 +112,8 @@ function details(variety, order) {
     h('div', { class: 'co-sub' }, where(order, false), ' ', statusBadge('not_packed')),
     order.pickup_note && h('p', { class: 'small' }, `Pickup note: ${order.pickup_note}`),
     h('div', { class: 'card co-card' }, h('b', {}, 'Custom tote'), mix(order)),
+    // The whole order's trees of each variety (custom and bank boxes), never added together.
+    h('div', { class: 'card co-card' }, h('b', {}, 'Total trees in this order'), mix(order, 'totals')),
     packBtn,
     h('p', { class: 'co-hint' }, `Adds ${fmt(trees)} ${variety.name} trees to the yard, the same as packing them on Pack Trees.`),
     markBtn,
