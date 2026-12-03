@@ -1,8 +1,8 @@
 // A simple screen of big buttons, for people set to "Simple screen" in Settings (Rich).
 // Today it has one button: record a voice note for Nancy.
-import { api } from '../api.js?v=e3fc53c0c45d';
-import { session } from '../session.js?v=e3fc53c0c45d';
-import { h, fill, toast, newRequestId } from '../ui.js?v=e3fc53c0c45d';
+import { api } from '../api.js?v=87ea69155db0';
+import { session } from '../session.js?v=87ea69155db0';
+import { h, fill, toast, newRequestId } from '../ui.js?v=87ea69155db0';
 
 const MAX_SECONDS = 120;
 

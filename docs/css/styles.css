@@ -506,3 +506,15 @@ body { overflow-x: clip; }
 .suggest li a { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; padding: 10px 12px; color: inherit; text-decoration: none; }
 .suggest li + li a { border-top: 1px solid #eeece6; }
 .suggest .badge { margin-left: auto; font-size: 0.75rem; }
+/* Inventory list on a phone: compact, so every variety fits on one screen. */
+@media (max-width: 760px) {
+  .inventory .page-title { font-size: 1.2rem; margin: 2px 0 6px; }
+  .inventory .inv-modes { margin-bottom: 6px; gap: 6px; }
+  .inventory .inv-modes .pill { padding: 5px 12px; font-size: 0.88rem; min-height: 0; }
+  .inv-list > thead > tr > th { padding: 4px 3px; font-size: 0.6rem; line-height: 1.15; }
+  .inv-list > tbody > tr.inv-row > td { padding: 2px 3px; font-size: 0.84rem; line-height: 1.2; }
+  .inv-list .chip { font-size: 0.7rem; padding: 1px 6px; }
+  .inv-list .per-size { gap: 0; font-size: 0.68rem; }
+  .inv-list .per-size .size-label { font-size: 0.6rem; }
+  .inv-list > tbody > tr > td small { font-size: 0.62rem; }
+}

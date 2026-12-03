@@ -1,9 +1,9 @@
 // Inventory: what is physically in the yard right now, by variety.
-import { api } from '../api.js?v=e3fc53c0c45d';
-import { session } from '../session.js?v=e3fc53c0c45d';
-import { h, fmt, chip, toast, openDialog, field, newRequestId, textOn, boxesOf, formatWhen } from '../ui.js?v=e3fc53c0c45d';
-import { buildXlsx } from '../xlsx.js?v=e3fc53c0c45d';
-import { refresh, render } from '../app.js?v=e3fc53c0c45d';
+import { api } from '../api.js?v=87ea69155db0';
+import { session } from '../session.js?v=87ea69155db0';
+import { h, fmt, chip, toast, openDialog, field, newRequestId, textOn, boxesOf, formatWhen } from '../ui.js?v=87ea69155db0';
+import { buildXlsx } from '../xlsx.js?v=87ea69155db0';
+import { refresh, render } from '../app.js?v=87ea69155db0';
 
 const VIEW_KEY = 'nursery.inventoryView';
 
@@ -36,7 +36,7 @@ export async function inventoryView() {
     h('h1', { class: 'page-title' }, 'Available Totebox Inventory'),
     h(
       'div',
-      { class: 'filters' },
+      { class: 'filters inv-modes' },
       h('button', { class: 'pill' + (mode === 'list' ? ' active' : ''), onclick: () => setMode('list') }, 'List'),
       h('button', { class: 'pill' + (mode === 'cards' ? ' active' : ''), onclick: () => setMode('cards') }, 'Details'),
       h('button', { class: 'pill' + (mode === 'daily' ? ' active' : ''), onclick: () => setMode('daily') }, 'Daily'),
@@ -309,6 +309,11 @@ const perSizeText = (r, key) => {
   return list.length <= 1 ? list[0]?.[key] || 0 : list.map((x) => `${x.size}s: ${x[key]}`).join(', ');
 };
 
+function withLoose(el, loose) {
+  if (loose > 0) el.lastElementChild?.append(h('small', { class: 'muted' }, ` +${fmt(loose)}`));
+  return el;
+}
+
 function listView(rows) {
   const body = h('tbody');
   for (const r of rows) {
@@ -328,7 +333,8 @@ function listView(rows) {
         },
       },
       h('td', {}, chip(r.variety)),
-      h('td', {}, sizesOf(r).length > 1 ? perSize(r, 'have') : fmt(full), loose > 0 && h('small', { class: 'muted' }, ` +${fmt(loose)}`)),
+      // Trees in opened boxes ("+300") sit beside the box count, so the row stays short.
+      h('td', {}, sizesOf(r).length > 1 ? withLoose(perSize(r, 'have'), loose) : [fmt(full), loose > 0 && h('small', { class: 'muted' }, ` +${fmt(loose)}`)]),
       h('td', {}, perSize(r, 'promised')),
       h('td', { class: 'avail-bank' }, perSize(r, 'avail')),
       h('td', { class: availableTrees(r) < 0 ? 'neg' : '' }, fmt(availableTrees(r))),
@@ -341,7 +347,7 @@ function listView(rows) {
   return h('div', { class: 'table-scroll' }, h(
     'table',
     { class: 'inv-list' },
-    h('thead', {}, h('tr', {}, h('th', {}, 'Variety'), h('th', {}, 'Total boxes in the yard'), h('th', {}, 'Promised to orders'), h('th', { class: 'avail-bank' }, 'Available bank boxes'), h('th', {}, 'Available trees'), h('th', {}, 'Total packed (2026)'))),
+    h('thead', {}, h('tr', {}, h('th', {}, 'Variety'), h('th', {}, 'Boxes in the yard'), h('th', {}, 'Promised to orders'), h('th', { class: 'avail-bank' }, 'Available bank boxes'), h('th', {}, 'Available trees'), h('th', {}, 'Total packed (2026)'))),
     body,
   ));
 }
