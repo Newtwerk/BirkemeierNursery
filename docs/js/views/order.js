@@ -1,12 +1,12 @@
 // One customer order: create, edit, change status, see its history.
-import { api } from '../api.js?v=515f2c0d20d1';
-import { session } from '../session.js?v=515f2c0d20d1';
-import { h, fill, fmt, chip, dot, toast, openDialog, field, formatPickup, varietySelect, newRequestId, formatWhen, signed, boxesOf, noTimes, openedBoxQuestion } from '../ui.js?v=515f2c0d20d1';
-import { STATUS, statusBadge, draftBadge, othersDraftBadge, isOthersDraft, toteLine, packingBreakdown, splitBoxSize, varietyTotals } from '../orders-common.js?v=515f2c0d20d1';
-import { go, render } from '../app.js?v=515f2c0d20d1';
-import { boxState } from './inventory.js?v=515f2c0d20d1';
-import { printTag } from '../box-tag.js?v=515f2c0d20d1';
-import { planBoxes, planText, fillBoxes, fitBoxes } from '../box-plan.js?v=515f2c0d20d1';
+import { api } from '../api.js?v=a26857c1599a';
+import { session } from '../session.js?v=a26857c1599a';
+import { h, fill, fmt, chip, dot, toast, openDialog, field, formatPickup, varietySelect, newRequestId, formatWhen, signed, boxesOf, noTimes, openedBoxQuestion } from '../ui.js?v=a26857c1599a';
+import { STATUS, statusBadge, draftBadge, othersDraftBadge, isOthersDraft, toteLine, packingBreakdown, splitBoxSize, varietyTotals } from '../orders-common.js?v=a26857c1599a';
+import { go, render } from '../app.js?v=a26857c1599a';
+import { boxState } from './inventory.js?v=a26857c1599a';
+import { printTag } from '../box-tag.js?v=a26857c1599a';
+import { planBoxes, planText, fillBoxes, fitBoxes } from '../box-plan.js?v=a26857c1599a';
 
 const isOut = (kind, status) => (kind === 'tote' ? status !== 'not_packed' : status === 'delivered');
 
@@ -66,8 +66,13 @@ function statusEffect(lines, from, to) {
   return out.length ? out : ['No change to yard inventory.'];
 }
 
+// The order just created, shown as a banner on the next empty New order form.
+let justCreated = null;
+
 export async function orderView(idParam, { scan = false } = {}) {
   const isNew = idParam === 'new';
+  const created = isNew ? justCreated : null;
+  justCreated = null;
   const [data, inv] = await Promise.all([isNew ? null : api.order(idParam), api.inventory().catch(() => null)]);
   const order = data?.order;
   // Someone else's draft (seen by people with "See drafts") can only be looked at.
@@ -326,8 +331,12 @@ export async function orderView(idParam, { scan = false } = {}) {
       if (isNew) {
         createRequestId ||= newRequestId();
         const res = await api.createOrder({ ...body, draft: form.draft, request_id: createRequestId });
-        toast(form.draft ? 'Draft saved. It goes to everyone when you print the box tag.' : 'Order created');
-        go(`orders/${res.id}`);
+        // Start a fresh, empty form right away for the next order, with a banner
+        // saying this one worked (Tyler, 2026-12-04).
+        justCreated = { id: res.id, name: form.customer_name, draft: !!form.draft };
+        dirty = false;
+        render();
+        window.scrollTo(0, 0);
       } else {
         const res = await api.updateOrder(order.id, { ...body, version: order.version });
         toast(res.inventory_changes ? 'Saved. Inventory was adjusted and recorded in History.' : 'Saved');
@@ -929,6 +938,10 @@ export async function orderView(idParam, { scan = false } = {}) {
     }
     fill(root,
       h('a', { href: '#/orders', class: 'link' }, '← All orders'),
+      isNew && created && h('div', { class: 'created-banner', role: 'status' },
+        h('strong', {}, created.draft ? '✓ Draft saved' : '✓ Order completed'),
+        h('span', {}, ` ${created.name} (#${created.id}). `),
+        h('a', { href: `#/orders/${created.id}` }, 'Open it')),
       h('h1', {}, isNew ? 'New order' : `${order.customer_name}`, !isNew && h('small', { class: 'muted' }, ` #${order.id}`)),
       canEdit ? (updateTotals(), totalsBox) : order && h('div', { class: 'order-totals' }, h('b', { class: 'small' }, 'Total trees'), varietyTotals(order.lines, { percent: true })),
       !isNew && statusPanel(),
