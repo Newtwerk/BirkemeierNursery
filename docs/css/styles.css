@@ -420,8 +420,9 @@ button.pill { font: inherit; cursor: pointer; }
 .order-log .tag-order_tote_return { background: #fdecea; color: #a61b0f; }
 
 /* Plain-words guide under the inventory table. */
-.inv-guide { list-style: none; padding: 0; margin: 14px 0; font-size: 1.1rem; line-height: 1.6; }
-.inv-guide li { padding: 2px 0; }
+.inv-guide { list-style: none; padding: 0; margin: 14px 0; font-size: 0.85rem; line-height: 1.45; color: var(--muted); }
+.inv-guide b { color: var(--text); }
+.inv-guide li { padding: 3px 0; }
 .inv-guide .neg { color: #c0392b; }
 .sort-select { width: auto; min-width: 0; font-weight: 600; }
 .needed-table .per-size > span { display: block; white-space: nowrap; }

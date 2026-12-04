@@ -1,9 +1,9 @@
 // Inventory: what is physically in the yard right now, by variety.
-import { api } from '../api.js?v=3b995def6d90';
-import { session } from '../session.js?v=3b995def6d90';
-import { h, fmt, chip, toast, openDialog, field, newRequestId, textOn, boxesOf, formatWhen, openedBoxQuestion } from '../ui.js?v=3b995def6d90';
-import { buildXlsx } from '../xlsx.js?v=3b995def6d90';
-import { refresh, render } from '../app.js?v=3b995def6d90';
+import { api } from '../api.js?v=f1277424e025';
+import { session } from '../session.js?v=f1277424e025';
+import { h, fmt, chip, toast, openDialog, field, newRequestId, textOn, boxesOf, formatWhen, openedBoxQuestion } from '../ui.js?v=f1277424e025';
+import { buildXlsx } from '../xlsx.js?v=f1277424e025';
+import { refresh, render } from '../app.js?v=f1277424e025';
 
 const VIEW_KEY = 'nursery.inventoryView';
 
@@ -44,12 +44,12 @@ export async function inventoryView() {
     ),
     mode === 'daily' ? await dailyView() : mode === 'list' ? listView(rows) : h('div', { class: 'inv-grid' }, rows.map(card)),
     h('ul', { class: 'inv-guide' },
-      h('li', {}, h('b', {}, 'Boxes in the yard: '), 'all full boxes here now.'),
-      h('li', {}, h('b', {}, 'Promised: '), 'bank boxes for every order not delivered yet, printed or not.'),
-      h('li', {}, h('b', {}, 'Available boxes: '), 'boxes free to sell.'),
-      h('li', {}, h('b', {}, 'Available trees: '), 'trees free to sell, after custom trees still to pack for orders.'),
-      h('li', {}, h('b', {}, 'Total packed: '), 'all trees packed, even ones delivered.'),
-      h('li', {}, h('b', { class: 'neg' }, 'Red number: '), 'not enough boxes of that size.'),
+      h('li', {}, h('b', {}, 'Boxes in the yard: '), 'Full bank boxes in the yard right now. The small gray “+” number is the loose trees left in opened boxes.'),
+      h('li', {}, h('b', {}, 'Promised to orders: '), 'Bank boxes held for every order not yet delivered, including drafts and orders not yet printed.'),
+      h('li', {}, h('b', {}, 'Available bank boxes: '), 'Boxes in the yard minus the boxes promised to orders and the boxes that will be opened for custom trees.'),
+      h('li', {}, h('b', {}, 'Available trees: '), 'Trees free to sell after every bank box and custom tree promised to orders.'),
+      h('li', {}, h('b', {}, 'Total packed (2026): '), 'Every tree packed this season, including trees already delivered.'),
+      h('li', {}, h('b', { class: 'neg' }, 'Red numbers: '), 'More is promised than the yard has. A red bar on the left marks a variety that is short.'),
     ),
     h('p', { class: 'site-version' }, `Website version ${siteVersion()}`),
   );
@@ -178,8 +178,8 @@ function exportXlsx(rows) {
     return '#' + [0, 2, 4].map((i) => Math.round(255 - (255 - parseInt(c.slice(i, i + 2), 16)) * amount).toString(16).padStart(2, '0')).join('');
   };
   const head = (v) => ({ v, bold: true, fill: '#2f5d34', color: '#ffffff', center: true });
-  const header = ['Variety', 'Color', 'Total boxes in the yard', 'Bank boxes for packed orders', 'Available bank boxes', 'Available trees', 'Bank boxes by size', 'Trees in opened boxes',
-    'Bank box trees for packed orders', 'Total packed (2026)', 'Standard box size'].map(head);
+  const header = ['Variety', 'Color', 'Boxes in the yard', 'Promised to orders (bank boxes)', 'Available bank boxes', 'Available trees', 'Bank boxes by size', 'Trees in opened boxes',
+    'Bank box trees promised to orders', 'Total packed (2026)', 'Standard box size'].map(head);
   const lines = [header];
   for (const r of rows) {
     const v = r.variety;
