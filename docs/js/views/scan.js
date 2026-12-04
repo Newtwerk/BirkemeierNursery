@@ -1,8 +1,8 @@
 // The screen a box tag's QR code opens. No sign-in, nothing else on the website can be
 // reached from it, and it can only move this one order forward: Not Packed to Packed or
 // Delivered, Packed to Delivered. It can never undo a mark.
-import { api } from '../api.js?v=b30d6d86abfa';
-import { h, toast, openDialog, openedBoxQuestion } from '../ui.js?v=b30d6d86abfa';
+import { api } from '../api.js?v=d3eb9496a74b';
+import { h, toast, openDialog, openedBoxQuestion } from '../ui.js?v=d3eb9496a74b';
 
 const LABEL = { not_packed: 'Not Packed', packed: 'Packed', delivered: 'Delivered' };
 const CLS = { not_packed: 'st-not', packed: 'st-packed', delivered: 'st-done' };
