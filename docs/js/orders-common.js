@@ -1,6 +1,6 @@
 // Shared order wording, used by the order list and the order screen.
-import { session } from './session.js?v=41212116f733';
-import { h, fmt, dot } from './ui.js?v=41212116f733';
+import { session } from './session.js?v=349caa8ffad1';
+import { h, fmt, dot } from './ui.js?v=349caa8ffad1';
 
 export const STATUS = {
   not_packed: { label: 'Not Packed', cls: 'st-not' },
@@ -14,6 +14,11 @@ export function statusBadge(status) {
 
 // A draft order is seen only by the person who made it, until they share it.
 export const draftBadge = () => h('span', { class: 'badge st-draft' }, 'Draft · only you');
+// Someone else's draft, shown to people with "See drafts" (Tyler, Trent): view only.
+export const isOthersDraft = (o) => !!o?.draft_by && o.draft_by !== session.employee?.id;
+export const othersDraftBadge = (o) => h('span', { class: 'badge st-draft' }, `Unprinted draft${o.draft_by_name ? ` · ${o.draft_by_name}` : ''}`);
+// Shared, but its box tag isn't printed yet.
+export const notPrintedBadge = () => h('span', { class: 'badge st-unprinted' }, 'Not printed');
 
 // Custom totes (Tyler, 2026-12-04): a custom tote holds 600 trees, or 540 when the
 // order's custom trees include any Polly-O.

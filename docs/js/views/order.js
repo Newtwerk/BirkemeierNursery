@@ -1,12 +1,12 @@
 // One customer order: create, edit, change status, see its history.
-import { api } from '../api.js?v=41212116f733';
-import { session } from '../session.js?v=41212116f733';
-import { h, fill, fmt, chip, dot, toast, openDialog, field, formatPickup, varietySelect, newRequestId, formatWhen, signed, boxesOf, noTimes, openedBoxQuestion } from '../ui.js?v=41212116f733';
-import { STATUS, statusBadge, draftBadge, toteLine, packingBreakdown, splitBoxSize, varietyTotals } from '../orders-common.js?v=41212116f733';
-import { go, render } from '../app.js?v=41212116f733';
-import { boxState } from './inventory.js?v=41212116f733';
-import { printTag } from '../box-tag.js?v=41212116f733';
-import { planBoxes, planText, fillBoxes, fitBoxes } from '../box-plan.js?v=41212116f733';
+import { api } from '../api.js?v=349caa8ffad1';
+import { session } from '../session.js?v=349caa8ffad1';
+import { h, fill, fmt, chip, dot, toast, openDialog, field, formatPickup, varietySelect, newRequestId, formatWhen, signed, boxesOf, noTimes, openedBoxQuestion } from '../ui.js?v=349caa8ffad1';
+import { STATUS, statusBadge, draftBadge, othersDraftBadge, isOthersDraft, toteLine, packingBreakdown, splitBoxSize, varietyTotals } from '../orders-common.js?v=349caa8ffad1';
+import { go, render } from '../app.js?v=349caa8ffad1';
+import { boxState } from './inventory.js?v=349caa8ffad1';
+import { printTag } from '../box-tag.js?v=349caa8ffad1';
+import { planBoxes, planText, fillBoxes, fitBoxes } from '../box-plan.js?v=349caa8ffad1';
 
 const isOut = (kind, status) => (kind === 'tote' ? status !== 'not_packed' : status === 'delivered');
 
@@ -70,7 +70,9 @@ export async function orderView(idParam, { scan = false } = {}) {
   const isNew = idParam === 'new';
   const [data, inv] = await Promise.all([isNew ? null : api.order(idParam), api.inventory().catch(() => null)]);
   const order = data?.order;
-  const canEdit = session.can('can_manage_orders');
+  // Someone else's draft (seen by people with "See drafts") can only be looked at.
+  const othersDraft = isOthersDraft(order);
+  const canEdit = session.can('can_manage_orders') && !othersDraft;
   const root = h('section', { class: 'order' });
 
   const form = {
@@ -806,6 +808,11 @@ export async function orderView(idParam, { scan = false } = {}) {
   }
 
   function statusPanel() {
+    if (othersDraft) {
+      return h('div', { class: 'card draft-card' },
+        h('div', { class: 'status-head' }, othersDraftBadge(order)),
+        h('p', { class: 'small' }, `${order.draft_by_name || 'Its owner'} is still working on this order. Only ${order.draft_by_name || 'they'} can change it until the box tag is printed or it is sent to everyone.`));
+    }
     if (order.draft_by) return draftPanel();
     return h(
       'div',

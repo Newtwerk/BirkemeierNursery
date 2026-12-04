@@ -182,6 +182,7 @@ textarea.one-line { min-height: 48px; }
 .badge { display: inline-block; padding: 4px 10px; border-radius: 999px; font-size: 0.85rem; font-weight: 700; white-space: nowrap; }
 .st-not { background: #fde8e7; color: #8f1d14; }
 .st-draft { background: #fff3c4; color: #6b4e00; border: 1px dashed #b08900; }
+.st-unprinted { background: #eef1f5; color: #3b4a5c; border: 1px dashed #8796a8; margin-right: 4px; }
 .draft-card { background: #fffbe8; border: 1px dashed #b08900; }
 .draft-bar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; margin: 8px 0 12px; }
 .order-list li.draft a { background: #fffbe8; border-style: dashed; }
@@ -553,3 +554,4 @@ body { overflow-x: clip; }
 .pack-check.part { border-color: #c98a00; background: repeating-linear-gradient(135deg, #fff3cd 0 6px, #fff 6px 12px); }
 .check-by.part { color: #8a5a00; font-weight: 700; }
 .check-by .link-btn { min-height: 32px; font-size: 0.85rem; }
+.ol-badges { display: inline-flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px; }

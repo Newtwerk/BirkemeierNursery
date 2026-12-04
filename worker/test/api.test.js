@@ -475,8 +475,13 @@ test('Draft orders are private until shared', async () => {
   const names = async (who) => (await call(who, 'GET', '/api/orders')).body.orders.map((o) => o.customer_name);
   // Only Nancy sees them, but Inventory counts them as promised (Tyler, 2026-12-02).
   assert.ok((await names('Nancy')).includes('DraftA'));
-  assert.ok(!(await names('Tyler')).includes('DraftA'));
-  assert.equal((await call('Tyler', 'GET', `/api/orders/${a.body.id}`)).status, 404);
+  assert.ok(!(await names('Loren')).includes('DraftA'));
+  assert.equal((await call('Loren', 'GET', `/api/orders/${a.body.id}`)).status, 404);
+  // Tyler and Trent ("See drafts") see them, labeled with whose draft, but can't change them.
+  const seen = (await call('Trent', 'GET', '/api/orders')).body.orders.find((o) => o.id === a.body.id);
+  assert.equal(seen.draft_by_name, 'Nancy');
+  assert.equal(seen.lines.length, 2);
+  assert.equal((await call('Tyler', 'GET', `/api/orders/${a.body.id}`)).body.order.draft_by_name, 'Nancy');
   assert.equal((await call('Tyler', 'PUT', `/api/orders/${a.body.id}`, { version: 1, notes: 'x' })).status, 404);
   const hist = (await call('Tyler', 'GET', '/api/changes?kind=orders')).body.rows;
   assert.ok(!hist.some((r) => r.order_id === a.body.id));
@@ -492,12 +497,12 @@ test('Draft orders are private until shared', async () => {
   assert.equal((await call('Nancy', 'POST', '/api/orders/share-drafts', { id: a.body.id })).body.shared, 1);
   // Shared orders are listed for everyone once their box tag is marked printed.
   await call('Nancy', 'POST', `/api/orders/${a.body.id}/printed`, { printed: true });
-  assert.ok((await names('Tyler')).includes('DraftA'));
-  assert.ok(!(await names('Tyler')).includes('DraftB'));
+  assert.ok((await names('Loren')).includes('DraftA'));
+  assert.ok(!(await names('Loren')).includes('DraftB'));
   assert.equal((await yard('Jefferson')).reserved_bank, before.reserved_bank + 1500);
   assert.equal((await call('Nancy', 'POST', '/api/orders/share-drafts', {})).body.shared, 2);
   await call('Nancy', 'POST', `/api/orders/${c.body.id}/printed`, { printed: true });
-  assert.ok((await names('Tyler')).includes('DraftC'));
+  assert.ok((await names('Loren')).includes('DraftC'));
   const shared = (await call('Tyler', 'GET', '/api/changes?kind=orders')).body.rows.filter((r) => r.action === 'order_shared' && [a.body.id, b.body.id, c.body.id].includes(r.order_id));
   // Shared 3 times, and marked Printed twice.
   assert.equal(shared.length, 5);
@@ -658,24 +663,21 @@ test("Nancy's Notes tab counts new changes by others until she opens it", async 
   assert.equal((await call('Nancy', 'GET', '/api/inbox/count')).body.new_count, 0);
 });
 
-test('Orders without a printed box tag are listed only for Nancy', async () => {
+test('Orders without a printed box tag are listed for Nancy, Tyler and Trent', async () => {
   const lines = [{ kind: 'tote', variety_id: 1, trees: 25 }];
   const o = await call('Loren', 'POST', '/api/orders', { request_id: rid(), customer_name: 'UnprintedFarm', lines });
   const listed = async (who) => (await call(who, 'GET', '/api/orders')).body.orders.some((x) => x.id === o.body.id);
-  assert.equal(await listed('Trent'), false);
-  assert.equal(await listed('Nancy'), true);
-  assert.equal(await listed('Tyler'), false);
+  assert.equal(await listed('Rich'), false);
   assert.equal(await listed('Loren'), false);
-  // Tyler (admin) sees them when asking for the Not Printed tab; others can't.
-  const peek = async (who) => (await call(who, 'GET', '/api/orders?unprinted=1')).body.orders.some((x) => x.id === o.body.id);
-  assert.equal(await peek('Tyler'), true);
-  assert.equal(await peek('Trent'), false);
-  // The tag's QR code still opens it.
-  assert.equal((await call('Trent', 'GET', `/api/orders/${o.body.id}`)).status, 200);
-  await call('Nancy', 'POST', `/api/orders/${o.body.id}/printed`, { printed: true });
+  assert.equal(await listed('Nancy'), true);
+  assert.equal(await listed('Tyler'), true);
   assert.equal(await listed('Trent'), true);
+  // The tag's QR code still opens it.
+  assert.equal((await call('Loren', 'GET', `/api/orders/${o.body.id}`)).status, 200);
+  await call('Nancy', 'POST', `/api/orders/${o.body.id}/printed`, { printed: true });
+  assert.equal(await listed('Loren'), true);
   await call('Nancy', 'POST', `/api/orders/${o.body.id}/printed`, { printed: false });
-  assert.equal(await listed('Trent'), false);
+  assert.equal(await listed('Loren'), false);
 });
 
 test('Box tag QR codes: no sign-in, forward-only Packed and Delivered', async () => {

@@ -1,10 +1,10 @@
 // Customer Orders: the list.
-import { api } from '../api.js?v=41212116f733';
-import { session } from '../session.js?v=41212116f733';
-import { h, formatDate, formatPickup, toast } from '../ui.js?v=41212116f733';
-import { matchScore } from '../fuzzy.js?v=41212116f733';
-import { render } from '../app.js?v=41212116f733';
-import { statusBadge, draftBadge, varietyTotals, toteLine, pickupBanner } from '../orders-common.js?v=41212116f733';
+import { api } from '../api.js?v=349caa8ffad1';
+import { session } from '../session.js?v=349caa8ffad1';
+import { h, formatDate, formatPickup, toast } from '../ui.js?v=349caa8ffad1';
+import { matchScore } from '../fuzzy.js?v=349caa8ffad1';
+import { render } from '../app.js?v=349caa8ffad1';
+import { statusBadge, draftBadge, othersDraftBadge, notPrintedBadge, isOthersDraft, varietyTotals, toteLine, pickupBanner } from '../orders-common.js?v=349caa8ffad1';
 
 // "Not Printed" / "Printed": not packed yet, by whether the box tag was printed (set on the order).
 const FILTERS = [
@@ -15,7 +15,7 @@ const FILTERS = [
   ['delivered', 'Delivered', (o) => o.status === 'delivered'],
 ];
 // Only shown to someone with drafts (Nancy).
-const DRAFTS = ['drafts', 'My drafts', (o) => !!o.draft_by];
+const DRAFTS = ['drafts', 'My drafts', (o) => !!o.draft_by && !isOthersDraft(o)];
 
 const orderSize = (o) => o.lines.reduce((sum, l) => sum + (Number(l.trees) || 0), 0);
 const byPickup = (a, b) => (a.pickup_date || '9999').localeCompare(b.pickup_date || '9999') || a.customer_name.localeCompare(b.customer_name);
@@ -27,13 +27,11 @@ const SORTS = [
 ];
 
 export async function ordersView(params) {
-  // Orders without a printed box tag are listed for Nancy (drafts first). Admins
-  // (Tyler) see them only on the Not Printed tab.
-  const peek = session.can('is_admin') && !session.employee?.drafts_first;
-  const { orders: all } = await api.orders({ unprinted: peek });
-  const unprinted = (o) => o.status === 'not_packed' && !o.tag_printed_at;
-  const orders = peek && params.show !== 'not_printed' && params.show !== 'drafts' ? all.filter((o) => !unprinted(o) || o.draft_by) : all;
-  const drafts = all.filter((o) => o.draft_by);
+  // Orders without a printed box tag are listed for Nancy (drafts first), and for people
+  // with "See drafts" (Tyler, Trent), who also see everyone's drafts, labeled.
+  const { orders: all } = await api.orders();
+  const orders = all;
+  const drafts = all.filter(DRAFTS[2]);
   const shareAll = async (e) => {
     e.target.disabled = true;
     try {
@@ -143,7 +141,7 @@ export async function ordersView(params) {
               h(
                 'a',
                 { href: `#/orders/${o.id}` },
-                h('div', { class: 'ol-top' }, h('strong', {}, o.customer_name), o.delivery_notes_unseen ? h('span', { class: 'badge st-alert' }, 'New delivery note') : '', o.draft_by ? draftBadge() : statusBadge(o.status)),
+                h('div', { class: 'ol-top' }, h('strong', {}, o.customer_name), o.delivery_notes_unseen ? h('span', { class: 'badge st-alert' }, 'New delivery note') : '', o.draft_by ? (isOthersDraft(o) ? othersDraftBadge(o) : draftBadge()) : h('span', { class: 'ol-badges' }, o.status === 'not_packed' && !o.tag_printed_at && notPrintedBadge(), statusBadge(o.status))),
                 h('div', { class: 'ol-date muted' }, o.pickup_date ? `Pickup ${formatPickup(o)}` : 'No pickup date', ` · #${o.id}`),
                 o.pickup_note && h('div', { class: 'small' }, `Pickup note: ${o.pickup_note}`),
                 varietyTotals(o.lines),

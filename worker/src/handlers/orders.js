@@ -70,6 +70,9 @@ function readStatus(value) {
 
 // Orders this person may see: everyone's shared orders plus their own drafts.
 const VISIBLE = '(draft_by IS NULL OR draft_by = ?)';
+// To look at (not change): people with "See drafts" also see everyone's drafts.
+const VIEWABLE = '(draft_by IS NULL OR draft_by = ? OR ? = 1)';
+const seesDrafts = (employee) => (employee.see_drafts || employee.is_admin ? 1 : 0);
 
 // Orders whose box tag isn't printed yet show in the list only for Nancy (people with
 // "New orders start as drafts" in Settings). Everyone else sees an order once it is
@@ -81,13 +84,14 @@ const LISTED = `(status != 'not_packed' OR tag_printed_at IS NOT NULL OR ? = 1)`
 export async function listOrders(request, env, employee) {
   const [orders, lines] = await env.DB.batch([
     env.DB.prepare(
-      `SELECT * FROM orders WHERE deleted_at IS NULL AND ${VISIBLE} AND ${LISTED}
-        ORDER BY CASE status WHEN 'not_packed' THEN 0 WHEN 'packed' THEN 1 ELSE 2 END,
-                 pickup_date IS NULL, pickup_date, id DESC`,
-    ).bind(employee.id, employee.drafts_first || (employee.is_admin && new URL(request.url).searchParams.get('unprinted') === '1') ? 1 : 0),
+      `SELECT o.*, d.name AS draft_by_name FROM orders o LEFT JOIN employees d ON d.id = o.draft_by
+        WHERE o.deleted_at IS NULL AND ${VIEWABLE.replace(/draft_by/g, 'o.draft_by')} AND ${LISTED.replace(/(status|tag_printed_at)/g, 'o.$1')}
+        ORDER BY CASE o.status WHEN 'not_packed' THEN 0 WHEN 'packed' THEN 1 ELSE 2 END,
+                 o.pickup_date IS NULL, o.pickup_date, o.id DESC`,
+    ).bind(employee.id, seesDrafts(employee), employee.drafts_first || seesDrafts(employee) ? 1 : 0),
     env.DB.prepare(
-      'SELECT ol.* FROM order_lines ol JOIN orders o ON o.id = ol.order_id WHERE o.deleted_at IS NULL AND (o.draft_by IS NULL OR o.draft_by = ?) ORDER BY ol.id',
-    ).bind(employee.id),
+      'SELECT ol.* FROM order_lines ol JOIN orders o ON o.id = ol.order_id WHERE o.deleted_at IS NULL AND (o.draft_by IS NULL OR o.draft_by = ? OR ? = 1) ORDER BY ol.id',
+    ).bind(employee.id, seesDrafts(employee)),
   ]);
   const byOrder = new Map();
   for (const line of lines.results) {
@@ -101,7 +105,10 @@ export async function listOrders(request, env, employee) {
 export async function getOrder(request, env, employee, params) {
   const id = wholeNumber(params.id, 'Order');
   const [order, lines, ledger, changes, checks] = await env.DB.batch([
-    env.DB.prepare(`SELECT * FROM orders WHERE id = ? AND deleted_at IS NULL AND ${VISIBLE}`).bind(id, employee.id),
+    env.DB.prepare(
+      `SELECT o.*, d.name AS draft_by_name FROM orders o LEFT JOIN employees d ON d.id = o.draft_by
+        WHERE o.id = ? AND o.deleted_at IS NULL AND ${VIEWABLE.replace(/draft_by/g, 'o.draft_by')}`,
+    ).bind(id, employee.id, seesDrafts(employee)),
     env.DB.prepare('SELECT * FROM order_lines WHERE order_id = ? ORDER BY id').bind(id),
     env.DB.prepare(
       `SELECT l.*, e.name AS employee_name, v.name AS variety_name FROM inventory_ledger l
