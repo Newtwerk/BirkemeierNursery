@@ -1,6 +1,6 @@
 // Shared order wording, used by the order list and the order screen.
-import { session } from './session.js?v=3ae900490ce3';
-import { h, fmt, dot } from './ui.js?v=3ae900490ce3';
+import { session } from './session.js?v=c5411daf78af';
+import { h, fmt, dot } from './ui.js?v=c5411daf78af';
 
 export const STATUS = {
   not_packed: { label: 'Not Packed', cls: 'st-not' },
@@ -119,4 +119,24 @@ export function varietyTotals(lines, { percent = false } = {}) {
       const hex = /^#[0-9a-f]{6}$/i.test(v?.color_hex || '') ? v.color_hex : '#cccccc';
       return h('span', { class: 'var-total', style: `background:${hex}2e;border-color:${hex}80` }, dot(v), `${v?.name || 'Unknown'} ${fmt(n)}`, percent && h('small', { class: 'pct' }, pct(n)));
     }));
+}
+
+// Red banner (for people with "Pickup banner" in Settings): orders not packed yet that
+// pick up today or tomorrow (by this phone's date). Shown on Pack Trees and Customer Orders.
+const ymd = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+export function pickupBanner(orders) {
+  if (!session.employee?.pickup_banner) return null;
+  const now = new Date();
+  const today = ymd(now);
+  const tomorrow = ymd(new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1));
+  const waiting = (orders || []).filter((o) => o.status === 'not_packed' && !o.draft_by && o.pickup_date);
+  const onDay = (o, day) => o.pickup_date <= day && day <= (o.pickup_end || o.pickup_date);
+  const nToday = waiting.filter((o) => onDay(o, today)).length;
+  const nTomorrow = waiting.filter((o) => !onDay(o, today) && onDay(o, tomorrow)).length;
+  if (!nToday && !nTomorrow) return null;
+  const s = (n) => (n === 1 ? '' : 's');
+  const text = nToday && nTomorrow
+    ? `${nToday} unpacked order${s(nToday)} to pick up today, ${nTomorrow} tomorrow`
+    : nToday ? `${nToday} unpacked order${s(nToday)} to pick up today` : `${nTomorrow} unpacked order${s(nTomorrow)} to pick up tomorrow`;
+  return h('a', { class: 'pickup-banner', href: '#/orders?show=all&sort=pickup' }, `⚠ ${text}`);
 }

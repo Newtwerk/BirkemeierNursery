@@ -1,23 +1,23 @@
 // Starts the website: loads shared data, shows the sign-in screen or the
 // requested section, and draws the menu.
-import { api } from './api.js?v=3ae900490ce3';
-import { session } from './session.js?v=3ae900490ce3';
-import { h, errorBox, toast, autoGrowTextareas } from './ui.js?v=3ae900490ce3';
-import { signInView } from './views/signin.js?v=3ae900490ce3';
-import { packView } from './views/pack.js?v=3ae900490ce3';
-import { customOrdersView } from './views/custom-orders.js?v=3ae900490ce3';
-import { inventoryView } from './views/inventory.js?v=3ae900490ce3';
-import { ordersView } from './views/orders.js?v=3ae900490ce3';
-import { orderView } from './views/order.js?v=3ae900490ce3';
-import { historyView } from './views/history.js?v=3ae900490ce3';
-import { adminView } from './views/admin.js?v=3ae900490ce3';
-import { returnsView } from './views/returns.js?v=3ae900490ce3';
-import { neededView } from './views/needed.js?v=3ae900490ce3';
-import { homeView } from './views/home.js?v=3ae900490ce3';
-import { voiceNotesView } from './views/voice-notes.js?v=3ae900490ce3';
-import { inboxView } from './views/inbox.js?v=3ae900490ce3';
-import { scanTagView } from './views/scan.js?v=3ae900490ce3';
-import { showTag, tagFromLink } from './box-tag.js?v=3ae900490ce3';
+import { api } from './api.js?v=c5411daf78af';
+import { session } from './session.js?v=c5411daf78af';
+import { h, errorBox, toast, autoGrowTextareas } from './ui.js?v=c5411daf78af';
+import { signInView } from './views/signin.js?v=c5411daf78af';
+import { packView } from './views/pack.js?v=c5411daf78af';
+import { customOrdersView } from './views/custom-orders.js?v=c5411daf78af';
+import { inventoryView } from './views/inventory.js?v=c5411daf78af';
+import { ordersView } from './views/orders.js?v=c5411daf78af';
+import { orderView } from './views/order.js?v=c5411daf78af';
+import { historyView } from './views/history.js?v=c5411daf78af';
+import { adminView } from './views/admin.js?v=c5411daf78af';
+import { returnsView } from './views/returns.js?v=c5411daf78af';
+import { neededView } from './views/needed.js?v=c5411daf78af';
+import { homeView } from './views/home.js?v=c5411daf78af';
+import { voiceNotesView } from './views/voice-notes.js?v=c5411daf78af';
+import { inboxView } from './views/inbox.js?v=c5411daf78af';
+import { scanTagView } from './views/scan.js?v=c5411daf78af';
+import { showTag, tagFromLink } from './box-tag.js?v=c5411daf78af';
 
 const app = document.getElementById('app');
 
