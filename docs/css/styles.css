@@ -558,3 +558,8 @@ body { overflow-x: clip; }
 .orders-packed-line { margin: 14px 0 -4px; color: var(--muted); }
 .created-banner { background: #2e7d32; color: #fff; padding: 12px 14px; border-radius: 10px; margin: 8px 0 12px; font-size: 1.05rem; }
 .created-banner a { color: #fff; font-weight: 700; text-decoration: underline; }
+.co-progress { font-size: 0.9rem; font-weight: 700; color: #8a5a00; margin-top: 4px; }
+.co-prog-list li { margin: 4px 0; }
+.co-prog-list li.full b { color: #2e7d32; }
+.co-prog-list li.part b { color: #8a5a00; }
+.co-pack.done { background: #e8f3e9; color: #2e7d32; border: 2px solid #2e7d32; }

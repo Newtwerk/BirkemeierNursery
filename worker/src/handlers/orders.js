@@ -581,12 +581,14 @@ const checkQuery = (env, id) =>
 // POST /api/orders/:id/checks — { variety_id, trees, checked, packed? }: check a custom
 // tree line off as packed, or part of it (packed = trees so far), or undo it. Changes neither the status nor inventory.
 export async function checkLine(request, env, employee, params) {
-  requireAny(employee, 'check_packed');
   const id = wholeNumber(params.id, 'Order');
   const body = await readJson(request);
+  // Packing a variety from Pack Trees' custom orders checks it off for anyone who packs.
+  if (body.from_pack) requireAny(employee, 'check_packed', 'can_pack');
+  else requireAny(employee, 'check_packed');
   const varietyId = wholeNumber(body.variety_id, 'Variety');
   // Drafts too: people who can see someone's draft can check it off (Tyler, 2026-12-04).
-  const order = await env.DB.prepare(`SELECT * FROM orders WHERE id = ? AND deleted_at IS NULL AND ${VIEWABLE}`).bind(id, employee.id, seesDrafts(employee)).first();
+  const order = await env.DB.prepare(`SELECT * FROM orders WHERE id = ? AND deleted_at IS NULL AND ${VIEWABLE}`).bind(id, employee.id, body.from_pack ? 1 : seesDrafts(employee)).first();
   if (!order) throw new HttpError(404, 'That order was not found.');
   if (order.status !== 'not_packed') throw new HttpError(400, 'This order is already packed.');
   if (body.checked) {

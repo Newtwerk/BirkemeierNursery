@@ -872,3 +872,19 @@ test("Drafts can be checked off by people who can see them", async () => {
   assert.equal(r.body.checks[0].packed, 60);
   assert.equal((await call('Loren', 'POST', `/api/orders/${d.body.id}/checks`, { variety_id: 1, trees: 120, checked: true })).status, 404);
 });
+
+test('Pack Trees custom orders list shows what is checked off', async () => {
+  const o = await call('Nancy', 'POST', '/api/orders', { request_id: rid(), customer_name: 'ProgFarm', lines: [{ kind: 'tote', variety_id: 1, trees: 460 }, { kind: 'tote', variety_id: 2, trees: 100 }] });
+  await call('Tyler', 'POST', `/api/orders/${o.body.id}/checks`, { variety_id: 1, trees: 460, checked: true, packed: 200 });
+  const list = (await call('Loren', 'GET', '/api/packing/custom-orders?variety_id=1')).body.orders;
+  const mine = list.find((x) => x.id === o.body.id);
+  assert.deepEqual(mine.checks.map((c) => [c.variety_id, c.trees, c.packed, c.employee_name]), [[1, 460, 200, 'Tyler']]);
+});
+
+test('Packing from the custom orders list checks the variety off for any packer', async () => {
+  const o = await call('Nancy', 'POST', '/api/orders', { request_id: rid(), customer_name: 'AutoCheck', lines: [{ kind: 'tote', variety_id: 1, trees: 300 }], draft: true });
+  assert.equal((await call('Rich', 'POST', `/api/orders/${o.body.id}/checks`, { variety_id: 1, trees: 300, checked: true })).status, 403);
+  const r = await call('Rich', 'POST', `/api/orders/${o.body.id}/checks`, { variety_id: 1, trees: 300, checked: true, packed: 300, from_pack: true });
+  assert.equal(r.status, 200);
+  assert.equal(r.body.checks[0].packed, null);
+});

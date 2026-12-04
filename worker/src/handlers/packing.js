@@ -270,8 +270,19 @@ export async function customOrders(request, env, employee) {
     else o.totals.push({ variety_id: r.variety_id, trees: r.trees });
     byOrder.set(r.id, o);
   }
+  // Varieties checked off as packed on the order (all or part), so nothing is packed twice.
+  const checks = await env.DB.prepare(
+    `SELECT c.order_id, c.variety_id, c.trees, c.packed, e.name AS employee_name
+       FROM order_checks c JOIN orders o ON o.id = c.order_id JOIN employees e ON e.id = c.employee_id
+      WHERE o.status = 'not_packed' AND o.deleted_at IS NULL`,
+  ).all();
+  for (const c of checks.results) {
+    const o = byOrder.get(c.order_id);
+    if (o) (o.checks ||= []).push({ variety_id: c.variety_id, trees: c.trees, packed: c.packed, employee_name: c.employee_name });
+  }
   const orders = [];
   for (const o of byOrder.values()) {
+    o.checks ||= [];
     o.custom.sort((a, b) => b.trees - a.trees);
     o.totals.sort((a, b) => b.trees - a.trees);
     if (!o.custom.length || o.custom[0].variety_id !== varietyId) continue;
