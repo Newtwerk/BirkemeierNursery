@@ -19,6 +19,7 @@ const routes = [
   ['POST', '/api/login', login.adminLogin, false],
   ['GET', '/api/inventory', general.inventory, true],
   ['POST', '/api/inventory/adjust', general.adjustInventory, true],
+  ['POST', '/api/inventory/box-choices', general.adjustBoxChoices, true],
   ['GET', '/api/history', general.history, true],
   ['GET', '/api/changes', general.changeLog, true],
   ['DELETE', '/api/history/:id', cleanup.deleteRow, true],

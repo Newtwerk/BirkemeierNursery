@@ -93,7 +93,7 @@ input, select, textarea {
   min-height: 48px; padding: 8px 10px; border: 1px solid #b9b7ae; border-radius: 8px; background: #fff; color: var(--text);
   width: 100%; max-width: 100%;
 }
-input[type="checkbox"] { width: 24px; min-height: 24px; height: 24px; }
+input[type="checkbox"], input[type="radio"] { width: 24px; min-height: 24px; height: 24px; flex: none; }
 input[type="color"] { padding: 4px; width: 56px; }
 textarea { min-height: 70px; resize: none; overflow: hidden; overflow-wrap: anywhere; }
 textarea.one-line { min-height: 48px; }

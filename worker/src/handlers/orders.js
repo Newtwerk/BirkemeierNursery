@@ -490,7 +490,7 @@ export function toteTotals(lines) {
   return totes;
 }
 
-async function planBoxOpenings(env, adjustments, chosenSizes, varieties, customer, orderId) {
+export async function planBoxOpenings(env, adjustments, chosenSizes, varieties, customer, orderId) {
   const openings = [];
   for (const a of adjustments) {
     if (a.part !== 'tote' || a.quantity >= 0) continue;

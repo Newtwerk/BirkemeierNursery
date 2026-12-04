@@ -20,7 +20,7 @@ function log(env, employee, description, varietyId = null) {
 export async function deleteRow(request, env, employee, params) {
   requireAny(employee, 'is_admin');
   const id = wholeNumber(params.id, 'Entry');
-  const row = await env.DB.prepare(
+  let row = await env.DB.prepare(
     `SELECT l.*, v.name AS variety_name, e.name AS employee_name FROM inventory_ledger l
        JOIN varieties v ON v.id = l.variety_id JOIN employees e ON e.id = l.employee_id WHERE l.id = ?`,
   )
@@ -28,9 +28,19 @@ export async function deleteRow(request, env, employee, params) {
     .first();
   if (!row) throw new HttpError(404, 'That entry was already deleted. Please refresh.');
 
+  // A bank box opened for an adjustment goes with that adjustment.
+  if (row.kind === 'box_opened' && /:open:\d+$/.test(row.request_id || '')) {
+    const parent = await env.DB.prepare(
+      `SELECT l.*, v.name AS variety_name, e.name AS employee_name FROM inventory_ledger l
+         JOIN varieties v ON v.id = l.variety_id JOIN employees e ON e.id = l.employee_id WHERE l.request_id = ?`,
+    ).bind(row.request_id.replace(/:open:\d+$/, '')).first();
+    if (parent) row = parent;
+  }
+
   if (row.kind === 'adjustment') {
     const res = await env.DB.batch([
-      env.DB.prepare('DELETE FROM inventory_ledger WHERE id = ?').bind(id),
+      env.DB.prepare('DELETE FROM inventory_ledger WHERE id = ?').bind(row.id),
+      env.DB.prepare("DELETE FROM inventory_ledger WHERE kind = 'box_opened' AND request_id LIKE ? || ':open:%'").bind(row.request_id || '-'),
       log(env, employee, `Deleted ${row.employee_name}'s inventory adjustment (${fmt(row.quantity)} ${row.variety_name} trees): ${row.description}`, row.variety_id),
     ]);
     if (res[0].meta.changes !== 1) throw new HttpError(409, 'That entry was already deleted. Please refresh.');

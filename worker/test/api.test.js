@@ -815,3 +815,26 @@ test('Custom tree lines can be checked off as packed without changing the order'
   assert.equal(got.checks.length, 0);
   assert.equal((await call('Loren', 'POST', `/api/orders/${id}/checks`, { variety_id: 2, trees: 80, checked: true })).status, 400);
 });
+
+test('Removing more loose trees than the opened box has opens the bank box size picked', async () => {
+  const boot = await (await fetch(`${BASE}/api/bootstrap`)).json();
+  const name = 'LooseTest';
+  await call('Tyler', 'POST', '/api/varieties', { name, color_name: 'Gray', color_hex: '#888888', standard_box_size: 500 });
+  const vid = (await (await fetch(`${BASE}/api/bootstrap`)).json()).varieties.find((v) => v.name === name).id;
+  const add = (boxes, box_size) => call('Tyler', 'POST', '/api/inventory/adjust', { request_id: rid(), variety_id: vid, boxes, box_size, reason: 'count' });
+  await add(2, 500);
+  await add(2, 400);
+  await call('Tyler', 'POST', '/api/inventory/adjust', { request_id: rid(), variety_id: vid, quantity: 30, reason: 'loose' });
+  const ch = await call('Tyler', 'POST', '/api/inventory/box-choices', { variety_id: vid, trees: 100 });
+  assert.equal(ch.body.choices.length, 1);
+  assert.equal(ch.body.choices[0].short, 70);
+  const r = await call('Tyler', 'POST', '/api/inventory/adjust', { request_id: rid(), variety_id: vid, quantity: -100, reason: 'damaged', open_box_sizes: { [vid]: { 400: 1 } } });
+  assert.equal(r.status, 200);
+  const row = (await call('Tyler', 'GET', '/api/inventory')).body.inventory.find((x) => x.variety_id === vid);
+  assert.equal(row.in_yard, 2 * 500 + 2 * 400 + 30 - 100);
+  const sizes = Object.fromEntries(row.bank_boxes.map((b) => [b.box_size, b.boxes]));
+  assert.ok(boot);
+  assert.deepEqual(sizes, { 500: 2, 400: 1 });
+  // A small removal needs no box and no question.
+  assert.equal((await call('Tyler', 'POST', '/api/inventory/box-choices', { variety_id: vid, trees: 100 })).body.choices.length, 0);
+});

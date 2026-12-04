@@ -1,6 +1,7 @@
 // Start-up data, inventory totals and history.
 import { json, HttpError, readJson, isUniqueViolation } from '../http.js';
 import { requireAny } from '../auth.js';
+import { planBoxOpenings, boxChoices } from './orders.js';
 import { wholeNumber, text, requestId } from '../validate.js';
 
 // Everything the website needs to draw the sign-in screen and menus.
@@ -176,26 +177,51 @@ export async function adjustInventory(request, env, employee) {
   }
   if (quantity === 0) throw new HttpError(400, 'The change cannot be zero.');
   const reason = text(body.reason, 'Reason', { required: true, max: 300 });
-  const variety = await env.DB.prepare('SELECT id FROM varieties WHERE id = ?').bind(varietyId).first();
+  const variety = await env.DB.prepare('SELECT id, name, standard_box_size FROM varieties WHERE id = ?').bind(varietyId).first();
   if (!variety) throw new HttpError(400, 'Unknown variety.');
-  try {
-    await env.DB.prepare(
+  // Removing loose trees takes them from the opened bank box; when that box doesn't
+  // have enough, whole bank boxes are opened (the size the person picked, if asked).
+  const openings = boxes == null && quantity < 0
+    ? await planBoxOpenings(env, [{ part: 'tote', variety_id: varietyId, quantity }],
+      body.open_box_sizes || {}, new Map([[varietyId, variety]]), '', null)
+    : [];
+  const statements = [
+    env.DB.prepare(
       `INSERT INTO inventory_ledger (employee_id, variety_id, quantity, kind, description, request_id, box_size, boxes)
        VALUES (?, ?, ?, 'adjustment', ?, ?, ?, ?)`,
-    )
-      .bind(
-        employee.id,
-        varietyId,
-        quantity,
-        `Inventory adjustment${boxes ? ` (${boxes > 0 ? '+' : '−'}${Math.abs(boxes)} bank box${Math.abs(boxes) === 1 ? '' : 'es'} of ${boxSize})` : ''}: ${reason}`,
-        rid,
-        boxSize,
-        boxes,
-      )
-      .run();
+    ).bind(
+      employee.id,
+      varietyId,
+      quantity,
+      `Inventory adjustment${boxes ? ` (${boxes > 0 ? '+' : '−'}${Math.abs(boxes)} bank box${Math.abs(boxes) === 1 ? '' : 'es'} of ${boxSize})` : ''}: ${reason}`,
+      rid,
+      boxSize,
+      boxes,
+    ),
+    ...openings.map((o) =>
+      env.DB.prepare(
+        `INSERT INTO inventory_ledger (employee_id, variety_id, quantity, kind, description, request_id, box_size, boxes)
+         VALUES (?, ?, 0, 'box_opened', ?, ?, ?, ?)`,
+      // request_id "<adjustment's>:open:<size>" ties the opened box to its adjustment
+      // (deleting the adjustment in History deletes it too).
+      ).bind(employee.id, varietyId, `Opened ${o.boxes} bank box${o.boxes === 1 ? '' : 'es'} of ${o.box_size} for loose trees removed: ${reason}`, `${rid}:open:${o.box_size}`, o.box_size, -o.boxes),
+    ),
+  ];
+  try {
+    await env.DB.batch(statements);
   } catch (err) {
     if (isUniqueViolation(err, 'request_id')) return json({ ok: true, duplicate: true });
     throw err;
   }
   return json({ ok: true });
+}
+
+// POST /api/inventory/box-choices — { variety_id, trees }: when removing this many loose
+// trees needs a bank box opened and the yard has 2+ sizes, the choices to ask about.
+export async function adjustBoxChoices(request, env, employee) {
+  requireAny(employee, 'can_manage_orders');
+  const body = await readJson(request);
+  const varietyId = wholeNumber(body.variety_id, 'Variety');
+  const trees = wholeNumber(body.trees, 'Trees', { max: 1_000_000 });
+  return json({ choices: await boxChoices(env, new Map([[varietyId, trees]])) });
 }

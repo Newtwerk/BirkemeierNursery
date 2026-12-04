@@ -1,9 +1,9 @@
 // Inventory: what is physically in the yard right now, by variety.
-import { api } from '../api.js?v=14e880cc3b23';
-import { session } from '../session.js?v=14e880cc3b23';
-import { h, fmt, chip, toast, openDialog, field, newRequestId, textOn, boxesOf, formatWhen } from '../ui.js?v=14e880cc3b23';
-import { buildXlsx } from '../xlsx.js?v=14e880cc3b23';
-import { refresh, render } from '../app.js?v=14e880cc3b23';
+import { api } from '../api.js?v=c2d922d2472d';
+import { session } from '../session.js?v=c2d922d2472d';
+import { h, fmt, chip, toast, openDialog, field, newRequestId, textOn, boxesOf, formatWhen, openedBoxQuestion } from '../ui.js?v=c2d922d2472d';
+import { buildXlsx } from '../xlsx.js?v=c2d922d2472d';
+import { refresh, render } from '../app.js?v=c2d922d2472d';
 
 const VIEW_KEY = 'nursery.inventoryView';
 
@@ -498,10 +498,17 @@ async function adjust(v, r) {
   const size = h('input', { type: 'number', inputMode: 'numeric', min: 1, value: v.standard_box_size });
   const sizeField = field('Trees per box', size);
   const qtyField = field('How many boxes', qty);
-  what.onchange = () => {
-    sizeField.hidden = what.value !== 'boxes';
+  // Trees per box only matters for bank boxes. (Loose trees taken out come from the
+  // opened bank box; the site opens more boxes when needed.)
+  const sync = () => {
+    sizeField.style.display = what.value === 'boxes' ? '' : 'none';
     qtyField.querySelector('.label').textContent = what.value === 'boxes' ? 'How many boxes' : 'How many trees';
+    looseNote.style.display = what.value === 'trees' && direction.value === '-1' ? '' : 'none';
   };
+  const looseNote = h('p', { class: 'muted small' }, 'Taken from the opened bank box. If that box runs out, the site opens another one.');
+  what.onchange = sync;
+  direction.onchange = sync;
+  sync();
   const reason = h('input', { type: 'text', required: true, maxLength: 300, placeholder: 'e.g. recount, damaged trees' });
   const requestId = newRequestId();
   let dupConfirmed = false;
@@ -513,6 +520,7 @@ async function adjust(v, r) {
       field('Change', direction),
       qtyField,
       sizeField,
+      looseNote,
       field('Reason (shown in History)', reason),
     ],
     onConfirm: async () => {
@@ -543,6 +551,26 @@ async function adjust(v, r) {
           });
           if (!yes) throw new Error('Not saved.');
           dupConfirmed = true;
+        }
+      }
+      // Removing more loose trees than the opened box has: ask which size bank box was
+      // opened when the yard has more than one size (e.g. Polly-O 500s and 400s).
+      if (body.quantity < 0) {
+        const { choices } = await api.adjustBoxChoices({ variety_id: v.id, trees: -body.quantity });
+        if (choices.length) {
+          const q = openedBoxQuestion(choices[0]);
+          const mix = await openDialog({
+            title: 'A bank box was opened',
+            body: [h('p', { class: 'muted small' }, `The opened box doesn't have ${fmt(-body.quantity)} ${v.name} trees left, so a bank box had to be opened.`), q.node],
+            confirmLabel: 'Continue',
+            onConfirm: () => {
+              const value = q.value();
+              if (value == null) throw new Error('Pick which bank box you opened.');
+              return value;
+            },
+          });
+          if (!mix) throw new Error('Not saved.');
+          body.open_box_sizes = { [v.id]: mix };
         }
       }
       return api.adjustInventory(body);
