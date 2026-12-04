@@ -1,8 +1,8 @@
 // History: every change to yard inventory, newest first, plus custom order history.
-import { api } from '../api.js?v=c5411daf78af';
-import { session } from '../session.js?v=c5411daf78af';
-import { h, fill, fmt, chip, dot, signed, formatWhen, openDialog, field, varietySelect, newRequestId, toast, boxesOf, noTimes } from '../ui.js?v=c5411daf78af';
-import { render } from '../app.js?v=c5411daf78af';
+import { api } from '../api.js?v=82a4ef67696a';
+import { session } from '../session.js?v=82a4ef67696a';
+import { h, fill, fmt, chip, dot, signed, formatWhen, openDialog, field, varietySelect, newRequestId, toast, boxesOf, noTimes } from '../ui.js?v=82a4ef67696a';
+import { render } from '../app.js?v=82a4ef67696a';
 
 export async function historyView(params) {
   const tab = params.tab === 'orders' ? 'orders' : 'inventory';

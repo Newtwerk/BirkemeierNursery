@@ -2,11 +2,11 @@
 // trees are mostly that variety (all of them, unprinted ones and drafts too), printed
 // first, soonest pickup first. Tapping one shows two buttons: pack that variety's
 // custom trees for it, and mark the order Packed.
-import { api } from '../api.js?v=c5411daf78af';
-import { session } from '../session.js?v=c5411daf78af';
-import { h, fmt, toast, openDialog, formatPickup, newRequestId, openedBoxQuestion, textOn } from '../ui.js?v=c5411daf78af';
-import { statusBadge } from '../orders-common.js?v=c5411daf78af';
-import { wantsCheer, showCheer } from '../cheer.js?v=c5411daf78af';
+import { api } from '../api.js?v=82a4ef67696a';
+import { session } from '../session.js?v=82a4ef67696a';
+import { h, fmt, toast, openDialog, formatPickup, newRequestId, openedBoxQuestion, textOn } from '../ui.js?v=82a4ef67696a';
+import { statusBadge } from '../orders-common.js?v=82a4ef67696a';
+import { wantsCheer, showCheer } from '../cheer.js?v=82a4ef67696a';
 
 const mix = (o, key = 'custom') => h('div', { class: 'co-mix' }, o[key].map((c, i) => {
   const v = session.variety(c.variety_id);

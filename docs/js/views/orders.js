@@ -1,10 +1,10 @@
 // Customer Orders: the list.
-import { api } from '../api.js?v=c5411daf78af';
-import { session } from '../session.js?v=c5411daf78af';
-import { h, formatDate, formatPickup, toast } from '../ui.js?v=c5411daf78af';
-import { matchScore } from '../fuzzy.js?v=c5411daf78af';
-import { render } from '../app.js?v=c5411daf78af';
-import { statusBadge, draftBadge, varietyTotals, toteLine, pickupBanner } from '../orders-common.js?v=c5411daf78af';
+import { api } from '../api.js?v=82a4ef67696a';
+import { session } from '../session.js?v=82a4ef67696a';
+import { h, formatDate, formatPickup, toast } from '../ui.js?v=82a4ef67696a';
+import { matchScore } from '../fuzzy.js?v=82a4ef67696a';
+import { render } from '../app.js?v=82a4ef67696a';
+import { statusBadge, draftBadge, varietyTotals, toteLine, pickupBanner } from '../orders-common.js?v=82a4ef67696a';
 
 // "Not Printed" / "Printed": not packed yet, by whether the box tag was printed (set on the order).
 const FILTERS = [
