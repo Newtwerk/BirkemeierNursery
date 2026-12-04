@@ -177,3 +177,21 @@ export function openedBoxQuestion(choice) {
       choice.options.map((o, i) => h('label', { class: 'check-line' }, radios[i], o.label))),
   };
 }
+
+// Every note box on the site grows downward to show all of its text as it wraps,
+// instead of cutting it off or scrolling inside the box.
+export function growTextarea(el) {
+  el.style.height = 'auto';
+  if (el.scrollHeight) el.style.height = `${el.scrollHeight + 2}px`; // 0 while hidden: leave it
+}
+export function autoGrowTextareas() {
+  const growAll = (root) => root.querySelectorAll?.('textarea').forEach(growTextarea);
+  document.addEventListener('input', (e) => { if (e.target.tagName === 'TEXTAREA') growTextarea(e.target); });
+  new MutationObserver((list) => {
+    for (const m of list) for (const n of m.addedNodes) {
+      if (n.nodeType !== 1) continue;
+      if (n.tagName === 'TEXTAREA') growTextarea(n); else growAll(n);
+    }
+  }).observe(document.body, { childList: true, subtree: true });
+  window.addEventListener('resize', () => growAll(document));
+}
