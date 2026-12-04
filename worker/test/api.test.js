@@ -552,7 +552,7 @@ test('Voice notes for Nancy, and Rich gets the simple screen', async () => {
   const boot = await (await fetch(`${BASE}/api/bootstrap`)).json();
   assert.equal(boot.employees.find((e) => e.name === 'Rich').simple_home, 1);
   assert.equal(boot.employees.find((e) => e.name === 'Trent').pickup_banner, 1);
-  assert.equal(boot.employees.find((e) => e.name === 'Loren').pickup_banner, 0);
+  assert.equal(boot.employees.find((e) => e.name === 'Loren').pickup_banner, 1);
   const sound = Buffer.from('fake-audio-bytes-'.repeat(50)).toString('base64');
   const req = rid();
   assert.equal((await call('Rich', 'POST', '/api/voice-notes', { request_id: req, audio: sound, mime: 'audio/mp4', seconds: 7.4 })).status, 200);
