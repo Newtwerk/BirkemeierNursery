@@ -864,3 +864,11 @@ test('Daily view counts customer orders marked Packed that day', async () => {
   await call('Loren', 'PUT', `/api/orders/${o.body.id}`, { version: got.version, status: 'packed' });
   assert.equal(await count(), before + 1);
 });
+
+test("Drafts can be checked off by people who can see them", async () => {
+  const d = await call('Nancy', 'POST', '/api/orders', { request_id: rid(), customer_name: 'DraftCheck', lines: [{ kind: 'tote', variety_id: 1, trees: 120 }], draft: true });
+  const r = await call('Trent', 'POST', `/api/orders/${d.body.id}/checks`, { variety_id: 1, trees: 120, checked: true, packed: 60 });
+  assert.equal(r.status, 200);
+  assert.equal(r.body.checks[0].packed, 60);
+  assert.equal((await call('Loren', 'POST', `/api/orders/${d.body.id}/checks`, { variety_id: 1, trees: 120, checked: true })).status, 404);
+});

@@ -1,9 +1,9 @@
 // Inventory: what is physically in the yard right now, by variety.
-import { api } from '../api.js?v=6bfc8cec255b';
-import { session } from '../session.js?v=6bfc8cec255b';
-import { h, fmt, chip, toast, openDialog, field, newRequestId, textOn, boxesOf, formatWhen, openedBoxQuestion } from '../ui.js?v=6bfc8cec255b';
-import { buildXlsx } from '../xlsx.js?v=6bfc8cec255b';
-import { refresh, render } from '../app.js?v=6bfc8cec255b';
+import { api } from '../api.js?v=515f2c0d20d1';
+import { session } from '../session.js?v=515f2c0d20d1';
+import { h, fmt, chip, toast, openDialog, field, newRequestId, textOn, boxesOf, formatWhen, openedBoxQuestion } from '../ui.js?v=515f2c0d20d1';
+import { buildXlsx } from '../xlsx.js?v=515f2c0d20d1';
+import { refresh, render } from '../app.js?v=515f2c0d20d1';
 
 const VIEW_KEY = 'nursery.inventoryView';
 

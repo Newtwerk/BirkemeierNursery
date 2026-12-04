@@ -585,7 +585,8 @@ export async function checkLine(request, env, employee, params) {
   const id = wholeNumber(params.id, 'Order');
   const body = await readJson(request);
   const varietyId = wholeNumber(body.variety_id, 'Variety');
-  const order = await env.DB.prepare(`SELECT * FROM orders WHERE id = ? AND deleted_at IS NULL AND ${VISIBLE}`).bind(id, employee.id).first();
+  // Drafts too: people who can see someone's draft can check it off (Tyler, 2026-12-04).
+  const order = await env.DB.prepare(`SELECT * FROM orders WHERE id = ? AND deleted_at IS NULL AND ${VIEWABLE}`).bind(id, employee.id, seesDrafts(employee)).first();
   if (!order) throw new HttpError(404, 'That order was not found.');
   if (order.status !== 'not_packed') throw new HttpError(400, 'This order is already packed.');
   if (body.checked) {

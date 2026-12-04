@@ -1,12 +1,12 @@
 // One customer order: create, edit, change status, see its history.
-import { api } from '../api.js?v=6bfc8cec255b';
-import { session } from '../session.js?v=6bfc8cec255b';
-import { h, fill, fmt, chip, dot, toast, openDialog, field, formatPickup, varietySelect, newRequestId, formatWhen, signed, boxesOf, noTimes, openedBoxQuestion } from '../ui.js?v=6bfc8cec255b';
-import { STATUS, statusBadge, draftBadge, othersDraftBadge, isOthersDraft, toteLine, packingBreakdown, splitBoxSize, varietyTotals } from '../orders-common.js?v=6bfc8cec255b';
-import { go, render } from '../app.js?v=6bfc8cec255b';
-import { boxState } from './inventory.js?v=6bfc8cec255b';
-import { printTag } from '../box-tag.js?v=6bfc8cec255b';
-import { planBoxes, planText, fillBoxes, fitBoxes } from '../box-plan.js?v=6bfc8cec255b';
+import { api } from '../api.js?v=515f2c0d20d1';
+import { session } from '../session.js?v=515f2c0d20d1';
+import { h, fill, fmt, chip, dot, toast, openDialog, field, formatPickup, varietySelect, newRequestId, formatWhen, signed, boxesOf, noTimes, openedBoxQuestion } from '../ui.js?v=515f2c0d20d1';
+import { STATUS, statusBadge, draftBadge, othersDraftBadge, isOthersDraft, toteLine, packingBreakdown, splitBoxSize, varietyTotals } from '../orders-common.js?v=515f2c0d20d1';
+import { go, render } from '../app.js?v=515f2c0d20d1';
+import { boxState } from './inventory.js?v=515f2c0d20d1';
+import { printTag } from '../box-tag.js?v=515f2c0d20d1';
+import { planBoxes, planText, fillBoxes, fitBoxes } from '../box-plan.js?v=515f2c0d20d1';
 
 const isOut = (kind, status) => (kind === 'tote' ? status !== 'not_packed' : status === 'delivered');
 
@@ -163,13 +163,16 @@ export async function orderView(idParam, { scan = false } = {}) {
   // in Settings), for orders packed a bit at a time. A check counts only while the line
   // still has the same number of trees. It never changes the status or inventory; once
   // every line is checked, the site offers to mark the order Packed.
-  const savedTote = (vid) => (order?.lines || []).filter((l) => l.kind === 'tote' && l.variety_id === vid).reduce((n, l) => n + l.trees, 0);
+  // Printed orders: each custom tree line. Not printed yet (and drafts): each variety's
+  // trees, all kinds together, the way those orders are entered.
+  const checkKinds = () => (isFlexible() ? ['tote', 'bank'] : ['tote']);
+  const savedTote = (vid) => (order?.lines || []).filter((l) => checkKinds().includes(l.kind) && l.variety_id === vid).reduce((n, l) => n + l.trees, 0);
   const checkOf = (vid) => (order?.checks || []).find((c) => c.variety_id === vid && c.trees === savedTote(vid));
-  const canCheck = () => !!order && !isNew && order.status === 'not_packed' && !order.draft_by && session.can('check_packed') && !isFlexible();
+  const canCheck = () => !!order && !isNew && order.status === 'not_packed' && session.can('check_packed');
   // Fully packed: no partial amount saved, or it reached the line's trees.
   const isFull = (c) => !!c && (c.packed == null || c.packed >= c.trees);
   const allChecked = () => {
-    const vids = [...new Set(order.lines.filter((l) => l.kind === 'tote').map((l) => l.variety_id))];
+    const vids = [...new Set(order.lines.filter((l) => checkKinds().includes(l.kind)).map((l) => l.variety_id))];
     return vids.length > 0 && vids.every((vid) => isFull(checkOf(vid)));
   };
   async function saveCheck(t, body, btn) {
@@ -179,7 +182,8 @@ export async function orderView(idParam, { scan = false } = {}) {
       order.checks = res.checks;
       draw();
       if (isFull(checkOf(t.variety_id)) && allChecked()) {
-        if (dirty) toast('Every variety is checked off. Tap Enter change, then mark the order Packed.');
+        if (order.draft_by) toast(`Every variety is checked off. ${isOthersDraft(order) ? `${order.draft_by_name || 'Its owner'} needs to print the box tag` : 'Print the box tag'} before the order can be marked Packed.`);
+        else if (dirty) toast('Every variety is checked off. Tap Enter change, then mark the order Packed.');
         else changeStatus('packed');
       }
     } catch (err) {
@@ -481,7 +485,7 @@ export async function orderView(idParam, { scan = false } = {}) {
 
   // Before printing: one line per variety, just the number of trees.
   function treeRow(t, i) {
-    if (!isOpen(t, t.trees)) return compactRow(t, `${fmt(Number(t.trees))} trees`);
+    if (!isOpen(t, t.trees)) return checkWrap(t, compactRow(t, `${fmt(Number(t.trees))} trees`));
     const swatch = dot(session.variety(t.variety_id));
     return h(
       'div',
@@ -510,6 +514,7 @@ export async function orderView(idParam, { scan = false } = {}) {
     return [
       h('h3', {}, 'Trees'),
       h('p', { class: 'muted small' }, 'Enter how many trees of each variety the customer wants. The site picks the bank boxes from the yard, and locks them in when the box tag is printed.'),
+      canCheck() && h('p', { class: 'muted small' }, 'Tap the box beside a variety once all of it is packed, or Packed some when only part is.'),
       form.trees.map(treeRow),
       h('button', { class: 'btn small', onclick: () => { form.trees.push({ variety_id: null, trees: '' }); draw(); } }, '+ Add another variety'),
     ];
@@ -657,12 +662,28 @@ export async function orderView(idParam, { scan = false } = {}) {
     );
   }
 
+  // Check-off list on an order that can only be looked at (someone else's draft).
+  function checkSection() {
+    const vids = [...new Set(order.lines.filter((l) => checkKinds().includes(l.kind)).map((l) => l.variety_id))];
+    return [
+      h('h3', {}, 'Packing progress'),
+      h('p', { class: 'muted small' }, 'Tap the box beside a variety once all of it is packed, or Packed some when only part is.'),
+      vids.map((vid) => {
+        const v = session.variety(vid);
+        const trees = savedTote(vid);
+        return checkWrap({ variety_id: vid, trees }, h('div', { class: 'line-compact', style: tint(v) },
+          dot(v), h('span', { class: 'lc-name' }, v?.name || ''), h('span', { class: 'lc-amt' }, `${fmt(trees)} trees`)));
+      }),
+    ];
+  }
+
   function readOnlyContents() {
     return h(
       'div',
       { class: 'card' },
       order.pickup_date && h('p', {}, `Pickup: ${formatPickup(order)}`),
       order.pickup_note && h('p', {}, `Pickup note: ${order.pickup_note}`),
+      canCheck() && checkSection(),
       ['tote', 'bank'].map((kind) => {
         const items = order.lines.filter((l) => l.kind === kind);
         if (!items.length) return null;
