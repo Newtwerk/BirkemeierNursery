@@ -1,6 +1,6 @@
 // Shared order wording, used by the order list and the order screen.
-import { session } from './session.js?v=82a4ef67696a';
-import { h, fmt, dot } from './ui.js?v=82a4ef67696a';
+import { session } from './session.js?v=b30d6d86abfa';
+import { h, fmt, dot } from './ui.js?v=b30d6d86abfa';
 
 export const STATUS = {
   not_packed: { label: 'Not Packed', cls: 'st-not' },
@@ -59,7 +59,7 @@ export function toteSplit(custom, cap) {
 
 // How to pack the custom trees: which trees go in each custom tote and which go in
 // bags. Each variety is kept in one tote when it fits; a variety is split across
-// totes only when it has to be. Totes are filled as evenly as the varieties allow.
+// totes only when it has to be (Tyler, 2026-12-04).
 export function customPlan(lines) {
   const items = lines
     .filter((l) => l.kind === 'tote' && Number(l.trees) > 0)
@@ -79,11 +79,19 @@ export function customPlan(lines) {
   if (split.bagged && split.totes) {
     // Full totes plus a few extra in bags: fill the totes, the leftover goes in bags.
     bins = Array.from({ length: split.totes }, () => ({ room: cap, items: [] }));
+    // First every variety that fits whole somewhere; then the ones that must be split,
+    // filling the bags first so the other varieties stay whole.
+    const split2 = [];
     for (const it of items) {
       const fit = bins.filter((b) => b.room >= it.trees).sort((a, b) => a.room - b.room)[0];
       if (fit) { put(fit, it.variety_id, it.trees); continue; }
       if (bag.room >= it.trees) { put(bag, it.variety_id, it.trees); continue; }
+      split2.push(it);
+    }
+    for (const it of split2) {
       let rest = it.trees;
+      const inBag = Math.min(rest, bag.room);
+      if (inBag > 0) { put(bag, it.variety_id, inBag); rest -= inBag; }
       for (const b of [...bins].sort((a, b) => b.room - a.room)) {
         if (!rest) break;
         const n = Math.min(rest, b.room);
@@ -92,26 +100,24 @@ export function customPlan(lines) {
       if (rest) put(bag, it.variety_id, rest);
     }
   } else {
-    // Only totes (shared out evenly) or only bags.
-    const n = split.totes;
-    const even = n ? Math.ceil(custom / n) : 0;
-    bins = Array.from({ length: n }, () => ({ room: even, items: [] }));
+    // Only totes, or only bags. Each variety goes whole into the emptiest tote it fits
+    // in (so varieties stay together and the totes stay about even); a variety is split
+    // only when no tote has room for all of it.
+    bins = Array.from({ length: split.totes }, () => ({ room: cap, items: [] }));
+    const later = [];
     for (const it of items) {
-      if (!n) { put(bag, it.variety_id, it.trees); continue; }
-      // Whole variety into the emptiest tote it fits in (keeps totes even).
+      if (!bins.length) { put(bag, it.variety_id, it.trees); continue; }
       const fit = bins.filter((b) => b.room >= it.trees).sort((a, b) => b.room - a.room)[0];
-      if (fit) { put(fit, it.variety_id, it.trees); continue; }
-      // Doesn't fit whole: if a tote still has room up to the tote size, use it.
-      const roomy = bins.filter((b) => b.room + (cap - even) >= it.trees).sort((a, b) => b.room - a.room)[0];
-      if (roomy) { put(roomy, it.variety_id, it.trees); continue; }
+      if (fit) put(fit, it.variety_id, it.trees);
+      else later.push(it);
+    }
+    for (const it of later) {
       let rest = it.trees;
       for (const b of [...bins].sort((a, b) => b.room - a.room)) {
         if (!rest) break;
-        const k = Math.min(rest, Math.max(0, b.room));
+        const k = Math.min(rest, b.room);
         if (k > 0) { put(b, it.variety_id, k); rest -= k; }
       }
-      // Anything still left (rounding) goes in the emptiest tote.
-      if (rest) put([...bins].sort((a, b) => b.room - a.room)[0], it.variety_id, rest);
     }
   }
   return { custom, cap, totes: bins.map((b) => b.items).filter((x) => x.length), bags: bag.items };
