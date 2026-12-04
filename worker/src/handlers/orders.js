@@ -100,7 +100,7 @@ export async function listOrders(request, env, employee) {
 // GET /api/orders/:id
 export async function getOrder(request, env, employee, params) {
   const id = wholeNumber(params.id, 'Order');
-  const [order, lines, ledger, changes] = await env.DB.batch([
+  const [order, lines, ledger, changes, checks] = await env.DB.batch([
     env.DB.prepare(`SELECT * FROM orders WHERE id = ? AND deleted_at IS NULL AND ${VISIBLE}`).bind(id, employee.id),
     env.DB.prepare('SELECT * FROM order_lines WHERE order_id = ? ORDER BY id').bind(id),
     env.DB.prepare(
@@ -112,9 +112,10 @@ export async function getOrder(request, env, employee, params) {
       `SELECT c.*, e.name AS employee_name FROM change_log c LEFT JOIN employees e ON e.id = c.employee_id
         WHERE c.order_id = ? ORDER BY c.id DESC`,
     ).bind(id),
+    checkQuery(env, id),
   ]);
   if (!order.results[0]) throw new HttpError(404, 'That order was not found.');
-  return json({ order: { ...order.results[0], lines: lines.results }, ledger: ledger.results, changes: changes.results });
+  return json({ order: { ...order.results[0], lines: lines.results, checks: checks.results }, ledger: ledger.results, changes: changes.results });
 }
 
 // Last day of a pickup range: only with a first day, and not before it.
@@ -261,6 +262,8 @@ export async function updateOrder(request, env, employee, params) {
     ).bind(customer, pickup, pickupEnd, pickupNote, notes, status, nowIso(), deliveryNotes,
       deliveryChanged ? (deliveryNotes ? 1 : 0) : order.delivery_notes_unseen, token, id, version),
   ];
+  // Checked-off lines only matter while the order is being packed.
+  if (status !== 'not_packed') statements.push(env.DB.prepare(`DELETE FROM order_checks WHERE order_id = ? AND ${guard}`).bind(id, id, token));
   if (linesChanged) {
     statements.push(env.DB.prepare(`DELETE FROM order_lines WHERE order_id = ? AND ${guard}`).bind(id, id, token));
     for (const l of newLines) {
@@ -560,4 +563,32 @@ async function planBoxOpenings(env, adjustments, chosenSizes, varieties, custome
 
 function staleError() {
   return new HttpError(409, 'This order was just changed (maybe by someone else, or by a double tap). The latest version is shown now; please check it and try again if needed.');
+}
+
+const checkQuery = (env, id) =>
+  env.DB.prepare(
+    `SELECT c.variety_id, c.trees, c.checked_at, e.name AS employee_name FROM order_checks c
+       JOIN employees e ON e.id = c.employee_id WHERE c.order_id = ?`,
+  ).bind(id);
+
+// POST /api/orders/:id/checks — { variety_id, trees, checked }: check a custom tree
+// line off as packed (or undo it). Changes neither the status nor inventory.
+export async function checkLine(request, env, employee, params) {
+  requireAny(employee, 'check_packed');
+  const id = wholeNumber(params.id, 'Order');
+  const body = await readJson(request);
+  const varietyId = wholeNumber(body.variety_id, 'Variety');
+  const order = await env.DB.prepare(`SELECT * FROM orders WHERE id = ? AND deleted_at IS NULL AND ${VISIBLE}`).bind(id, employee.id).first();
+  if (!order) throw new HttpError(404, 'That order was not found.');
+  if (order.status !== 'not_packed') throw new HttpError(400, 'This order is already packed.');
+  if (body.checked) {
+    const trees = wholeNumber(body.trees, 'Trees');
+    await env.DB.prepare(
+      `INSERT INTO order_checks (order_id, variety_id, trees, employee_id, checked_at) VALUES (?, ?, ?, ?, ?)
+       ON CONFLICT (order_id, variety_id) DO UPDATE SET trees = excluded.trees, employee_id = excluded.employee_id, checked_at = excluded.checked_at`,
+    ).bind(id, varietyId, trees, employee.id, nowIso()).run();
+  } else {
+    await env.DB.prepare('DELETE FROM order_checks WHERE order_id = ? AND variety_id = ?').bind(id, varietyId).run();
+  }
+  return json({ checks: (await checkQuery(env, id).all()).results });
 }

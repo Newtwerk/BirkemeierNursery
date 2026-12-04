@@ -790,3 +790,28 @@ test('Order history lists created, edited, shared, packed and delivered only', a
   assert.deepEqual(mine.sort(), ['order_created', 'order_shared']);
   assert.ok(!rows.some((r) => ['order_tote_return', 'order_tote_seen', 'order_notes_seen'].includes(r.action)));
 });
+
+test('Custom tree lines can be checked off as packed without changing the order', async () => {
+  const boot = await (await fetch(`${BASE}/api/bootstrap`)).json();
+  assert.equal(boot.employees.find((e) => e.name === 'Loren').check_packed, 1);
+  assert.equal(boot.employees.find((e) => e.name === 'Nancy').check_packed, 0);
+  const o = await call('Nancy', 'POST', '/api/orders', { request_id: rid(), customer_name: 'CheckFarm', lines: [{ kind: 'tote', variety_id: 1, trees: 120 }, { kind: 'tote', variety_id: 2, trees: 80 }] });
+  const id = o.body.id;
+  assert.equal((await call('Nancy', 'POST', `/api/orders/${id}/checks`, { variety_id: 1, trees: 120, checked: true })).status, 403);
+  const r = await call('Loren', 'POST', `/api/orders/${id}/checks`, { variety_id: 1, trees: 120, checked: true });
+  assert.equal(r.status, 200);
+  assert.equal(r.body.checks.length, 1);
+  assert.equal(r.body.checks[0].employee_name, 'Loren');
+  let got = (await call('Loren', 'GET', `/api/orders/${id}`)).body.order;
+  assert.equal(got.status, 'not_packed');
+  assert.deepEqual(got.checks.map((c) => [c.variety_id, c.trees]), [[1, 120]]);
+  // Unchecking removes it; marking Packed clears the checks.
+  await call('Loren', 'POST', `/api/orders/${id}/checks`, { variety_id: 1, checked: false });
+  assert.equal((await call('Loren', 'GET', `/api/orders/${id}`)).body.order.checks.length, 0);
+  await call('Loren', 'POST', `/api/orders/${id}/checks`, { variety_id: 2, trees: 80, checked: true });
+  got = (await call('Loren', 'GET', `/api/orders/${id}`)).body.order;
+  assert.equal((await call('Loren', 'PUT', `/api/orders/${id}`, { version: got.version, status: 'packed' })).status, 200);
+  got = (await call('Loren', 'GET', `/api/orders/${id}`)).body.order;
+  assert.equal(got.checks.length, 0);
+  assert.equal((await call('Loren', 'POST', `/api/orders/${id}/checks`, { variety_id: 2, trees: 80, checked: true })).status, 400);
+});

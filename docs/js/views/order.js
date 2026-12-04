@@ -1,12 +1,12 @@
 // One customer order: create, edit, change status, see its history.
-import { api } from '../api.js?v=d3eb9496a74b';
-import { session } from '../session.js?v=d3eb9496a74b';
-import { h, fill, fmt, chip, dot, toast, openDialog, field, formatPickup, varietySelect, newRequestId, formatWhen, signed, boxesOf, noTimes, openedBoxQuestion } from '../ui.js?v=d3eb9496a74b';
-import { STATUS, statusBadge, draftBadge, toteLine, packingBreakdown, splitBoxSize, varietyTotals } from '../orders-common.js?v=d3eb9496a74b';
-import { go, render } from '../app.js?v=d3eb9496a74b';
-import { boxState } from './inventory.js?v=d3eb9496a74b';
-import { printTag } from '../box-tag.js?v=d3eb9496a74b';
-import { planBoxes, planText, fillBoxes, fitBoxes } from '../box-plan.js?v=d3eb9496a74b';
+import { api } from '../api.js?v=14e880cc3b23';
+import { session } from '../session.js?v=14e880cc3b23';
+import { h, fill, fmt, chip, dot, toast, openDialog, field, formatPickup, varietySelect, newRequestId, formatWhen, signed, boxesOf, noTimes, openedBoxQuestion } from '../ui.js?v=14e880cc3b23';
+import { STATUS, statusBadge, draftBadge, toteLine, packingBreakdown, splitBoxSize, varietyTotals } from '../orders-common.js?v=14e880cc3b23';
+import { go, render } from '../app.js?v=14e880cc3b23';
+import { boxState } from './inventory.js?v=14e880cc3b23';
+import { printTag } from '../box-tag.js?v=14e880cc3b23';
+import { planBoxes, planText, fillBoxes, fitBoxes } from '../box-plan.js?v=14e880cc3b23';
 
 const isOut = (kind, status) => (kind === 'tote' ? status !== 'not_packed' : status === 'delivered');
 
@@ -54,13 +54,13 @@ function statusEffect(lines, from, to) {
   for (const kind of ['tote', 'bank']) {
     const items = lines.filter((l) => l.kind === kind);
     if (!items.length) continue;
-    const trees = items.reduce((s, l) => s + l.trees, 0);
-    const what = kind === 'tote' ? 'custom box trees' : 'bank box trees';
+    // Per variety only; never one total across varieties (Tyler's rule).
+    const what = kind === 'tote' ? 'the custom box trees' : 'the bank box trees';
     const list = items
       .map((l) => (kind === 'bank' ? `${l.boxes} ${session.variety(l.variety_id)?.name} box${l.boxes === 1 ? '' : 'es'} = ${fmt(l.trees)} trees` : `${fmt(l.trees)} ${session.variety(l.variety_id)?.name} trees`))
       .join(', ');
-    if (!isOut(kind, from) && isOut(kind, to)) out.push(`Takes ${fmt(trees)} ${what} out of the yard (${list}).`);
-    else if (isOut(kind, from) && !isOut(kind, to)) out.push(`Returns ${fmt(trees)} ${what} to the yard (${list}).`);
+    if (!isOut(kind, from) && isOut(kind, to)) out.push(`Takes ${what} out of the yard (${list}).`);
+    else if (isOut(kind, from) && !isOut(kind, to)) out.push(`Returns ${what} to the yard (${list}).`);
     else if (kind === 'bank' && !isOut(kind, to)) out.push(`Bank boxes (${list}) stay in yard inventory until the order is Delivered.`);
   }
   return out.length ? out : ['No change to yard inventory.'];
@@ -156,6 +156,42 @@ export async function orderView(idParam, { scan = false } = {}) {
     const v = session.variety(l.variety_id);
     return h('button', { type: 'button', class: 'line-compact', style: tint(v), onclick: () => { openLines.add(l); draw(); } },
       dot(v), h('span', { class: 'lc-name' }, v?.name || 'Pick a variety'), h('span', { class: 'lc-amt' }, text), h('span', { class: 'lc-edit' }, 'Edit'));
+  }
+  // Checking custom tree lines off as they're packed (people with "Check off packed"
+  // in Settings), for orders packed a bit at a time. A check counts only while the line
+  // still has the same number of trees. It never changes the status or inventory; once
+  // every line is checked, the site offers to mark the order Packed.
+  const savedTote = (vid) => (order?.lines || []).filter((l) => l.kind === 'tote' && l.variety_id === vid).reduce((n, l) => n + l.trees, 0);
+  const checkOf = (vid) => (order?.checks || []).find((c) => c.variety_id === vid && c.trees === savedTote(vid));
+  const canCheck = () => !!order && !isNew && order.status === 'not_packed' && !order.draft_by && session.can('check_packed') && !isFlexible();
+  const allChecked = () => {
+    const vids = [...new Set(order.lines.filter((l) => l.kind === 'tote').map((l) => l.variety_id))];
+    return vids.length > 0 && vids.every((vid) => checkOf(vid));
+  };
+  function checkWrap(t, row) {
+    if (!canCheck() || !t.variety_id || Number(t.trees) !== savedTote(t.variety_id)) return row;
+    const done = checkOf(t.variety_id);
+    const box = h('button', {
+      type: 'button', class: 'pack-check' + (done ? ' on' : ''), 'aria-pressed': done ? 'true' : 'false',
+      'aria-label': done ? 'Packed. Tap to uncheck' : 'Tap when packed',
+      onclick: async () => {
+        box.disabled = true;
+        try {
+          const res = await api.checkLine(order.id, { variety_id: t.variety_id, trees: savedTote(t.variety_id), checked: !done });
+          order.checks = res.checks;
+          draw();
+          if (!done && allChecked()) {
+            if (dirty) toast('Every variety is checked off. Tap Enter change, then mark the order Packed.');
+            else changeStatus('packed');
+          }
+        } catch (err) {
+          toast(err.message, 'error');
+          box.disabled = false;
+        }
+      },
+    }, done ? '✓' : '');
+    return h('div', { class: 'line-checkable' + (done ? ' checked' : '') }, box,
+      h('div', { class: 'lc-wrap' }, row, done && h('div', { class: 'muted small check-by' }, `Packed${done.employee_name ? ` (${done.employee_name})` : ''}`)));
   }
   const doneBtn = (l) => h('button', { class: 'btn small', title: 'Close', onclick: () => { openLines.delete(l); draw(); } }, 'Done');
   const formLines = () => isFlexible() ? planLines(form.trees) : [
@@ -447,7 +483,7 @@ export async function orderView(idParam, { scan = false } = {}) {
   }
 
   function toteRow(t, i) {
-    if (!isOpen(t, t.trees)) return compactRow(t, `${fmt(Number(t.trees))} trees`);
+    if (!isOpen(t, t.trees)) return checkWrap(t, compactRow(t, `${fmt(Number(t.trees))} trees`));
     const swatch = dot(session.variety(t.variety_id));
     return h(
       'div',
@@ -563,6 +599,7 @@ export async function orderView(idParam, { scan = false } = {}) {
           h('p', { class: 'muted small' }, 'The bank boxes were locked in when the box tag was printed. To let the site pick them again, move the order back to Not Printed.'),
         h('h3', {}, 'Custom trees'),
         h('p', { class: 'muted small' }, 'Tap a line to change it. Custom trees leave yard inventory when the order is marked Packed.'),
+        canCheck() && h('p', { class: 'muted small' }, 'Tap the box beside a variety once it is packed.'),
         form.totes.map(toteRow),
         h('button', { class: 'btn small', onclick: () => { form.totes.push({ variety_id: null, trees: '' }); draw(); } }, '+ Add another variety'),
 

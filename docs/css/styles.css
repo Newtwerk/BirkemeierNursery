@@ -541,3 +541,12 @@ body { overflow-x: clip; }
 .btn.co-mark:disabled { opacity: 0.5; }
 .co-hint { font-size: 0.82rem; color: var(--muted); margin: 6px 0 14px; }
 .co-card + .co-card { margin-top: -6px; }
+
+/* Checking custom tree lines off as packed */
+.line-checkable { display: flex; align-items: flex-start; gap: 8px; margin: 0 0 6px; }
+.line-checkable .lc-wrap { flex: 1; min-width: 0; }
+.line-checkable .line-compact { margin: 0; }
+.pack-check { flex: none; width: 44px; height: 44px; border: 2px solid #8a877d; border-radius: 8px; background: #fff; font-size: 1.5rem; font-weight: 800; line-height: 1; color: #fff; cursor: pointer; padding: 0; }
+.pack-check.on { background: #2e7d32; border-color: #2e7d32; }
+.line-checkable.checked .line-compact { opacity: 0.7; }
+.check-by { margin: 2px 0 0 4px; }
