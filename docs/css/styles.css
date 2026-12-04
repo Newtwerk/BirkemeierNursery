@@ -550,3 +550,6 @@ body { overflow-x: clip; }
 .pack-check.on { background: #2e7d32; border-color: #2e7d32; }
 .line-checkable.checked .line-compact { opacity: 0.7; }
 .check-by { margin: 2px 0 0 4px; }
+.pack-check.part { border-color: #c98a00; background: repeating-linear-gradient(135deg, #fff3cd 0 6px, #fff 6px 12px); }
+.check-by.part { color: #8a5a00; font-weight: 700; }
+.check-by .link-btn { min-height: 32px; font-size: 0.85rem; }

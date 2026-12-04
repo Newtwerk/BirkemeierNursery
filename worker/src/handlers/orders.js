@@ -567,12 +567,12 @@ function staleError() {
 
 const checkQuery = (env, id) =>
   env.DB.prepare(
-    `SELECT c.variety_id, c.trees, c.checked_at, e.name AS employee_name FROM order_checks c
+    `SELECT c.variety_id, c.trees, c.packed, c.checked_at, e.name AS employee_name FROM order_checks c
        JOIN employees e ON e.id = c.employee_id WHERE c.order_id = ?`,
   ).bind(id);
 
-// POST /api/orders/:id/checks — { variety_id, trees, checked }: check a custom tree
-// line off as packed (or undo it). Changes neither the status nor inventory.
+// POST /api/orders/:id/checks — { variety_id, trees, checked, packed? }: check a custom
+// tree line off as packed, or part of it (packed = trees so far), or undo it. Changes neither the status nor inventory.
 export async function checkLine(request, env, employee, params) {
   requireAny(employee, 'check_packed');
   const id = wholeNumber(params.id, 'Order');
@@ -583,10 +583,13 @@ export async function checkLine(request, env, employee, params) {
   if (order.status !== 'not_packed') throw new HttpError(400, 'This order is already packed.');
   if (body.checked) {
     const trees = wholeNumber(body.trees, 'Trees');
+    // packed: how many of them are packed so far (left out = all of them).
+    let packed = body.packed == null || body.packed === '' ? null : wholeNumber(body.packed, 'Trees packed', { min: 1, max: 1_000_000 });
+    if (packed != null && packed >= trees) packed = null;
     await env.DB.prepare(
-      `INSERT INTO order_checks (order_id, variety_id, trees, employee_id, checked_at) VALUES (?, ?, ?, ?, ?)
-       ON CONFLICT (order_id, variety_id) DO UPDATE SET trees = excluded.trees, employee_id = excluded.employee_id, checked_at = excluded.checked_at`,
-    ).bind(id, varietyId, trees, employee.id, nowIso()).run();
+      `INSERT INTO order_checks (order_id, variety_id, trees, packed, employee_id, checked_at) VALUES (?, ?, ?, ?, ?, ?)
+       ON CONFLICT (order_id, variety_id) DO UPDATE SET trees = excluded.trees, packed = excluded.packed, employee_id = excluded.employee_id, checked_at = excluded.checked_at`,
+    ).bind(id, varietyId, trees, packed, employee.id, nowIso()).run();
   } else {
     await env.DB.prepare('DELETE FROM order_checks WHERE order_id = ? AND variety_id = ?').bind(id, varietyId).run();
   }

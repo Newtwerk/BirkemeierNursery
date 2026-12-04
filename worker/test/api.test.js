@@ -838,3 +838,16 @@ test('Removing more loose trees than the opened box has opens the bank box size 
   // A small removal needs no box and no question.
   assert.equal((await call('Tyler', 'POST', '/api/inventory/box-choices', { variety_id: vid, trees: 100 })).body.choices.length, 0);
 });
+
+test('Part of a variety can be checked off as packed', async () => {
+  const o = await call('Nancy', 'POST', '/api/orders', { request_id: rid(), customer_name: 'PartFarm', lines: [{ kind: 'tote', variety_id: 1, trees: 200 }] });
+  const id = o.body.id;
+  let r = await call('Loren', 'POST', `/api/orders/${id}/checks`, { variety_id: 1, trees: 200, checked: true, packed: 60 });
+  assert.equal(r.status, 200);
+  assert.deepEqual(r.body.checks.map((c) => [c.trees, c.packed]), [[200, 60]]);
+  r = await call('Loren', 'POST', `/api/orders/${id}/checks`, { variety_id: 1, trees: 200, checked: true, packed: 200 });
+  assert.equal(r.body.checks[0].packed, null);
+  r = await call('Loren', 'POST', `/api/orders/${id}/checks`, { variety_id: 1, trees: 200, checked: true });
+  assert.equal(r.body.checks[0].packed, null);
+  assert.equal((await call('Loren', 'GET', `/api/orders/${id}`)).body.order.status, 'not_packed');
+});
