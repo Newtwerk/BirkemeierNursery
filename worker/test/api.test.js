@@ -853,3 +853,14 @@ test('Part of a variety can be checked off as packed', async () => {
   assert.equal(r.body.checks[0].packed, null);
   assert.equal((await call('Loren', 'GET', `/api/orders/${id}`)).body.order.status, 'not_packed');
 });
+
+test('Daily view counts customer orders marked Packed that day', async () => {
+  const daily = async () => (await call('Loren', 'GET', '/api/packing/daily?offset=0')).body.packed_orders;
+  const today = new Date().toISOString().slice(0, 10);
+  const count = async () => (await daily()).find((d) => d.day === today)?.orders || 0;
+  const before = await count();
+  const o = await call('Nancy', 'POST', '/api/orders', { request_id: rid(), customer_name: 'CountFarm', lines: [{ kind: 'tote', variety_id: 1, trees: 10 }] });
+  const got = (await call('Loren', 'GET', `/api/orders/${o.body.id}`)).body.order;
+  await call('Loren', 'PUT', `/api/orders/${o.body.id}`, { version: got.version, status: 'packed' });
+  assert.equal(await count(), before + 1);
+});

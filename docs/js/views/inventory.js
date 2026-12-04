@@ -1,9 +1,9 @@
 // Inventory: what is physically in the yard right now, by variety.
-import { api } from '../api.js?v=349caa8ffad1';
-import { session } from '../session.js?v=349caa8ffad1';
-import { h, fmt, chip, toast, openDialog, field, newRequestId, textOn, boxesOf, formatWhen, openedBoxQuestion } from '../ui.js?v=349caa8ffad1';
-import { buildXlsx } from '../xlsx.js?v=349caa8ffad1';
-import { refresh, render } from '../app.js?v=349caa8ffad1';
+import { api } from '../api.js?v=6bfc8cec255b';
+import { session } from '../session.js?v=6bfc8cec255b';
+import { h, fmt, chip, toast, openDialog, field, newRequestId, textOn, boxesOf, formatWhen, openedBoxQuestion } from '../ui.js?v=6bfc8cec255b';
+import { buildXlsx } from '../xlsx.js?v=6bfc8cec255b';
+import { refresh, render } from '../app.js?v=6bfc8cec255b';
 
 const VIEW_KEY = 'nursery.inventoryView';
 
@@ -151,6 +151,11 @@ async function dailyView() {
             chip(session.variety(e.variety_id)), ' ',
             e.boxes ? `${boxesOf(e.boxes, e.box_size)} = ${fmt(e.trees)} trees` : `${fmt(e.trees)} trees (custom)`,
             e.corrects_id && h('small', { class: 'muted' }, ' (fixed)'))))),
+    // How many customer orders were marked Packed that day (count only).
+    (() => {
+      const n = (data.packed_orders || []).find((d) => d.day === dailyDay)?.orders || 0;
+      return h('p', { class: 'small orders-packed-line' }, `Customer orders packed ${dailyDay === localDay() ? 'today' : 'this day'}: `, h('strong', {}, fmt(n)));
+    })(),
     h('h2', { class: 'daily-h' }, 'Recent days'),
     byDay.size
       ? h('table', { class: 'box-table check-table daily-days' },

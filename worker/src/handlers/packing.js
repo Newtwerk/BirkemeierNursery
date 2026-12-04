@@ -156,7 +156,17 @@ export async function daily(request, env) {
         .all()
     ).results;
   }
-  return json({ days: days.results, sizes: sizes.results, entries });
+  // Customer orders marked Packed each day (a count only), from the order history.
+  const packedOrders = await env.DB.prepare(
+    `SELECT date(c.created_at, ?) AS day, COUNT(DISTINCT c.order_id) AS orders
+       FROM change_log c JOIN orders o ON o.id = c.order_id
+      WHERE c.action = 'order_status' AND c.description LIKE '% to Packed' AND o.deleted_at IS NULL
+        AND c.created_at >= strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-400 days')
+      GROUP BY day`,
+  )
+    .bind(shift)
+    .all();
+  return json({ days: days.results, sizes: sizes.results, entries, packed_orders: packedOrders.results });
 }
 
 // POST /api/packing/:id/correct — replaces an entry with corrected values.

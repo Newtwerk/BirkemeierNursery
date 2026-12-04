@@ -555,3 +555,4 @@ body { overflow-x: clip; }
 .check-by.part { color: #8a5a00; font-weight: 700; }
 .check-by .link-btn { min-height: 32px; font-size: 0.85rem; }
 .ol-badges { display: inline-flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px; }
+.orders-packed-line { margin: 14px 0 -4px; color: var(--muted); }
