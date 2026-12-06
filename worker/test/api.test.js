@@ -888,3 +888,18 @@ test('Packing from the custom orders list checks the variety off for any packer'
   assert.equal(r.status, 200);
   assert.equal(r.body.checks[0].packed, null);
 });
+
+test('Customer notified order ready can be checked and unchecked', async () => {
+  const o = await call('Nancy', 'POST', '/api/orders', { request_id: rid(), customer_name: 'NotifyFarm', lines: [{ kind: 'tote', variety_id: 1, trees: 30 }] });
+  const before = (await call('Tyler', 'GET', `/api/orders/${o.body.id}`)).body.order;
+  let r = await call('Tyler', 'POST', `/api/orders/${o.body.id}/notified`, { notified: true });
+  assert.equal(r.status, 200);
+  assert.ok(r.body.customer_notified_at);
+  assert.equal(r.body.customer_notified_name, 'Tyler');
+  const after = (await call('Tyler', 'GET', `/api/orders/${o.body.id}`)).body.order;
+  assert.equal(after.version, before.version);
+  assert.equal(after.status, 'not_packed');
+  assert.equal(after.customer_notified_name, 'Tyler');
+  r = await call('Tyler', 'POST', `/api/orders/${o.body.id}/notified`, { notified: false });
+  assert.equal(r.body.customer_notified_at, null);
+});

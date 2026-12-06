@@ -564,3 +564,6 @@ body { overflow-x: clip; }
 .co-prog-list li.full b { color: #2e7d32; }
 .co-prog-list li.part b { color: #8a5a00; }
 .co-pack.done { background: #e8f3e9; color: #2e7d32; border: 2px solid #2e7d32; }
+.notified-toggle { margin-top: 12px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: #fff; }
+.notified-toggle.on { border-color: #2e7d32; background: #e8f3e9; }
+.notified-tag { color: #2e7d32; font-weight: 700; }

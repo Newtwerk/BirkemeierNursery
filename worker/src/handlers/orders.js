@@ -106,7 +106,8 @@ export async function getOrder(request, env, employee, params) {
   const id = wholeNumber(params.id, 'Order');
   const [order, lines, ledger, changes, checks] = await env.DB.batch([
     env.DB.prepare(
-      `SELECT o.*, d.name AS draft_by_name FROM orders o LEFT JOIN employees d ON d.id = o.draft_by
+      `SELECT o.*, d.name AS draft_by_name, n.name AS customer_notified_name FROM orders o LEFT JOIN employees d ON d.id = o.draft_by
+        LEFT JOIN employees n ON n.id = o.customer_notified_by
         WHERE o.id = ? AND o.deleted_at IS NULL AND ${VIEWABLE.replace(/draft_by/g, 'o.draft_by')}`,
     ).bind(id, employee.id, seesDrafts(employee)),
     env.DB.prepare('SELECT * FROM order_lines WHERE order_id = ? ORDER BY id').bind(id),
@@ -604,4 +605,24 @@ export async function checkLine(request, env, employee, params) {
     await env.DB.prepare('DELETE FROM order_checks WHERE order_id = ? AND variety_id = ?').bind(id, varietyId).run();
   }
   return json({ checks: (await checkQuery(env, id).all()).results });
+}
+
+// POST /api/orders/:id/notified — { notified: true|false }: the "Customer notified order
+// ready" checkbox. Doesn't change the status, inventory or the order's version.
+export async function customerNotified(request, env, employee, params) {
+  requireAny(employee, 'can_manage_orders');
+  const id = wholeNumber(params.id, 'Order');
+  const body = await readJson(request).catch(() => ({}));
+  const order = await env.DB.prepare(`SELECT * FROM orders WHERE id = ? AND deleted_at IS NULL AND ${VISIBLE}`).bind(id, employee.id).first();
+  if (!order) throw new HttpError(404, 'That order was not found.');
+  const on = !!body.notified;
+  if (on !== !!order.customer_notified_at) {
+    await env.DB.batch([
+      env.DB.prepare('UPDATE orders SET customer_notified_at = ?, customer_notified_by = ? WHERE id = ?').bind(on ? nowIso() : null, on ? employee.id : null, id),
+      env.DB.prepare(`INSERT INTO change_log (employee_id, action, description, order_id) VALUES (?, 'order_notified', ?, ?)`)
+        .bind(employee.id, on ? `Customer notified order ready (${order.customer_name})` : `Customer notified unchecked (${order.customer_name})`, id),
+    ]);
+  }
+  const row = await env.DB.prepare('SELECT o.customer_notified_at, e.name AS customer_notified_name FROM orders o LEFT JOIN employees e ON e.id = o.customer_notified_by WHERE o.id = ?').bind(id).first();
+  return json({ ok: true, ...row });
 }

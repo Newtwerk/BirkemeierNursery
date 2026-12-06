@@ -1,10 +1,10 @@
 // Customer Orders: the list.
-import { api } from '../api.js?v=f1277424e025';
-import { session } from '../session.js?v=f1277424e025';
-import { h, formatDate, formatPickup, toast } from '../ui.js?v=f1277424e025';
-import { matchScore } from '../fuzzy.js?v=f1277424e025';
-import { render } from '../app.js?v=f1277424e025';
-import { statusBadge, draftBadge, othersDraftBadge, notPrintedBadge, isOthersDraft, varietyTotals, toteLine, pickupBanner } from '../orders-common.js?v=f1277424e025';
+import { api } from '../api.js?v=053966dc0024';
+import { session } from '../session.js?v=053966dc0024';
+import { h, formatDate, formatPickup, toast } from '../ui.js?v=053966dc0024';
+import { matchScore } from '../fuzzy.js?v=053966dc0024';
+import { render } from '../app.js?v=053966dc0024';
+import { statusBadge, draftBadge, othersDraftBadge, notPrintedBadge, isOthersDraft, varietyTotals, toteLine, pickupBanner } from '../orders-common.js?v=053966dc0024';
 
 // "Not Printed" / "Printed": not packed yet, by whether the box tag was printed (set on the order).
 const FILTERS = [
@@ -142,7 +142,7 @@ export async function ordersView(params) {
                 'a',
                 { href: `#/orders/${o.id}` },
                 h('div', { class: 'ol-top' }, h('strong', {}, o.customer_name), o.delivery_notes_unseen ? h('span', { class: 'badge st-alert' }, 'New delivery note') : '', o.draft_by ? (isOthersDraft(o) ? othersDraftBadge(o) : draftBadge()) : h('span', { class: 'ol-badges' }, o.status === 'not_packed' && !o.tag_printed_at && notPrintedBadge(), statusBadge(o.status))),
-                h('div', { class: 'ol-date muted' }, o.pickup_date ? `Pickup ${formatPickup(o)}` : 'No pickup date', ` · #${o.id}`),
+                h('div', { class: 'ol-date muted' }, o.pickup_date ? `Pickup ${formatPickup(o)}` : 'No pickup date', ` · #${o.id}`, o.customer_notified_at && o.status !== 'delivered' && h('span', { class: 'notified-tag' }, ' · ✓ Customer notified')),
                 o.pickup_note && h('div', { class: 'small' }, `Pickup note: ${o.pickup_note}`),
                 varietyTotals(o.lines),
                 o.delivery_notes && h('div', { class: 'small' + (o.delivery_notes_unseen ? ' red-flag' : '') }, `Delivery notes: ${o.delivery_notes}`),

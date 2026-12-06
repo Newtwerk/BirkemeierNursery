@@ -1,12 +1,12 @@
 // One customer order: create, edit, change status, see its history.
-import { api } from '../api.js?v=f1277424e025';
-import { session } from '../session.js?v=f1277424e025';
-import { h, fill, fmt, chip, dot, toast, openDialog, field, formatPickup, varietySelect, newRequestId, formatWhen, signed, boxesOf, noTimes, openedBoxQuestion } from '../ui.js?v=f1277424e025';
-import { STATUS, statusBadge, draftBadge, othersDraftBadge, isOthersDraft, toteLine, packingBreakdown, splitBoxSize, varietyTotals } from '../orders-common.js?v=f1277424e025';
-import { go, render } from '../app.js?v=f1277424e025';
-import { boxState } from './inventory.js?v=f1277424e025';
-import { printTag } from '../box-tag.js?v=f1277424e025';
-import { planBoxes, planText, fillBoxes, fitBoxes } from '../box-plan.js?v=f1277424e025';
+import { api } from '../api.js?v=053966dc0024';
+import { session } from '../session.js?v=053966dc0024';
+import { h, fill, fmt, chip, dot, toast, openDialog, field, formatPickup, varietySelect, newRequestId, formatWhen, signed, boxesOf, noTimes, openedBoxQuestion } from '../ui.js?v=053966dc0024';
+import { STATUS, statusBadge, draftBadge, othersDraftBadge, isOthersDraft, toteLine, packingBreakdown, splitBoxSize, varietyTotals } from '../orders-common.js?v=053966dc0024';
+import { go, render } from '../app.js?v=053966dc0024';
+import { boxState } from './inventory.js?v=053966dc0024';
+import { printTag } from '../box-tag.js?v=053966dc0024';
+import { planBoxes, planText, fillBoxes, fitBoxes } from '../box-plan.js?v=053966dc0024';
 
 const isOut = (kind, status) => (kind === 'tote' ? status !== 'not_packed' : status === 'delivered');
 
@@ -862,8 +862,37 @@ export async function orderView(idParam, { scan = false } = {}) {
             }, s.label),
           ),
         ),
+      canEdit && notifiedToggle(),
       canEdit && h('p', { class: 'muted small', id: 'status-note' }),
     );
+  }
+
+  // "Customer notified order ready" (Tyler): a check box kept with the order. It
+  // doesn't change the status or inventory.
+  function notifiedToggle() {
+    const box = h('input', { type: 'checkbox', checked: !!order.customer_notified_at });
+    const who = h('span', { class: 'muted small' });
+    const showWho = () => {
+      who.textContent = order.customer_notified_at
+        ? ` (${[order.customer_notified_name, formatWhen(order.customer_notified_at)].filter(Boolean).join(', ')})` : '';
+    };
+    showWho();
+    box.onchange = async () => {
+      box.disabled = true;
+      try {
+        const res = await api.customerNotified(order.id, box.checked);
+        order.customer_notified_at = res.customer_notified_at;
+        order.customer_notified_name = res.customer_notified_name;
+        showWho();
+        toast(box.checked ? 'Marked: customer notified' : 'Unchecked: customer notified');
+      } catch (err) {
+        box.checked = !box.checked;
+        toast(err.message, 'error');
+      } finally {
+        box.disabled = false;
+      }
+    };
+    return h('label', { class: 'check-line notified-toggle' + (order.customer_notified_at ? ' on' : '') }, box, h('span', {}, 'Customer notified order ready', who));
   }
 
   function historyPanel() {
