@@ -1,8 +1,8 @@
 // The box tag as a one-page PDF (US letter), drawn in the browser. Printing a PDF
 // from an iPhone leaves out the web address, date and page number that Safari adds
 // when it prints a web page, and a PDF always comes out as exactly one page.
-import { verseFor } from './verses.js?v=ef81bdfeecb2';
-import { qrMatrix } from './qr.js?v=ef81bdfeecb2';
+import { verseFor } from './verses.js?v=e36bdc8d4768';
+import { qrMatrix } from './qr.js?v=e36bdc8d4768';
 
 const DPI = 200;
 const PAGE_W = 8.5;

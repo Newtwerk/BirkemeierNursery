@@ -915,11 +915,15 @@ test('Recommended to print: next 5 unprinted orders for the variety Tyler or Tre
   await call('Trent', 'POST', '/api/packing', { request_id: rid(), variety_id: ids.Dorris, box_size: 500, boxes: 2 });
   // Someone without "See drafts" packing later doesn't change it.
   await call('Loren', 'POST', '/api/packing', { request_id: rid(), variety_id: ids.York, box_size: 500, boxes: 1 });
+  // Partly packed and not printed: listed first, whatever the variety.
+  await call('Trent', 'POST', `/api/orders/${made[2].body.id}/checks`, { variety_id: ids.Dorris, trees: 302, checked: true, packed: 100 });
   const r = await call('Nancy', 'GET', '/api/packing/recommended-print');
   assert.equal(r.status, 200);
+  assert.ok(r.body.started.some((o) => o.id === made[2].body.id));
+  assert.ok(!r.body.orders.some((o) => o.id === made[2].body.id));
   assert.equal(r.body.packed.variety_id, ids.Dorris);
   assert.equal(r.body.packed.employee_name, 'Trent');
   const names = r.body.orders.map((o) => o.customer_name).filter((n) => n.startsWith('RP '));
-  assert.deepEqual(names, ['RP 1', 'RP 2', 'RP 3', 'RP 4', 'RP 5'].slice(0, names.length));
+  assert.deepEqual(names, ['RP 1', 'RP 3', 'RP 4', 'RP 5', 'RP 6'].slice(0, names.length));
   assert.ok(r.body.orders.length <= 5 && r.body.orders.every((o) => !o.printed));
 });

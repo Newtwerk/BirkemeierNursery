@@ -257,9 +257,10 @@ export async function customOrders(request, env, employee) {
   return json({ orders: await customOrderList(env, varietyId) });
 }
 
-// "Recommended to print" on the Notes tab (Nancy, Tyler 2026-12-07): the variety of the
-// latest full bank boxes packed by Tyler or Trent (people with "See drafts"), and the
-// first 5 orders not printed yet from that variety's Pack Trees custom orders list.
+// "Recommended to print" on the Notes tab (Nancy, Tyler 2026-12-07): first, every order
+// not printed yet that is packed or partly packed; then the variety of the latest full
+// bank boxes packed by Tyler or Trent (people with "See drafts"), and the first 5 orders
+// not printed yet from that variety's Pack Trees custom orders list.
 // GET /api/packing/recommended-print
 export async function recommendedPrint(request, env, employee) {
   requireAny(employee, 'can_manage_orders', 'delivery_alerts', 'is_admin');
@@ -270,9 +271,48 @@ export async function recommendedPrint(request, env, employee) {
         AND p.corrects_id IS NULL AND p.superseded_by IS NULL
       ORDER BY p.id DESC LIMIT 1`,
   ).first();
-  if (!last) return json({ packed: null, orders: [] });
-  const orders = (await customOrderList(env, last.variety_id)).filter((o) => !o.printed).slice(0, 5);
-  return json({ packed: last, orders });
+  // Orders not printed yet that are already packed, or partly checked off as packed, come
+  // first every time, whatever the variety (Tyler, 2026-12-07).
+  const started = await startedUnprinted(env);
+  const startedIds = new Set(started.map((o) => o.id));
+  const orders = last
+    ? (await customOrderList(env, last.variety_id)).filter((o) => !o.printed && !startedIds.has(o.id)).slice(0, 5)
+    : [];
+  return json({ packed: last || null, started, orders });
+}
+
+async function startedUnprinted(env) {
+  const [orders, lines, checks] = await env.DB.batch([
+    env.DB.prepare(
+      `SELECT id, customer_name, pickup_date, pickup_end, pickup_note, status, draft_by IS NOT NULL AS draft FROM orders
+        WHERE deleted_at IS NULL AND tag_printed_at IS NULL AND status IN ('not_packed', 'packed')
+        ORDER BY status = 'packed' DESC, pickup_date IS NULL, pickup_date, id`,
+    ),
+    env.DB.prepare(
+      `SELECT ol.order_id, ol.kind, ol.variety_id, ol.trees FROM order_lines ol JOIN orders o ON o.id = ol.order_id
+        WHERE o.deleted_at IS NULL AND o.tag_printed_at IS NULL AND o.status IN ('not_packed', 'packed')`,
+    ),
+    env.DB.prepare('SELECT order_id, variety_id, trees, packed FROM order_checks'),
+  ]);
+  const custom = new Map(); // order -> [{ variety_id, trees }] custom trees per variety
+  const totals = new Map(); // order -> variety -> all trees of it (how unprinted orders are checked)
+  for (const l of lines.results) {
+    if (!totals.has(l.order_id)) totals.set(l.order_id, new Map());
+    const t = totals.get(l.order_id);
+    t.set(l.variety_id, (t.get(l.variety_id) || 0) + l.trees);
+    if (l.kind === 'tote') {
+      if (!custom.has(l.order_id)) custom.set(l.order_id, []);
+      const c = custom.get(l.order_id).find((x) => x.variety_id === l.variety_id);
+      if (c) c.trees += l.trees;
+      else custom.get(l.order_id).push({ variety_id: l.variety_id, trees: l.trees });
+    }
+  }
+  const checked = new Set(checks.results
+    .filter((c) => (c.packed == null || c.packed > 0) && totals.get(c.order_id)?.get(c.variety_id) === c.trees)
+    .map((c) => c.order_id));
+  return orders.results
+    .filter((o) => o.status === 'packed' || checked.has(o.id))
+    .map((o) => ({ ...o, draft: !!o.draft, custom: (custom.get(o.id) || []).sort((a, b) => b.trees - a.trees) }));
 }
 
 async function customOrderList(env, varietyId) {

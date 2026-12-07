@@ -1,10 +1,10 @@
 // Notes tab (Nancy): new delivery notes, voice notes and tote returns, then the
 // order notes and changes other people made. Opening the tab clears the banner.
-import { api } from '../api.js?v=ef81bdfeecb2';
-import { h, toast, formatWhen, noTimes, fmt, formatPickup } from '../ui.js?v=ef81bdfeecb2';
-import { render } from '../app.js?v=ef81bdfeecb2';
-import { session } from '../session.js?v=ef81bdfeecb2';
-import { voicePlayer } from './home.js?v=ef81bdfeecb2';
+import { api } from '../api.js?v=e36bdc8d4768';
+import { h, toast, formatWhen, noTimes, fmt, formatPickup } from '../ui.js?v=e36bdc8d4768';
+import { render } from '../app.js?v=e36bdc8d4768';
+import { session } from '../session.js?v=e36bdc8d4768';
+import { voicePlayer } from './home.js?v=e36bdc8d4768';
 
 export async function inboxView() {
   const [{ alerts = [], returns = [], voice = [] }, { changes }] = await Promise.all([api.deliveryAlerts(), api.inbox()]);
@@ -32,22 +32,27 @@ export async function inboxView() {
     if (!recommendBox.hidden) { recommendBox.hidden = true; return; }
     recommendBtn.disabled = true;
     try {
-      const { packed, orders } = await api.recommendedPrint();
+      const { packed, started = [], orders } = await api.recommendedPrint();
       const v = packed && session.variety(packed.variety_id);
-      recommendBox.replaceChildren(
+      const item = (o, tag) => h('li', {},
+        h('a', { href: `#/orders/${o.id}` }, h('strong', {}, o.customer_name), ` #${o.id}`),
+        tag && [' ', h('span', { class: 'badge ' + (o.status === 'packed' ? 'st-packed' : 'partial-badge') }, tag)],
+        h('div', { class: 'small' }, [o.pickup_date ? `Pickup ${formatPickup(o)}` : 'No pickup date', o.draft && 'Draft'].filter(Boolean).join(' · ')),
+        h('div', { class: 'small' }, o.custom.map((c, i) => {
+          const cv = session.variety(c.variety_id);
+          return [i ? ' · ' : '', h('span', { class: 'dot', style: { background: cv?.color_hex || '#ccc' } }), ` ${cv?.name || ''} ${fmt(c.trees)}`];
+        })));
+      recommendBox.replaceChildren(h('div', {},
         h('h2', {}, 'Recommended to print'),
+        started.length > 0 && h('div', { class: 'recommend-started' },
+          h('p', { class: 'small muted' }, 'Already packed or partly packed, but not printed yet:'),
+          h('ul', { class: 'recommend-list' }, started.map((o) => item(o, o.status === 'packed' ? 'Packed' : 'Partially packed')))),
         packed
           ? h('p', { class: 'small muted' }, `${packed.employee_name} last packed ${packed.boxes} bank box${packed.boxes === 1 ? '' : 'es'} of ${packed.box_size} ${packed.variety_name} (${formatWhen(packed.created_at)}). These are the next ${packed.variety_name} custom orders that aren’t printed yet.`)
           : h('p', { class: 'small muted' }, 'Tyler and Trent haven’t packed any bank boxes yet.'),
         packed && (orders.length
-          ? h('ul', { class: 'recommend-list' }, orders.map((o) => h('li', {},
-              h('a', { href: `#/orders/${o.id}` }, h('strong', {}, o.customer_name), ` #${o.id}`),
-              h('div', { class: 'small' }, [o.pickup_date ? `Pickup ${formatPickup(o)}` : 'No pickup date', o.draft && 'Draft'].filter(Boolean).join(' · ')),
-              h('div', { class: 'small' }, o.custom.map((c, i) => {
-                const cv = session.variety(c.variety_id);
-                return [i ? ' · ' : '', h('span', { class: 'dot', style: { background: cv?.color_hex || '#ccc' } }), ` ${cv?.name || ''} ${fmt(c.trees)}`];
-              })))))
-          : h('p', {}, `No ${v?.name || packed.variety_name} custom orders are waiting to be printed.`)));
+          ? h('ul', { class: 'recommend-list' }, orders.map((o) => item(o)))
+          : h('p', {}, `No other ${v?.name || packed.variety_name} custom orders are waiting to be printed.`))));
       recommendBox.hidden = false;
     } catch (err) {
       toast(err.message, 'error');

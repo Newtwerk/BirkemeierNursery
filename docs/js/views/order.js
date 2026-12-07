@@ -1,12 +1,12 @@
 // One customer order: create, edit, change status, see its history.
-import { api } from '../api.js?v=ef81bdfeecb2';
-import { session } from '../session.js?v=ef81bdfeecb2';
-import { h, fill, fmt, chip, dot, toast, openDialog, field, formatPickup, varietySelect, newRequestId, formatWhen, signed, boxesOf, noTimes, openedBoxQuestion } from '../ui.js?v=ef81bdfeecb2';
-import { STATUS, statusBadge, draftBadge, othersDraftBadge, isOthersDraft, toteLine, packingBreakdown, splitBoxSize, varietyTotals } from '../orders-common.js?v=ef81bdfeecb2';
-import { go, render } from '../app.js?v=ef81bdfeecb2';
-import { boxState } from './inventory.js?v=ef81bdfeecb2';
-import { printTag } from '../box-tag.js?v=ef81bdfeecb2';
-import { planBoxes, planText, fillBoxes, fitBoxes } from '../box-plan.js?v=ef81bdfeecb2';
+import { api } from '../api.js?v=e36bdc8d4768';
+import { session } from '../session.js?v=e36bdc8d4768';
+import { h, fill, fmt, chip, dot, toast, openDialog, field, formatPickup, varietySelect, newRequestId, formatWhen, signed, boxesOf, noTimes, openedBoxQuestion } from '../ui.js?v=e36bdc8d4768';
+import { STATUS, statusBadge, draftBadge, othersDraftBadge, isOthersDraft, toteLine, packingBreakdown, splitBoxSize, varietyTotals } from '../orders-common.js?v=e36bdc8d4768';
+import { go, render } from '../app.js?v=e36bdc8d4768';
+import { boxState } from './inventory.js?v=e36bdc8d4768';
+import { printTag } from '../box-tag.js?v=e36bdc8d4768';
+import { planBoxes, planText, fillBoxes, fitBoxes } from '../box-plan.js?v=e36bdc8d4768';
 
 const isOut = (kind, status) => (kind === 'tote' ? status !== 'not_packed' : status === 'delivered');
 
