@@ -1,6 +1,6 @@
 // Shared order wording, used by the order list and the order screen.
-import { session } from './session.js?v=ebcd080e9577';
-import { h, fmt, dot } from './ui.js?v=ebcd080e9577';
+import { session } from './session.js?v=ef81bdfeecb2';
+import { h, fmt, dot } from './ui.js?v=ef81bdfeecb2';
 
 export const STATUS = {
   not_packed: { label: 'Not Packed', cls: 'st-not' },
@@ -211,4 +211,24 @@ export function pickupBanner(orders) {
     ? `${nToday} unpacked order${s(nToday)} to pick up today, ${nTomorrow} tomorrow`
     : nToday ? `${nToday} unpacked order${s(nToday)} to pick up today` : `${nTomorrow} unpacked order${s(nTomorrow)} to pick up tomorrow`;
   return h('a', { class: 'pickup-banner', href: '#/orders?show=all&sort=pickup' }, `⚠ ${text}`);
+}
+
+// Some of a not-packed order is checked off as packed (all or part of a variety), the
+// same check-offs the order page counts: the custom tote amount on printed orders, the
+// variety's whole amount on orders not printed yet.
+export function partlyPacked(o) {
+  if (o.status !== 'not_packed' || !o.checks?.length) return false;
+  const target = (vid) => (o.lines || [])
+    .filter((l) => l.variety_id === vid && (!o.tag_printed_at || l.kind === 'tote'))
+    .reduce((s, l) => s + (Number(l.trees) || 0), 0);
+  return o.checks.some((c) => c.trees === target(c.variety_id) && (c.packed == null || c.packed > 0));
+}
+
+// How far along an order is, for "Progress" order on Customer Orders: not printed,
+// printed, partially packed, packed (customer not told yet), packed and told, delivered.
+export function progressStage(o) {
+  if (o.status === 'delivered') return 5;
+  if (o.status === 'packed') return o.customer_notified_at ? 4 : 3;
+  if (partlyPacked(o)) return 2;
+  return o.tag_printed_at ? 1 : 0;
 }

@@ -1,17 +1,20 @@
 // Customer Orders: the list.
-import { api } from '../api.js?v=ebcd080e9577';
-import { session } from '../session.js?v=ebcd080e9577';
-import { h, formatDate, formatPickup, toast } from '../ui.js?v=ebcd080e9577';
-import { matchScore } from '../fuzzy.js?v=ebcd080e9577';
-import { render } from '../app.js?v=ebcd080e9577';
-import { statusBadge, draftBadge, othersDraftBadge, notPrintedBadge, isOthersDraft, varietyTotals, toteLine, pickupBanner } from '../orders-common.js?v=ebcd080e9577';
+import { api } from '../api.js?v=ef81bdfeecb2';
+import { session } from '../session.js?v=ef81bdfeecb2';
+import { h, formatDate, formatPickup, toast } from '../ui.js?v=ef81bdfeecb2';
+import { matchScore } from '../fuzzy.js?v=ef81bdfeecb2';
+import { render } from '../app.js?v=ef81bdfeecb2';
+import { statusBadge, draftBadge, othersDraftBadge, notPrintedBadge, isOthersDraft, varietyTotals, toteLine, pickupBanner, partlyPacked, progressStage } from '../orders-common.js?v=ef81bdfeecb2';
 
 // "Not Printed" / "Printed": not packed yet, by whether the box tag was printed (set on the order).
+// "Showing:" choices, from least done to most done (Tyler, 2026-12-07).
 const FILTERS = [
-  ['all', 'All Orders', () => true],
-  ['not_printed', 'Not Printed', (o) => o.status === 'not_packed' && !o.tag_printed_at],
+  ['all', 'All orders', () => true],
+  ['not_printed', 'Not printed', (o) => o.status === 'not_packed' && !o.tag_printed_at],
   ['printed', 'Printed', (o) => o.status === 'not_packed' && !!o.tag_printed_at],
+  ['partial', 'Partially packed', (o) => partlyPacked(o)],
   ['packed', 'Packed', (o) => o.status === 'packed'],
+  ['notify', 'Need notified', (o) => o.status === 'packed' && !o.customer_notified_at],
   ['delivered', 'Delivered', (o) => o.status === 'delivered'],
 ];
 // Only shown to someone with drafts (Nancy).
@@ -20,7 +23,7 @@ const DRAFTS = ['drafts', 'My drafts', (o) => !!o.draft_by && !isOthersDraft(o)]
 const orderSize = (o) => o.lines.reduce((sum, l) => sum + (Number(l.trees) || 0), 0);
 const byPickup = (a, b) => (a.pickup_date || '9999').localeCompare(b.pickup_date || '9999') || a.customer_name.localeCompare(b.customer_name);
 const SORTS = [
-  ['default', 'Sort', null],
+  ['default', 'Progress', (a, b) => progressStage(a) - progressStage(b)],
   ['name', 'A to Z', (a, b) => a.customer_name.localeCompare(b.customer_name, 'en', { sensitivity: 'base' })],
   ['pickup', 'Pickup date', byPickup],
   ['size', 'Biggest first', (a, b) => orderSize(b) - orderSize(a) || a.customer_name.localeCompare(b.customer_name)],
@@ -130,19 +133,13 @@ export async function ordersView(params) {
     ),
     h('div', { class: 'orders-search' }, h('div', { class: 'search-wrap' }, searchBox, suggestBox), sortBox),
     draftsToggle,
-    h(
-      'div',
-      { class: 'filters small-tabs' },
-      tabs.map(([key, label, test]) =>
-        h(
-          'a',
-          { href: link(key), class: 'pill' + (key === active[0] ? ' active' : '') + (key === 'drafts' ? ' draft-pill' : '') },
-          label,
-          (key === 'not_printed' || key === 'printed' || key === 'packed' || key === 'drafts') && h('span', { class: 'count' }, all.filter(test).length),
-          key === 'delivered' && unseenDelivered > 0 && h('span', { class: 'count alert-count', title: 'New delivery notes' }, `${unseenDelivered} new`),
-        ),
-      ),
-    ),
+    h('label', { class: 'showing' }, h('span', {}, 'Showing:'),
+      h('select', { class: 'showing-select' + (active[0] === 'drafts' ? ' draft-select' : ''), 'aria-label': 'Which orders to show', onchange: (e) => { location.hash = link(e.target.value); } },
+        tabs.map(([key, label, test]) => {
+          const n = key === 'all' ? null : all.filter(test).length;
+          const extra = key === 'delivered' ? (unseenDelivered > 0 ? ` (${unseenDelivered} new note${unseenDelivered === 1 ? '' : 's'})` : '') : n != null ? ` (${n})` : '';
+          return h('option', { value: key, selected: key === active[0] }, label + extra);
+        }))),
     active[0] === 'drafts' && drafts.length > 1 &&
       h('div', { class: 'draft-bar small' },
         h('span', {}, 'Only you can see these until you print their box tags.'),
@@ -158,7 +155,7 @@ export async function ordersView(params) {
               h(
                 'a',
                 { href: `#/orders/${o.id}` },
-                h('div', { class: 'ol-top' }, h('strong', {}, o.customer_name), o.delivery_notes_unseen ? h('span', { class: 'badge st-alert' }, 'New delivery note') : '', o.draft_by ? (isOthersDraft(o) ? othersDraftBadge(o) : draftBadge()) : h('span', { class: 'ol-badges' }, o.status === 'not_packed' && !o.tag_printed_at && notPrintedBadge(), statusBadge(o.status))),
+                h('div', { class: 'ol-top' }, h('strong', {}, o.customer_name), o.delivery_notes_unseen ? h('span', { class: 'badge st-alert' }, 'New delivery note') : '', o.draft_by ? (isOthersDraft(o) ? othersDraftBadge(o) : draftBadge()) : h('span', { class: 'ol-badges' }, o.status === 'not_packed' && !o.tag_printed_at && notPrintedBadge(), partlyPacked(o) ? h('span', { class: 'badge partial-badge' }, 'Partially packed') : statusBadge(o.status))),
                 h('div', { class: 'ol-date muted' }, o.pickup_date ? `Pickup ${formatPickup(o)}` : 'No pickup date', ` · #${o.id}`, o.customer_notified_at && o.status !== 'delivered' && h('span', { class: 'notified-tag' }, ' · ✓ Customer notified')),
                 o.pickup_note && h('div', { class: 'small' }, `Pickup note: ${o.pickup_note}`),
                 varietyTotals(o.lines),

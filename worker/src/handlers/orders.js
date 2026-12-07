@@ -82,7 +82,7 @@ const LISTED = `(status != 'not_packed' OR tag_printed_at IS NOT NULL OR ? = 1)`
 
 // GET /api/orders
 export async function listOrders(request, env, employee) {
-  const [orders, lines] = await env.DB.batch([
+  const [orders, lines, checks] = await env.DB.batch([
     env.DB.prepare(
       `SELECT o.*, d.name AS draft_by_name FROM orders o LEFT JOIN employees d ON d.id = o.draft_by
         WHERE o.deleted_at IS NULL AND ${VIEWABLE.replace(/draft_by/g, 'o.draft_by')} AND ${LISTED.replace(/(status|tag_printed_at)/g, 'o.$1')}
@@ -92,13 +92,20 @@ export async function listOrders(request, env, employee) {
     env.DB.prepare(
       'SELECT ol.* FROM order_lines ol JOIN orders o ON o.id = ol.order_id WHERE o.deleted_at IS NULL AND (o.draft_by IS NULL OR o.draft_by = ? OR ? = 1) ORDER BY ol.id',
     ).bind(employee.id, seesDrafts(employee)),
+    // Check-offs, so the list can show "Partially packed" (Tyler, 2026-12-07).
+    env.DB.prepare('SELECT order_id, variety_id, trees, packed FROM order_checks'),
   ]);
   const byOrder = new Map();
   for (const line of lines.results) {
     if (!byOrder.has(line.order_id)) byOrder.set(line.order_id, []);
     byOrder.get(line.order_id).push(line);
   }
-  return json({ orders: orders.results.map((o) => ({ ...o, lines: byOrder.get(o.id) || [] })) });
+  const checksBy = new Map();
+  for (const c of checks.results) {
+    if (!checksBy.has(c.order_id)) checksBy.set(c.order_id, []);
+    checksBy.get(c.order_id).push({ variety_id: c.variety_id, trees: c.trees, packed: c.packed });
+  }
+  return json({ orders: orders.results.map((o) => ({ ...o, lines: byOrder.get(o.id) || [], checks: checksBy.get(o.id) || [] })) });
 }
 
 // GET /api/orders/:id
