@@ -246,8 +246,11 @@ export async function correctEntry(request, env, employee, params) {
 
 // Orders not packed yet whose custom trees are mostly this variety (by any order,
 // including ones without a printed tag and drafts), for "Show <variety> custom
-// orders" on Pack Trees. Printed orders first, then soonest pickup.
+// orders" on Pack Trees, leaving out bags-only orders. Printed orders first, then soonest pickup.
 // GET /api/packing/custom-orders?variety_id=
+// Keep in step with BAG_ONLY_MAX in docs/js/orders-common.js.
+const BAG_ONLY_MAX = 240;
+
 export async function customOrders(request, env, employee) {
   requireAny(employee, 'can_pack');
   const varietyId = wholeNumber(new URL(request.url).searchParams.get('variety_id'), 'Variety');
@@ -286,6 +289,10 @@ export async function customOrders(request, env, employee) {
     o.custom.sort((a, b) => b.trees - a.trees);
     o.totals.sort((a, b) => b.trees - a.trees);
     if (!o.custom.length || o.custom[0].variety_id !== varietyId) continue;
+    // Bags only (240 custom trees or fewer, see BAG_ONLY_MAX in docs/js/orders-common.js):
+    // no custom tote to pack, so it is left off this list (Tyler, 2026-12-07). The total is
+    // only used for this check and never shown.
+    if (o.custom.reduce((s, c) => s + c.trees, 0) <= BAG_ONLY_MAX) continue;
     delete o.kind;
     delete o.variety_id;
     delete o.trees;

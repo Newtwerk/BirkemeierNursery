@@ -1,12 +1,12 @@
 // Pack Trees, "Show <variety> custom orders": orders not packed yet whose custom
-// trees are mostly that variety (all of them, unprinted ones and drafts too), printed
+// trees are mostly that variety and need a custom tote (not bags only; unprinted ones and drafts too), printed
 // first, soonest pickup first. Tapping one shows two buttons: pack that variety's
 // custom trees for it, and mark the order Packed.
-import { api } from '../api.js?v=26ab40743f7d';
-import { session } from '../session.js?v=26ab40743f7d';
-import { h, fmt, toast, openDialog, formatPickup, newRequestId, openedBoxQuestion, textOn } from '../ui.js?v=26ab40743f7d';
-import { statusBadge } from '../orders-common.js?v=26ab40743f7d';
-import { wantsCheer, showCheer } from '../cheer.js?v=26ab40743f7d';
+import { api } from '../api.js?v=23ad841e2aee';
+import { session } from '../session.js?v=23ad841e2aee';
+import { h, fmt, toast, openDialog, formatPickup, newRequestId, openedBoxQuestion, textOn } from '../ui.js?v=23ad841e2aee';
+import { statusBadge } from '../orders-common.js?v=23ad841e2aee';
+import { wantsCheer, showCheer } from '../cheer.js?v=23ad841e2aee';
 
 const mix = (o, key = 'custom') => h('div', { class: 'co-mix' }, o[key].map((c, i) => {
   const v = session.variety(c.variety_id);
@@ -49,7 +49,7 @@ export async function customOrdersView(varietyId, orderId) {
   if (orderId) {
     root.append(order ? details(variety, order) : h('div', {},
       h('a', { class: 'link', href: `#/pack/custom?v=${variety.id}` }, `← ${variety.name} custom orders`),
-      h('p', {}, 'This order is packed already, or its custom trees are no longer mostly ' + variety.name + '.')));
+      h('p', {}, 'This order is packed already, is bags only now, or its custom trees are no longer mostly ' + variety.name + '.')));
     return root;
   }
   const card = (o) => h('li', {}, h('a', { href: `#/pack/custom/${o.id}?v=${variety.id}` },

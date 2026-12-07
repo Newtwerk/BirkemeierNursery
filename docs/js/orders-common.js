@@ -1,6 +1,6 @@
 // Shared order wording, used by the order list and the order screen.
-import { session } from './session.js?v=26ab40743f7d';
-import { h, fmt, dot } from './ui.js?v=26ab40743f7d';
+import { session } from './session.js?v=23ad841e2aee';
+import { h, fmt, dot } from './ui.js?v=23ad841e2aee';
 
 export const STATUS = {
   not_packed: { label: 'Not Packed', cls: 'st-not' },
@@ -28,7 +28,7 @@ const isPolly = (variety) => /^polly[\s-]*o$/i.test(variety?.name?.trim() || '')
 // Bank boxes made from custom trees: 500 trees, except Wepster at 600 (Tyler's rule).
 export const splitBoxSize = (variety) => (/^wepster$/i.test(variety?.name?.trim() || '') ? 600 : 500);
 // 240 custom trees or fewer (all varieties together) go in bags, no tote.
-export const BAG_ONLY_MAX = 240;
+export const BAG_ONLY_MAX = 240; // also in worker/src/handlers/packing.js
 // When the custom trees overfill whole totes by this many or fewer, the extra goes in
 // bags; more than this and the trees are split over one more tote instead.
 export const BAG_EXTRA_MAX = 75;

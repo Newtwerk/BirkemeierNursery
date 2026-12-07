@@ -744,11 +744,13 @@ test('Packing the same variety within 2 minutes joins one group', async () => {
 test('Pack Trees lists custom orders that are mostly one variety, and can mark them Packed', async () => {
   const mk = (name, lines, extra = {}) => call('Nancy', 'POST', '/api/orders', { request_id: rid(), customer_name: name, lines, ...extra });
   const t = (v, trees) => ({ kind: 'tote', variety_id: ids[v], trees });
-  const late = await mk('CO Late', [t('Yamhill', 200), t('York', 20)], { pickup_date: day(17) });
-  const soon = await mk('CO Soon', [t('Yamhill', 150)], { pickup_date: day(2) });
-  const printed = await mk('CO Printed', [t('Yamhill', 100), t('York', 50)], { pickup_date: day(27) });
-  const draft = await mk('CO Draft', [t('Yamhill', 90)], { draft: true });
-  await mk('CO Other', [t('York', 200), t('Yamhill', 100)]);
+  const late = await mk('CO Late', [t('Yamhill', 400), t('York', 20)], { pickup_date: day(17) });
+  const soon = await mk('CO Soon', [t('Yamhill', 350)], { pickup_date: day(2) });
+  const printed = await mk('CO Printed', [t('Yamhill', 300), t('York', 50)], { pickup_date: day(27) });
+  const draft = await mk('CO Draft', [t('Yamhill', 290)], { draft: true });
+  await mk('CO Other', [t('York', 300), t('Yamhill', 100)]);
+  // Bags only (240 custom trees or fewer): left off the list.
+  await mk('CO Bags', [t('Yamhill', 200), t('York', 40)], { pickup_date: day(1) });
   await call('Nancy', 'POST', `/api/orders/${printed.body.id}/printed`, { printed: true });
   const list = (await call('Trent', 'GET', `/api/packing/custom-orders?variety_id=${ids.Yamhill}`)).body.orders.filter((o) => o.customer_name.startsWith('CO '));
   assert.deepEqual(list.map((o) => o.customer_name), ['CO Printed', 'CO Soon', 'CO Late', 'CO Draft']);
