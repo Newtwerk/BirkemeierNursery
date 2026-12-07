@@ -2,11 +2,13 @@
 // trees are mostly that variety and need a custom tote (not bags only; unprinted ones and drafts too), printed
 // first, soonest pickup first. Tapping one shows two buttons: pack that variety's
 // custom trees for it, and mark the order Packed.
-import { api } from '../api.js?v=e36bdc8d4768';
-import { session } from '../session.js?v=e36bdc8d4768';
-import { h, fmt, toast, openDialog, formatPickup, newRequestId, openedBoxQuestion, textOn } from '../ui.js?v=e36bdc8d4768';
-import { statusBadge } from '../orders-common.js?v=e36bdc8d4768';
-import { wantsCheer, showCheer } from '../cheer.js?v=e36bdc8d4768';
+import { api } from '../api.js?v=df24c0ad1d9f';
+import { session } from '../session.js?v=df24c0ad1d9f';
+import { h, fmt, toast, openDialog, formatPickup, newRequestId, openedBoxQuestion, textOn } from '../ui.js?v=df24c0ad1d9f';
+import { statusBadge } from '../orders-common.js?v=df24c0ad1d9f';
+import { adjustPacking, packingToAutomatic } from '../adjust-packing.js?v=df24c0ad1d9f';
+import { render } from '../app.js?v=df24c0ad1d9f';
+import { wantsCheer, showCheer } from '../cheer.js?v=df24c0ad1d9f';
 
 const mix = (o, key = 'custom') => h('div', { class: 'co-mix' }, o[key].map((c, i) => {
   const v = session.variety(c.variety_id);
@@ -143,6 +145,21 @@ function details(variety, order) {
     },
   }, 'Mark order Packed');
 
+  // Adjust packing (Tyler and Trent), the same as on the customer order page.
+  const adjust = async (fn) => {
+    try {
+      const { order: full } = await api.order(order.id);
+      if (await fn(full)) render();
+    } catch (err) {
+      toast(err.message, 'error');
+    }
+  };
+  const packingRow = session.can('adjust_packing') && !order.draft && h('div', { class: 'card co-card packing-card' },
+    h('div', { class: 'status-head' }, h('b', {}, 'Packing: '), order.manual ? h('span', { class: 'badge manual-badge' }, 'Manual packing') : h('span', { class: 'muted' }, 'Automatic')),
+    h('div', { class: 'row-btns' },
+      h('button', { class: 'btn small', onclick: () => adjust(adjustPacking) }, 'Adjust packing'),
+      order.manual && h('button', { class: 'btn small ghost', onclick: () => adjust(packingToAutomatic) }, 'Back to automatic')));
+
   return h('div', {},
     h('a', { class: 'link', href: `#/pack/custom?v=${variety.id}` }, `← ${variety.name} custom orders`),
     h('h1', { class: 'co-title' }, order.customer_name, h('small', { class: 'muted' }, ` #${order.id}`)),
@@ -163,6 +180,7 @@ function details(variety, order) {
       ? `This order already shows all ${fmt(custom)} ${variety.name} as packed. Tap only if more really need to be added.`
       : `Adds ${fmt(trees)} ${variety.name} trees to the yard, the same as packing them on Pack Trees.`),
     markBtn,
+    packingRow,
     h('p', { class: 'co-hint' }, order.draft
       ? 'This is Nancy’s draft. It can be marked Packed once she prints the box tag.'
       : `Marks ${order.customer_name} Packed for everyone, the same as the button on the order.`),

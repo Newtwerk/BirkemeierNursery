@@ -318,7 +318,7 @@ async function startedUnprinted(env) {
 async function customOrderList(env, varietyId) {
   const { results } = await env.DB.prepare(
     `SELECT o.id, o.customer_name, o.pickup_date, o.pickup_end, o.pickup_note, o.version,
-            o.tag_printed_at IS NOT NULL AS printed, o.draft_by IS NOT NULL AS draft,
+            o.tag_printed_at IS NOT NULL AS printed, o.draft_by IS NOT NULL AS draft, o.auto_lines IS NOT NULL AS manual,
             ol.kind, ol.variety_id, SUM(ol.trees) AS trees
        FROM orders o JOIN order_lines ol ON ol.order_id = o.id
       WHERE o.status = 'not_packed' AND o.deleted_at IS NULL
@@ -358,7 +358,7 @@ async function customOrderList(env, varietyId) {
     delete o.kind;
     delete o.variety_id;
     delete o.trees;
-    orders.push({ ...o, printed: !!o.printed, draft: !!o.draft });
+    orders.push({ ...o, printed: !!o.printed, draft: !!o.draft, manual: !!o.manual });
   }
   orders.sort((a, b) => (b.printed - a.printed) || (a.pickup_date || '9999').localeCompare(b.pickup_date || '9999') || a.id - b.id);
   return orders;

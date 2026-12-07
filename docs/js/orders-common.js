@@ -1,6 +1,6 @@
 // Shared order wording, used by the order list and the order screen.
-import { session } from './session.js?v=e36bdc8d4768';
-import { h, fmt, dot } from './ui.js?v=e36bdc8d4768';
+import { session } from './session.js?v=df24c0ad1d9f';
+import { h, fmt, dot } from './ui.js?v=df24c0ad1d9f';
 
 export const STATUS = {
   not_packed: { label: 'Not Packed', cls: 'st-not' },
@@ -72,7 +72,24 @@ export function toteSplit(custom, polly = 0) {
 // bags. Each variety is kept in one tote when it fits; a variety is split across
 // totes only when it has to be (Tyler, 2026-12-04). Polly-O goes first, into the
 // tote(s) that hold 540.
+// Custom totes set by hand with Adjust packing (the order's tote plan, kept on its
+// lines as lines.plan). Used only while it still places exactly the order's custom
+// trees of each variety; otherwise the automatic plan is used.
+function handPlan(lines) {
+  const plan = lines?.plan;
+  if (!plan || !Array.isArray(plan.totes)) return null;
+  const want = new Map();
+  for (const l of lines) if (l.kind === 'tote' && Number(l.trees) > 0) want.set(l.variety_id, (want.get(l.variety_id) || 0) + Number(l.trees));
+  const got = new Map();
+  for (const x of [...plan.totes.flat(), ...(plan.bags || [])]) got.set(x.variety_id, (got.get(x.variety_id) || 0) + Number(x.trees));
+  if (want.size !== got.size || [...want].some(([k, v]) => got.get(k) !== v)) return null;
+  const big = (list) => [...list].sort((a, b) => b.trees - a.trees);
+  return { custom: [...want.values()].reduce((s, n) => s + n, 0), totes: plan.totes.map(big), bags: big(plan.bags || []), manual: true };
+}
+
 export function customPlan(lines) {
+  const manual = handPlan(lines);
+  if (manual) return manual;
   const items = lines
     .filter((l) => l.kind === 'tote' && Number(l.trees) > 0)
     .map((l) => ({ variety_id: l.variety_id ?? null, trees: Number(l.trees) }))

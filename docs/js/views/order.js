@@ -1,12 +1,13 @@
 // One customer order: create, edit, change status, see its history.
-import { api } from '../api.js?v=e36bdc8d4768';
-import { session } from '../session.js?v=e36bdc8d4768';
-import { h, fill, fmt, chip, dot, toast, openDialog, field, formatPickup, varietySelect, newRequestId, formatWhen, signed, boxesOf, noTimes, openedBoxQuestion } from '../ui.js?v=e36bdc8d4768';
-import { STATUS, statusBadge, draftBadge, othersDraftBadge, isOthersDraft, toteLine, packingBreakdown, splitBoxSize, varietyTotals } from '../orders-common.js?v=e36bdc8d4768';
-import { go, render } from '../app.js?v=e36bdc8d4768';
-import { boxState } from './inventory.js?v=e36bdc8d4768';
-import { printTag } from '../box-tag.js?v=e36bdc8d4768';
-import { planBoxes, planText, fillBoxes, fitBoxes } from '../box-plan.js?v=e36bdc8d4768';
+import { api } from '../api.js?v=df24c0ad1d9f';
+import { session } from '../session.js?v=df24c0ad1d9f';
+import { h, fill, fmt, chip, dot, toast, openDialog, field, formatPickup, varietySelect, newRequestId, formatWhen, signed, boxesOf, noTimes, openedBoxQuestion } from '../ui.js?v=df24c0ad1d9f';
+import { canAdjustPacking, isManualPacking, adjustPacking, packingToAutomatic } from '../adjust-packing.js?v=df24c0ad1d9f';
+import { STATUS, statusBadge, draftBadge, othersDraftBadge, isOthersDraft, toteLine, packingBreakdown, splitBoxSize, varietyTotals } from '../orders-common.js?v=df24c0ad1d9f';
+import { go, render } from '../app.js?v=df24c0ad1d9f';
+import { boxState } from './inventory.js?v=df24c0ad1d9f';
+import { printTag } from '../box-tag.js?v=df24c0ad1d9f';
+import { planBoxes, planText, fillBoxes, fitBoxes } from '../box-plan.js?v=df24c0ad1d9f';
 
 const isOut = (kind, status) => (kind === 'tote' ? status !== 'not_packed' : status === 'delivered');
 
@@ -93,7 +94,8 @@ export async function orderView(idParam, { scan = false } = {}) {
   // Until the box tag is printed (and before packing), an order is just trees of each
   // variety. The site picks the bank boxes (500s, 400s…) from what's free in the yard,
   // and that mix is locked in when the tag is printed.
-  const isFlexible = () => !order || (!order.tag_printed_at && order.status === 'not_packed');
+  // Packing adjusted by hand (Adjust packing) is locked in too.
+  const isFlexible = () => !order || (!order.tag_printed_at && order.status === 'not_packed' && !order.auto_lines);
   form.trees = treeTotals(order?.lines || []).map(([variety_id, trees]) => ({ variety_id, trees }));
   if (isNew) form.trees.push({ variety_id: null, trees: '' });
   // The form's lines again from the saved order (when it switches between trees and
@@ -243,6 +245,8 @@ export async function orderView(idParam, { scan = false } = {}) {
   const updateTotes = () => {
     updateTotals();
     const lines = formLines();
+    // Custom totes set by hand still apply while the form's custom trees match them.
+    if (order?.lines?.plan) Object.defineProperty(lines, 'plan', { value: order.lines.plan, configurable: true });
     toteBox.replaceChildren(toteLine(lines) || h('span', { class: 'muted' }, 'Total tote boxes: 0'), isFlexible() ? boxMix(lines) : '', packingBreakdown(lines) || '');
   };
   // Which bank boxes the site picked, one line per variety.
@@ -867,6 +871,22 @@ export async function orderView(idParam, { scan = false } = {}) {
     );
   }
 
+  // Adjust packing (Tyler and Trent): move trees between bank boxes, custom totes and
+  // bags by hand, or put them back to automatic. Tree totals can't change here.
+  function packingPanel() {
+    if (!canAdjustPacking(order)) return null;
+    const run = async (fn) => {
+      if (dirty) return toast('Tap Enter change first.', 'error');
+      if (await fn(order)) render();
+    };
+    return h('div', { class: 'card packing-card' },
+      h('div', { class: 'status-head' }, h('span', {}, 'Packing: '),
+        isManualPacking(order) ? h('span', { class: 'badge manual-badge' }, 'Manual packing') : h('span', { class: 'muted' }, 'Automatic')),
+      h('div', { class: 'row-btns' },
+        h('button', { class: 'btn small', onclick: () => run(adjustPacking) }, 'Adjust packing'),
+        isManualPacking(order) && h('button', { class: 'btn small ghost', onclick: () => run(packingToAutomatic) }, 'Back to automatic')));
+  }
+
   // "Customer notified order ready" (Tyler): a check box kept with the order. It
   // doesn't change the status or inventory.
   function notifiedToggle() {
@@ -974,6 +994,7 @@ export async function orderView(idParam, { scan = false } = {}) {
       h('h1', {}, isNew ? 'New order' : `${order.customer_name}`, !isNew && h('small', { class: 'muted' }, ` #${order.id}`)),
       canEdit ? (updateTotals(), totalsBox) : order && h('div', { class: 'order-totals' }, h('b', { class: 'small' }, 'Total trees'), varietyTotals(order.lines, { percent: true })),
       !isNew && statusPanel(),
+      !isNew && packingPanel(),
       !isNew && deliveryPanel(),
       bankWarning(),
       canEdit ? editForm() : order ? readOnlyContents() : h('p', {}, 'Only office staff can create orders.'),

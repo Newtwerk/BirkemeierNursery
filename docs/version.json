@@ -1,8 +1,9 @@
 {
- "version": "e36bdc8d4768",
+ "version": "df24c0ad1d9f",
  "files": [
   "css/styles.css",
   "index.html",
+  "js/adjust-packing.js",
   "js/api.js",
   "js/app.js",
   "js/box-plan.js",

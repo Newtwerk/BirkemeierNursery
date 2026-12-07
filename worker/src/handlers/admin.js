@@ -108,6 +108,7 @@ function readEmployee(body) {
     drafts_first: body.drafts_first === undefined ? null : flag(body.drafts_first),
     check_packed: body.check_packed === undefined ? null : flag(body.check_packed),
     see_drafts: body.see_drafts === undefined ? null : flag(body.see_drafts),
+    adjust_packing: body.adjust_packing === undefined ? null : flag(body.adjust_packing),
   };
 }
 
@@ -123,9 +124,9 @@ export async function createEmployee(request, env, employee) {
   try {
     await env.DB.batch([
       env.DB.prepare(
-        `INSERT INTO employees (name, is_admin, can_pack, can_manage_orders, active, delivery_alerts, simple_home, pickup_banner, drafts_first, check_packed, see_drafts, sort_order)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, (SELECT COALESCE(MAX(sort_order), 0) + 1 FROM employees))`,
-      ).bind(e.name, e.is_admin, e.can_pack, e.can_manage_orders, e.active, e.delivery_alerts || 0, e.simple_home || 0, e.pickup_banner || 0, e.drafts_first || 0, e.check_packed || 0, e.see_drafts || 0),
+        `INSERT INTO employees (name, is_admin, can_pack, can_manage_orders, active, delivery_alerts, simple_home, pickup_banner, drafts_first, check_packed, see_drafts, adjust_packing, sort_order)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, (SELECT COALESCE(MAX(sort_order), 0) + 1 FROM employees))`,
+      ).bind(e.name, e.is_admin, e.can_pack, e.can_manage_orders, e.active, e.delivery_alerts || 0, e.simple_home || 0, e.pickup_banner || 0, e.drafts_first || 0, e.check_packed || 0, e.see_drafts || 0, e.adjust_packing || 0),
       log(env, employee, 'employee_added', `Employee ${e.name} added (${describePerms(e)})`),
     ]);
   } catch (err) {
@@ -147,10 +148,10 @@ export async function updateEmployee(request, env, employee, params) {
   const statements = [
     env.DB.prepare(
       `UPDATE employees SET name = ?, is_admin = ?, can_pack = ?, can_manage_orders = ?, active = ?,
-                            delivery_alerts = COALESCE(?, delivery_alerts), simple_home = COALESCE(?, simple_home), pickup_banner = COALESCE(?, pickup_banner), drafts_first = COALESCE(?, drafts_first), check_packed = COALESCE(?, check_packed), see_drafts = COALESCE(?, see_drafts)
+                            delivery_alerts = COALESCE(?, delivery_alerts), simple_home = COALESCE(?, simple_home), pickup_banner = COALESCE(?, pickup_banner), drafts_first = COALESCE(?, drafts_first), check_packed = COALESCE(?, check_packed), see_drafts = COALESCE(?, see_drafts), adjust_packing = COALESCE(?, adjust_packing)
         WHERE id = ?
           AND ((? = 1 AND ? = 1) OR EXISTS (SELECT 1 FROM employees WHERE id != ? AND is_admin = 1 AND active = 1))`,
-    ).bind(e.name, e.is_admin, e.can_pack, e.can_manage_orders, e.active, e.delivery_alerts, e.simple_home, e.pickup_banner, e.drafts_first, e.check_packed, e.see_drafts, id, e.is_admin, e.active, id),
+    ).bind(e.name, e.is_admin, e.can_pack, e.can_manage_orders, e.active, e.delivery_alerts, e.simple_home, e.pickup_banner, e.drafts_first, e.check_packed, e.see_drafts, e.adjust_packing, id, e.is_admin, e.active, id),
   ];
   let results;
   try {

@@ -578,3 +578,12 @@ body { overflow-x: clip; }
 .showing-select { flex: 1; min-width: 0; min-height: 40px; padding: 7px 8px; font-size: 1rem; font-weight: 600; }
 .showing-select.draft-select { border-style: dashed; }
 .partial-badge { background: #fff3d6; color: #8a5a00; }
+.manual-badge { background: #e8e0ff; color: #4b2a9a; }
+.packing-card .row-btns { margin-top: 6px; }
+.adjust-dialog h3 { margin: 12px 0 4px; font-size: 1rem; }
+.adj-var, .adj-tote { border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; margin-bottom: 6px; background: #fff; }
+.adj-var-head { display: flex; align-items: center; gap: 4px; justify-content: space-between; flex-wrap: wrap; }
+.adj-row { display: flex; align-items: center; gap: 6px; margin: 4px 0; flex-wrap: wrap; }
+.adj-row input[type="number"] { width: 5.5em; min-width: 0; padding: 6px; }
+.adj-name { flex: 1; }
+.adj-custom.error, .adj-summary .error { color: #c0392b; font-weight: 700; }

@@ -192,6 +192,42 @@ export async function createOrder(request, env, employee) {
   return json({ ok: true, id: created.id });
 }
 
+// Trees of each variety in a set of lines (bank boxes and custom together).
+function treesByVariety(lines) {
+  const m = new Map();
+  for (const l of lines) m.set(l.variety_id, (m.get(l.variety_id) || 0) + Number(l.trees || 0));
+  for (const [k, v] of m) if (!v) m.delete(k);
+  return m;
+}
+function sameTotals(a, b) {
+  const x = treesByVariety(a);
+  const y = treesByVariety(b);
+  return x.size === y.size && [...x].every(([k, v]) => y.get(k) === v);
+}
+const sameLines = (a, b) => sameTotals(a, b);
+
+// A hand-made custom tote plan: every custom tree of each variety placed exactly once,
+// in a tote or a bag.
+function readTotePlan(raw, lines, varieties) {
+  const item = (x) => {
+    const variety = varieties.get(Number(x?.variety_id));
+    if (!variety) throw new HttpError(400, 'Please choose a variety for every tote.');
+    return { variety_id: variety.id, trees: wholeNumber(x.trees, `${variety.name} trees in a tote`) };
+  };
+  if (!raw || !Array.isArray(raw.totes) || raw.totes.length > 40) throw new HttpError(400, 'The custom totes are missing.');
+  const totes = raw.totes.map((t) => (Array.isArray(t) ? t : []).map(item).filter((x) => x.trees > 0)).filter((t) => t.length);
+  const bags = (Array.isArray(raw.bags) ? raw.bags : []).map(item).filter((x) => x.trees > 0);
+  const placed = [...totes.flat(), ...bags].map((x) => ({ variety_id: x.variety_id, trees: x.trees }));
+  if (!sameTotals(placed, lines.filter((l) => l.kind === 'tote'))) {
+    throw new HttpError(400, 'Every custom tree has to be in a tote or a bag, and no more than the order has.');
+  }
+  return { totes, bags };
+}
+function describeTotePlan(plan, varieties) {
+  const list = (items) => items.map((x) => `${x.trees} ${varieties.get(x.variety_id)?.name || 'trees'}`).join(', ');
+  return [...plan.totes.map((t, i) => `tote ${i + 1}: ${list(t)}`), plan.bags.length ? `bags: ${list(plan.bags)}` : null].filter(Boolean).join('; ');
+}
+
 // PUT /api/orders/:id — edit details, contents and/or status in one safe step.
 export async function updateOrder(request, env, employee, params) {
   requireAny(employee, 'can_manage_orders');
@@ -213,12 +249,48 @@ export async function updateOrder(request, env, employee, params) {
   const varieties = await varietyMap(env);
   const name = (vid) => varieties.get(vid).name;
   const oldLines = linesRes.results;
-  const linesChanged = Array.isArray(body.lines);
   const status = body.status !== undefined ? readStatus(body.status) : order.status;
-  // Only before packing (afterwards the trees have already left in custom boxes).
-  const newLines = linesChanged
-    ? (status === 'not_packed' ? splitFullTotes(readLines(body.lines, varieties), varieties) : readLines(body.lines, varieties))
-    : oldLines;
+  // Adjust packing (Tyler, 2026-12-07): moving trees between bank boxes, custom totes and
+  // bags by hand. The trees of each variety can't change this way, only through an edit.
+  const packingMode = body.packing === 'manual' || body.packing === 'automatic' ? body.packing : null;
+  if (packingMode) requireAny(employee, 'adjust_packing');
+  const manualBefore = order.auto_lines != null;
+  let autoLines = order.auto_lines;
+  let totePlan = order.tote_plan;
+  let packingNote = null;
+  let newLines;
+  if (packingMode === 'manual') {
+    if (!Array.isArray(body.lines)) throw new HttpError(400, 'Order contents are missing.');
+    newLines = readLines(body.lines, varieties).filter((l) => l.trees > 0);
+    if (!sameTotals(oldLines, newLines)) throw new HttpError(400, 'Adjust packing can only move trees between boxes. To change how many trees there are, edit the order.');
+    totePlan = body.tote_plan == null ? null : JSON.stringify(readTotePlan(body.tote_plan, newLines, varieties));
+    autoLines = order.auto_lines ?? JSON.stringify(oldLines.map(({ kind, variety_id, boxes, box_size, trees }) => ({ kind, variety_id, boxes, box_size, trees })));
+    packingNote = `Packing adjusted by hand: ${summarizeLines(newLines, (vid) => varieties.get(vid).name)}${totePlan ? `. Custom totes: ${describeTotePlan(JSON.parse(totePlan), varieties)}` : ''}`;
+  } else if (packingMode === 'automatic') {
+    const saved = order.auto_lines ? JSON.parse(order.auto_lines) : null;
+    newLines = saved && sameTotals(oldLines, saved) ? saved : oldLines;
+    autoLines = null;
+    totePlan = null;
+    packingNote = 'Packing set back to automatic';
+  } else if (Array.isArray(body.lines)) {
+    const raw = readLines(body.lines, varieties);
+    if (manualBefore && sameTotals(oldLines, raw)) {
+      // Packing was set by hand and the trees didn't change: keep the hand-made boxes.
+      newLines = raw;
+      if (!sameLines(oldLines.filter((l) => l.kind === 'tote'), raw.filter((l) => l.kind === 'tote'))) totePlan = null;
+    } else {
+      // Only before packing (afterwards the trees have already left in custom boxes).
+      newLines = status === 'not_packed' ? splitFullTotes(raw, varieties) : raw;
+      if (manualBefore && !sameTotals(oldLines, raw)) {
+        autoLines = null;
+        totePlan = null;
+        packingNote = 'Trees changed, so the packing set by hand went back to automatic';
+      }
+    }
+  } else {
+    newLines = oldLines;
+  }
+  const linesChanged = newLines !== oldLines;
   if (order.draft_by && status !== 'not_packed') {
     throw new HttpError(400, 'This is a draft. Share it with everyone before marking it Packed or Delivered.');
   }
@@ -259,7 +331,8 @@ export async function updateOrder(request, env, employee, params) {
   if (notes !== order.notes) changeNotes.push(['details', `Notes changed from ${short(order.notes)} to ${short(notes)}`]);
   const before = summarizeLines(oldLines, name);
   const after = summarizeLines(newLines, name);
-  if (linesChanged && before !== after) changeNotes.push(['contents', `Contents changed from "${before}" to "${after}"`]);
+  if (linesChanged && !packingMode && before !== after) changeNotes.push(['contents', `Contents changed from "${before}" to "${after}"`]);
+  if (packingNote) changeNotes.push(['contents', packingNote]);
   if (deliveryChanged) changeNotes.push(['delivery', deliveryNotes ? `Delivery notes: "${deliveryNotes}"` : 'Delivery notes removed']);
 
   // All statements run as one transaction. The first one only succeeds if nobody
@@ -271,11 +344,11 @@ export async function updateOrder(request, env, employee, params) {
   const statements = [
     env.DB.prepare(
       `UPDATE orders SET customer_name = ?, pickup_date = ?, pickup_end = ?, pickup_note = ?, notes = ?, status = ?, updated_at = ?,
-                         delivery_notes = ?, delivery_notes_unseen = ?,
+                         delivery_notes = ?, delivery_notes_unseen = ?, tote_plan = ?, auto_lines = ?,
                          version = version + 1, edit_token = ?
         WHERE id = ? AND version = ? AND deleted_at IS NULL`,
     ).bind(customer, pickup, pickupEnd, pickupNote, notes, status, nowIso(), deliveryNotes,
-      deliveryChanged ? (deliveryNotes ? 1 : 0) : order.delivery_notes_unseen, token, id, version),
+      deliveryChanged ? (deliveryNotes ? 1 : 0) : order.delivery_notes_unseen, totePlan, autoLines, token, id, version),
   ];
   // Checked-off lines only matter while the order is being packed.
   if (status !== 'not_packed') statements.push(env.DB.prepare(`DELETE FROM order_checks WHERE order_id = ? AND ${guard}`).bind(id, id, token));

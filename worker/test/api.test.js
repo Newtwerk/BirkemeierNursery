@@ -927,3 +927,63 @@ test('Recommended to print: next 5 unprinted orders for the variety Tyler or Tre
   assert.deepEqual(names, ['RP 1', 'RP 3', 'RP 4', 'RP 5', 'RP 6'].slice(0, names.length));
   assert.ok(r.body.orders.length <= 5 && r.body.orders.every((o) => !o.printed));
 });
+
+test('Adjust packing: Tyler and Trent move trees between boxes, totals locked, inventory follows', async () => {
+  const v = ids.Felix;
+  const sizes = async () => Object.fromEntries((await yard('Felix')).bank_boxes.map((b) => [b.box_size, b.boxes]));
+  await call('Tyler', 'POST', '/api/packing', { request_id: rid(), variety_id: v, box_size: 500, boxes: 4 });
+  await call('Tyler', 'POST', '/api/packing', { request_id: rid(), variety_id: v, box_size: 400, boxes: 2 });
+  const o = await call('Nancy', 'POST', '/api/orders', { request_id: rid(), customer_name: 'AdjFarm', lines: [{ kind: 'bank', variety_id: v, boxes: 2, box_size: 500 }, { kind: 'tote', variety_id: v, trees: 300 }] });
+  const id = o.body.id;
+  const get = async () => (await call('Tyler', 'GET', `/api/orders/${id}`)).body.order;
+  let order = await get();
+  // Delivered: both bank boxes of 500 leave the yard.
+  assert.equal((await call('Tyler', 'PUT', `/api/orders/${id}`, { version: order.version, status: 'delivered' })).status, 200);
+  const before = await sizes();
+  order = await get();
+  // Loren can't; tree totals can't change.
+  assert.equal((await call('Loren', 'PUT', `/api/orders/${id}`, { version: order.version, packing: 'manual', lines: order.lines })).status, 403);
+  const bad = await call('Trent', 'PUT', `/api/orders/${id}`, { version: order.version, packing: 'manual', lines: [{ kind: 'bank', variety_id: v, boxes: 3, box_size: 500 }] });
+  assert.equal(bad.status, 400);
+  // One 500 and one 400 instead of two 500s; 400 custom trees in two totes by hand.
+  const ok = await call('Trent', 'PUT', `/api/orders/${id}`, {
+    version: order.version, packing: 'manual',
+    lines: [{ kind: 'bank', variety_id: v, boxes: 1, box_size: 500 }, { kind: 'bank', variety_id: v, boxes: 1, box_size: 400 }, { kind: 'tote', variety_id: v, trees: 400 }],
+    tote_plan: { totes: [[{ variety_id: v, trees: 250 }], [{ variety_id: v, trees: 100 }]], bags: [{ variety_id: v, trees: 50 }] },
+  });
+  assert.equal(ok.status, 200, JSON.stringify(ok.body));
+  const after = await sizes();
+  assert.equal(after[500] - (before[500] || 0), 1);
+  assert.equal((after[400] || 0) - (before[400] || 0), -1);
+  order = await get();
+  assert.ok(order.auto_lines);
+  assert.equal(JSON.parse(order.tote_plan).totes.length, 2);
+  // A plan that doesn't place every custom tree is refused.
+  const wrong = await call('Trent', 'PUT', `/api/orders/${id}`, { version: order.version, packing: 'manual', lines: order.lines, tote_plan: { totes: [[{ variety_id: v, trees: 10 }]], bags: [] } });
+  assert.equal(wrong.status, 400);
+  // Back to automatic puts the original boxes back.
+  assert.equal((await call('Tyler', 'PUT', `/api/orders/${id}`, { version: order.version, packing: 'automatic' })).status, 200);
+  order = await get();
+  assert.equal(order.auto_lines, null);
+  assert.equal(order.tote_plan, null);
+  assert.deepEqual(await sizes(), before);
+  assert.deepEqual(order.lines.filter((l) => l.kind === 'bank').map((l) => [l.boxes, l.box_size]), [[2, 500]]);
+});
+
+test('Adjust packing: an edit that changes the trees sets packing back to automatic', async () => {
+  const v = ids.York;
+  const o = await call('Nancy', 'POST', '/api/orders', { request_id: rid(), customer_name: 'AdjEdit', lines: [{ kind: 'tote', variety_id: v, trees: 300 }] });
+  const id = o.body.id;
+  let order = (await call('Tyler', 'GET', `/api/orders/${id}`)).body.order;
+  assert.equal((await call('Tyler', 'PUT', `/api/orders/${id}`, { version: order.version, packing: 'manual', lines: order.lines, tote_plan: { totes: [[{ variety_id: v, trees: 200 }]], bags: [{ variety_id: v, trees: 100 }] } })).status, 200);
+  order = (await call('Tyler', 'GET', `/api/orders/${id}`)).body.order;
+  // Same trees: kept.
+  assert.equal((await call('Nancy', 'PUT', `/api/orders/${id}`, { version: order.version, notes: 'hi', lines: [{ kind: 'tote', variety_id: v, trees: 300 }] })).status, 200);
+  order = (await call('Tyler', 'GET', `/api/orders/${id}`)).body.order;
+  assert.ok(order.tote_plan);
+  // More trees: back to automatic.
+  assert.equal((await call('Nancy', 'PUT', `/api/orders/${id}`, { version: order.version, lines: [{ kind: 'tote', variety_id: v, trees: 350 }] })).status, 200);
+  order = (await call('Tyler', 'GET', `/api/orders/${id}`)).body.order;
+  assert.equal(order.tote_plan, null);
+  assert.equal(order.auto_lines, null);
+});

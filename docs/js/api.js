@@ -1,6 +1,6 @@
 // Talks to the Cloudflare Worker. Every screen goes through here.
-import { API_URL } from './config.js?v=e36bdc8d4768';
-import { session } from './session.js?v=e36bdc8d4768';
+import { API_URL } from './config.js?v=df24c0ad1d9f';
+import { session } from './session.js?v=df24c0ad1d9f';
 
 function baseUrl() {
   if (API_URL) return API_URL.replace(/\/$/, '');
@@ -13,6 +13,15 @@ export class ApiError extends Error {
     super(message);
     this.status = status;
   }
+}
+
+// Custom totes set by hand (Adjust packing) travel with the order's lines as lines.plan,
+// so everything that works out totes from the lines (box tag, Total tote boxes) uses them.
+function attachPlan(o) {
+  if (!o || !Array.isArray(o.lines)) return;
+  let plan = null;
+  try { plan = o.tote_plan ? JSON.parse(o.tote_plan) : null; } catch {}
+  Object.defineProperty(o.lines, 'plan', { value: plan, writable: true, configurable: true });
 }
 
 async function request(method, path, body) {
@@ -35,6 +44,7 @@ async function request(method, path, body) {
     window.dispatchEvent(new Event('nursery:signed-out'));
   }
   if (!res.ok) throw new ApiError(data.error || `Server error (${res.status}).`, res.status);
+  for (const o of [data.order, ...(Array.isArray(data.orders) ? data.orders : [])]) attachPlan(o);
   return data;
 }
 
