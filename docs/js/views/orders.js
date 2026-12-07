@@ -1,10 +1,10 @@
 // Customer Orders: the list.
-import { api } from '../api.js?v=053966dc0024';
-import { session } from '../session.js?v=053966dc0024';
-import { h, formatDate, formatPickup, toast } from '../ui.js?v=053966dc0024';
-import { matchScore } from '../fuzzy.js?v=053966dc0024';
-import { render } from '../app.js?v=053966dc0024';
-import { statusBadge, draftBadge, othersDraftBadge, notPrintedBadge, isOthersDraft, varietyTotals, toteLine, pickupBanner } from '../orders-common.js?v=053966dc0024';
+import { api } from '../api.js?v=26ab40743f7d';
+import { session } from '../session.js?v=26ab40743f7d';
+import { h, formatDate, formatPickup, toast } from '../ui.js?v=26ab40743f7d';
+import { matchScore } from '../fuzzy.js?v=26ab40743f7d';
+import { render } from '../app.js?v=26ab40743f7d';
+import { statusBadge, draftBadge, othersDraftBadge, notPrintedBadge, isOthersDraft, varietyTotals, toteLine, pickupBanner } from '../orders-common.js?v=26ab40743f7d';
 
 // "Not Printed" / "Printed": not packed yet, by whether the box tag was printed (set on the order).
 const FILTERS = [
@@ -29,9 +29,23 @@ const SORTS = [
 export async function ordersView(params) {
   // Orders without a printed box tag are listed for Nancy (drafts first), and for people
   // with "See drafts" (Tyler, Trent), who also see everyone's drafts, labeled.
-  const { orders: all } = await api.orders();
+  const { orders: everything } = await api.orders();
+  // People who can see other people's drafts (Tyler, Trent) get a "Show drafts" box,
+  // remembered on their phone. Unticked, those drafts leave the list, the tab counts and
+  // the search suggestions. Shown, they sit below the other orders.
+  const othersDrafts = everything.filter(isOthersDraft);
+  const draftsKey = `orders-show-drafts-${session.employee?.id || ''}`;
+  let showDrafts = true;
+  try { showDrafts = localStorage.getItem(draftsKey) !== 'no'; } catch {}
+  const all = showDrafts ? everything : everything.filter((o) => !isOthersDraft(o));
   const orders = all;
   const drafts = all.filter(DRAFTS[2]);
+  const draftsToggle = othersDrafts.length > 0 && h('label', { class: 'show-drafts small' },
+    h('input', { type: 'checkbox', checked: showDrafts, onchange: (e) => {
+      try { localStorage.setItem(draftsKey, e.target.checked ? 'yes' : 'no'); } catch {}
+      render();
+    } }),
+    ` Show drafts (${othersDrafts.length})`);
   const shareAll = async (e) => {
     e.target.disabled = true;
     try {
@@ -61,6 +75,8 @@ export async function ordersView(params) {
   try { saved = localStorage.getItem(sortKey); } catch {}
   const sort = SORTS.find(([key]) => key === (params.sort || saved)) || SORTS[0];
   if (sort[2]) shown.sort(sort[2]);
+  // Other people's drafts go below everything else (the sort above still orders each group).
+  if (othersDrafts.length) shown.sort((a, b) => isOthersDraft(a) - isOthersDraft(b));
   if (search) shown.sort((a, b) => scoreOf.get(a.id) - scoreOf.get(b.id));
   const link = (show, q = params.q) =>
     `#/orders?show=${show}${q ? `&q=${encodeURIComponent(q)}` : ''}${sort[0] !== 'default' ? `&sort=${sort[0]}` : ''}`;
@@ -113,6 +129,7 @@ export async function ordersView(params) {
       h('a', { class: 'btn small', href: '#/orders/needed' }, 'Trees needed'),
     ),
     h('div', { class: 'orders-search' }, h('div', { class: 'search-wrap' }, searchBox, suggestBox), sortBox),
+    draftsToggle,
     h(
       'div',
       { class: 'filters small-tabs' },

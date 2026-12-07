@@ -567,3 +567,4 @@ body { overflow-x: clip; }
 .notified-toggle { margin-top: 12px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: #fff; }
 .notified-toggle.on { border-color: #2e7d32; background: #e8f3e9; }
 .notified-tag { color: #2e7d32; font-weight: 700; }
+.show-drafts { display: flex; align-items: center; gap: 6px; margin: -2px 0 8px; font-weight: 600; }
