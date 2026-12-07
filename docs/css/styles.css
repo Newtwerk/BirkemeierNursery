@@ -568,3 +568,9 @@ body { overflow-x: clip; }
 .notified-toggle.on { border-color: #2e7d32; background: #e8f3e9; }
 .notified-tag { color: #2e7d32; font-weight: 700; }
 .show-drafts { display: flex; align-items: center; gap: 6px; margin: -2px 0 8px; font-weight: 600; }
+.inbox-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.inbox-top h1 { margin-bottom: 8px; }
+.recommend { background: #fff; border: 2px solid var(--line); border-radius: 10px; padding: 10px 12px; margin-bottom: 12px; }
+.recommend h2 { font-size: 1.1rem; margin: 0 0 4px; }
+.recommend-list { list-style: none; padding: 0; margin: 6px 0 0; }
+.recommend-list li { padding: 8px 0; border-top: 1px solid var(--line); }

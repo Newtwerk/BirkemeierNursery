@@ -1,9 +1,10 @@
 // Notes tab (Nancy): new delivery notes, voice notes and tote returns, then the
 // order notes and changes other people made. Opening the tab clears the banner.
-import { api } from '../api.js?v=23ad841e2aee';
-import { h, toast, formatWhen, noTimes } from '../ui.js?v=23ad841e2aee';
-import { render } from '../app.js?v=23ad841e2aee';
-import { voicePlayer } from './home.js?v=23ad841e2aee';
+import { api } from '../api.js?v=ebcd080e9577';
+import { h, toast, formatWhen, noTimes, fmt, formatPickup } from '../ui.js?v=ebcd080e9577';
+import { render } from '../app.js?v=ebcd080e9577';
+import { session } from '../session.js?v=ebcd080e9577';
+import { voicePlayer } from './home.js?v=ebcd080e9577';
 
 export async function inboxView() {
   const [{ alerts = [], returns = [], voice = [] }, { changes }] = await Promise.all([api.deliveryAlerts(), api.inbox()]);
@@ -23,8 +24,40 @@ export async function inboxView() {
   const flagged = alerts.length + returns.length + voice.length;
   const newChanges = changes.filter((c) => c.is_new);
 
+  // "Recommended to print" (Tyler, 2026-12-07): tap to list the first 5 orders not
+  // printed yet from Pack Trees' custom orders list for the variety Tyler or Trent last
+  // packed full bank boxes of. Tap again to hide it.
+  const recommendBox = h('div', { class: 'recommend', hidden: true });
+  const recommendBtn = h('button', { class: 'btn small primary', onclick: async () => {
+    if (!recommendBox.hidden) { recommendBox.hidden = true; return; }
+    recommendBtn.disabled = true;
+    try {
+      const { packed, orders } = await api.recommendedPrint();
+      const v = packed && session.variety(packed.variety_id);
+      recommendBox.replaceChildren(
+        h('h2', {}, 'Recommended to print'),
+        packed
+          ? h('p', { class: 'small muted' }, `${packed.employee_name} last packed ${packed.boxes} bank box${packed.boxes === 1 ? '' : 'es'} of ${packed.box_size} ${packed.variety_name} (${formatWhen(packed.created_at)}). These are the next ${packed.variety_name} custom orders that aren’t printed yet.`)
+          : h('p', { class: 'small muted' }, 'Tyler and Trent haven’t packed any bank boxes yet.'),
+        packed && (orders.length
+          ? h('ul', { class: 'recommend-list' }, orders.map((o) => h('li', {},
+              h('a', { href: `#/orders/${o.id}` }, h('strong', {}, o.customer_name), ` #${o.id}`),
+              h('div', { class: 'small' }, [o.pickup_date ? `Pickup ${formatPickup(o)}` : 'No pickup date', o.draft && 'Draft'].filter(Boolean).join(' · ')),
+              h('div', { class: 'small' }, o.custom.map((c, i) => {
+                const cv = session.variety(c.variety_id);
+                return [i ? ' · ' : '', h('span', { class: 'dot', style: { background: cv?.color_hex || '#ccc' } }), ` ${cv?.name || ''} ${fmt(c.trees)}`];
+              })))))
+          : h('p', {}, `No ${v?.name || packed.variety_name} custom orders are waiting to be printed.`)));
+      recommendBox.hidden = false;
+    } catch (err) {
+      toast(err.message, 'error');
+    }
+    recommendBtn.disabled = false;
+  } }, 'Recommended to print');
+
   return h('section', { class: 'inbox' },
-    h('h1', {}, 'Notes'),
+    h('div', { class: 'inbox-top' }, h('h1', {}, 'Notes'), recommendBtn),
+    recommendBox,
     flagged
       ? h('div', { class: 'alert-box' },
           alerts.length > 0 && h('h2', {}, `⚠ New delivery note${alerts.length === 1 ? '' : 's'} (${alerts.length})`),

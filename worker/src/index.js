@@ -29,6 +29,7 @@ const routes = [
   ['GET', '/api/packing/last', packing.lastEntries, true],
   ['GET', '/api/packing/daily', packing.daily, true],
   ['GET', '/api/packing/custom-orders', packing.customOrders, true],
+  ['GET', '/api/packing/recommended-print', packing.recommendedPrint, true],
   ['POST', '/api/packing/custom-orders/:id/packed', packing.markCustomPacked, true],
   ['POST', '/api/packing/custom-orders/:id/box-choices', packing.customBoxChoices, true],
   ['POST', '/api/packing', packing.createEntry, true],

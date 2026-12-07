@@ -254,6 +254,28 @@ const BAG_ONLY_MAX = 240;
 export async function customOrders(request, env, employee) {
   requireAny(employee, 'can_pack');
   const varietyId = wholeNumber(new URL(request.url).searchParams.get('variety_id'), 'Variety');
+  return json({ orders: await customOrderList(env, varietyId) });
+}
+
+// "Recommended to print" on the Notes tab (Nancy, Tyler 2026-12-07): the variety of the
+// latest full bank boxes packed by Tyler or Trent (people with "See drafts"), and the
+// first 5 orders not printed yet from that variety's Pack Trees custom orders list.
+// GET /api/packing/recommended-print
+export async function recommendedPrint(request, env, employee) {
+  requireAny(employee, 'can_manage_orders', 'delivery_alerts', 'is_admin');
+  const last = await env.DB.prepare(
+    `SELECT p.variety_id, p.box_size, p.boxes, p.created_at, e.name AS employee_name, v.name AS variety_name
+       FROM packing_entries p JOIN employees e ON e.id = p.employee_id JOIN varieties v ON v.id = p.variety_id
+      WHERE e.see_drafts = 1 AND p.box_size IS NOT NULL AND p.boxes > 0
+        AND p.corrects_id IS NULL AND p.superseded_by IS NULL
+      ORDER BY p.id DESC LIMIT 1`,
+  ).first();
+  if (!last) return json({ packed: null, orders: [] });
+  const orders = (await customOrderList(env, last.variety_id)).filter((o) => !o.printed).slice(0, 5);
+  return json({ packed: last, orders });
+}
+
+async function customOrderList(env, varietyId) {
   const { results } = await env.DB.prepare(
     `SELECT o.id, o.customer_name, o.pickup_date, o.pickup_end, o.pickup_note, o.version,
             o.tag_printed_at IS NOT NULL AS printed, o.draft_by IS NOT NULL AS draft,
@@ -299,7 +321,7 @@ export async function customOrders(request, env, employee) {
     orders.push({ ...o, printed: !!o.printed, draft: !!o.draft });
   }
   orders.sort((a, b) => (b.printed - a.printed) || (a.pickup_date || '9999').localeCompare(b.pickup_date || '9999') || a.id - b.id);
-  return json({ orders });
+  return orders;
 }
 
 // POST /api/packing/custom-orders/:id/packed — { version, open_box_sizes } marks an order

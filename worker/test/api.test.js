@@ -905,3 +905,21 @@ test('Customer notified order ready can be checked and unchecked', async () => {
   r = await call('Tyler', 'POST', `/api/orders/${o.body.id}/notified`, { notified: false });
   assert.equal(r.body.customer_notified_at, null);
 });
+
+test('Recommended to print: next 5 unprinted orders for the variety Tyler or Trent last packed in bank boxes', async () => {
+  const mk = (name, trees, extra = {}) => call('Nancy', 'POST', '/api/orders', { request_id: rid(), customer_name: name, lines: [{ kind: 'tote', variety_id: ids.Dorris, trees }], ...extra });
+  const made = [];
+  for (let i = 0; i < 7; i++) made.push(await mk(`RP ${i}`, 300 + i, { pickup_date: day(3 + i) }));
+  await mk('RP Bags', 200, { pickup_date: day(1) });
+  await call('Nancy', 'POST', `/api/orders/${made[0].body.id}/printed`, { printed: true });
+  await call('Trent', 'POST', '/api/packing', { request_id: rid(), variety_id: ids.Dorris, box_size: 500, boxes: 2 });
+  // Someone without "See drafts" packing later doesn't change it.
+  await call('Loren', 'POST', '/api/packing', { request_id: rid(), variety_id: ids.York, box_size: 500, boxes: 1 });
+  const r = await call('Nancy', 'GET', '/api/packing/recommended-print');
+  assert.equal(r.status, 200);
+  assert.equal(r.body.packed.variety_id, ids.Dorris);
+  assert.equal(r.body.packed.employee_name, 'Trent');
+  const names = r.body.orders.map((o) => o.customer_name).filter((n) => n.startsWith('RP '));
+  assert.deepEqual(names, ['RP 1', 'RP 2', 'RP 3', 'RP 4', 'RP 5'].slice(0, names.length));
+  assert.ok(r.body.orders.length <= 5 && r.body.orders.every((o) => !o.printed));
+});
