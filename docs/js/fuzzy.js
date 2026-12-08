@@ -62,3 +62,22 @@ export function matchScore(query, name) {
   }
   return 1 + total;
 }
+
+// Two customer names that are probably the same customer (to warn before a duplicate
+// order): the same words in any order ("Kempf, Danny" and "Danny Kempf"), a typo or
+// two, or one name's words (two or more) all inside the other ("Danny Kempf Farms").
+export function similarName(a, b) {
+  const wa = norm(a).split(' ').filter(Boolean).sort();
+  const wb = norm(b).split(' ').filter(Boolean).sort();
+  if (!wa.length || !wb.length) return false;
+  const sa = wa.join(' ');
+  const sb = wb.join(' ');
+  if (sa === sb) return true;
+  const max = allowed(Math.min(sa.length, sb.length));
+  if (max && distance(sa, sb, max) <= max) return true;
+  const na = norm(a);
+  const nb = norm(b);
+  if (max && distance(na, nb, max) <= max) return true;
+  const [short, long] = wa.length <= wb.length ? [wa, wb] : [wb, wa];
+  return short.length >= 2 && short.every((w) => long.includes(w));
+}

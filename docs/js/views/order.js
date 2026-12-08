@@ -1,13 +1,14 @@
 // One customer order: create, edit, change status, see its history.
-import { api } from '../api.js?v=df24c0ad1d9f';
-import { session } from '../session.js?v=df24c0ad1d9f';
-import { h, fill, fmt, chip, dot, toast, openDialog, field, formatPickup, varietySelect, newRequestId, formatWhen, signed, boxesOf, noTimes, openedBoxQuestion } from '../ui.js?v=df24c0ad1d9f';
-import { canAdjustPacking, isManualPacking, adjustPacking, packingToAutomatic } from '../adjust-packing.js?v=df24c0ad1d9f';
-import { STATUS, statusBadge, draftBadge, othersDraftBadge, isOthersDraft, toteLine, packingBreakdown, splitBoxSize, varietyTotals } from '../orders-common.js?v=df24c0ad1d9f';
-import { go, render } from '../app.js?v=df24c0ad1d9f';
-import { boxState } from './inventory.js?v=df24c0ad1d9f';
-import { printTag } from '../box-tag.js?v=df24c0ad1d9f';
-import { planBoxes, planText, fillBoxes, fitBoxes } from '../box-plan.js?v=df24c0ad1d9f';
+import { similarName } from '../fuzzy.js?v=7ef9baf90bce';
+import { api } from '../api.js?v=7ef9baf90bce';
+import { session } from '../session.js?v=7ef9baf90bce';
+import { h, fill, fmt, chip, dot, toast, openDialog, field, formatPickup, varietySelect, newRequestId, formatWhen, signed, boxesOf, noTimes, openedBoxQuestion } from '../ui.js?v=7ef9baf90bce';
+import { canAdjustPacking, isManualPacking, adjustPacking, packingToAutomatic } from '../adjust-packing.js?v=7ef9baf90bce';
+import { STATUS, statusBadge, draftBadge, othersDraftBadge, isOthersDraft, toteLine, packingBreakdown, splitBoxSize, varietyTotals } from '../orders-common.js?v=7ef9baf90bce';
+import { go, render } from '../app.js?v=7ef9baf90bce';
+import { boxState } from './inventory.js?v=7ef9baf90bce';
+import { printTag } from '../box-tag.js?v=7ef9baf90bce';
+import { planBoxes, planText, fillBoxes, fitBoxes } from '../box-plan.js?v=7ef9baf90bce';
 
 const isOut = (kind, status) => (kind === 'tote' ? status !== 'not_packed' : status === 'delivered');
 
@@ -333,6 +334,9 @@ export async function orderView(idParam, { scan = false } = {}) {
     const body = { customer_name: form.customer_name, pickup_date: form.pickup_date || null, pickup_end: (form.pickup_date && form.pickup_end) || null, pickup_note: form.pickup_note, notes: form.notes, lines };
     try {
       if (isNew) {
+        // Warn before making an order for a customer who already has one with a very
+        // similar name (Tyler, 2026-12-08), so the same order isn't entered twice.
+        if (!createRequestId && !(await duplicateOk(form.customer_name))) return;
         createRequestId ||= newRequestId();
         const res = await api.createOrder({ ...body, draft: form.draft, request_id: createRequestId });
         // Start a fresh, empty form right away for the next order, with a banner
@@ -354,6 +358,30 @@ export async function orderView(idParam, { scan = false } = {}) {
       btn.disabled = false;
       btn.textContent = isNew ? 'Create order' : 'Enter change';
     }
+  }
+
+  async function duplicateOk(name) {
+    let orders = [];
+    try { orders = (await api.orders()).orders; } catch { return true; }
+    const same = orders.filter((o) => similarName(name, o.customer_name)).slice(0, 5);
+    if (!same.length) return true;
+    const ok = await openDialog({
+      title: '⚠ Are you sure? This may be a duplicate',
+      body: [
+        h('div', { class: 'dup-warn' },
+          h('p', {}, h('strong', {}, `${same.length === 1 ? 'An order' : 'Orders'} with a very similar name already ${same.length === 1 ? 'exists' : 'exist'}:`)),
+          same.map((o) => h('p', {},
+            h('strong', {}, `${o.customer_name} #${o.id}`),
+            ` · ${o.draft_by ? 'Draft' : STATUS[o.status].label}`,
+            o.pickup_date ? ` · Pickup ${formatPickup(o)}` : '',
+            h('br'), h('span', { class: 'small' }, varietyTotals(o.lines))))),
+        h('p', { class: 'muted small' }, `Only create it if ${form.customer_name.trim()} really needs another order.`),
+      ],
+      confirmLabel: 'Yes, create anyway',
+      danger: true,
+      className: 'dup-dialog',
+    });
+    return !!ok;
   }
 
   // Which whole bank boxes to open for a custom box of `trees` trees of one variety:
