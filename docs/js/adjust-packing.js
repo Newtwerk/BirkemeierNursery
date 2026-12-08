@@ -3,10 +3,10 @@
 // trees of each variety are locked here; changing them is done by editing the order.
 // Saving updates the order's lines (so Inventory, Trees needed and the box tag follow
 // right away) and, when the totes are set by hand, the order's tote plan.
-import { api } from './api.js?v=7ef9baf90bce';
-import { session } from './session.js?v=7ef9baf90bce';
-import { h, fmt, dot, toast, openDialog } from './ui.js?v=7ef9baf90bce';
-import { customPlan, bagSize } from './orders-common.js?v=7ef9baf90bce';
+import { api } from './api.js?v=c768de04b8b1';
+import { session } from './session.js?v=c768de04b8b1';
+import { h, fmt, dot, toast, openDialog } from './ui.js?v=c768de04b8b1';
+import { customPlan, bagSize } from './orders-common.js?v=c768de04b8b1';
 
 export const canAdjustPacking = (order) => !!order && session.can('adjust_packing') && (!order.draft_by || order.draft_by === session.employee?.id);
 export const isManualPacking = (order) => !!order?.auto_lines;

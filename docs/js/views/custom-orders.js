@@ -2,13 +2,13 @@
 // trees are mostly that variety and need a custom tote (not bags only; unprinted ones and drafts too), printed
 // first, soonest pickup first. Tapping one shows two buttons: pack that variety's
 // custom trees for it, and mark the order Packed.
-import { api } from '../api.js?v=7ef9baf90bce';
-import { session } from '../session.js?v=7ef9baf90bce';
-import { h, fmt, toast, openDialog, formatPickup, newRequestId, openedBoxQuestion, textOn } from '../ui.js?v=7ef9baf90bce';
-import { statusBadge } from '../orders-common.js?v=7ef9baf90bce';
-import { adjustPacking, packingToAutomatic } from '../adjust-packing.js?v=7ef9baf90bce';
-import { render } from '../app.js?v=7ef9baf90bce';
-import { wantsCheer, showCheer } from '../cheer.js?v=7ef9baf90bce';
+import { api } from '../api.js?v=c768de04b8b1';
+import { session } from '../session.js?v=c768de04b8b1';
+import { h, fmt, toast, openDialog, formatPickup, newRequestId, openedBoxQuestion, textOn } from '../ui.js?v=c768de04b8b1';
+import { statusBadge } from '../orders-common.js?v=c768de04b8b1';
+import { adjustPacking, packingToAutomatic } from '../adjust-packing.js?v=c768de04b8b1';
+import { render } from '../app.js?v=c768de04b8b1';
+import { wantsCheer, showCheer } from '../cheer.js?v=c768de04b8b1';
 
 const mix = (o, key = 'custom') => h('div', { class: 'co-mix' }, o[key].map((c, i) => {
   const v = session.variety(c.variety_id);
@@ -77,9 +77,16 @@ function details(variety, order) {
   // Already checked off on the order: on a printed order only the rest is left to pack.
   const prog = progressOf(order, variety.id);
   const trees = order.printed && prog && !prog.full ? custom - prog.packed : custom;
+  // Packed in whole 20s (Tyler, 2026-12-08): the trees added to inventory are rounded
+  // down to a multiple of 20; the few extra come from the pull box, which is already
+  // counted. The order still shows all `trees` of the variety as packed.
+  const packTrees = Math.floor(trees / 20) * 20;
+  const extra = trees - packTrees;
   let requestId = null;
   let packedTrees = false;
-  const label = prog?.full ? `${variety.name} already packed ✓` : order.printed && prog ? `Pack remaining ${fmt(trees)} ${variety.name}` : `Pack ${fmt(trees)} ${variety.name}`;
+  const label = prog?.full ? `${variety.name} already packed ✓`
+    : !packTrees ? `Check off ${fmt(trees)} ${variety.name} (pull box)`
+    : order.printed && prog ? `Pack remaining ${fmt(packTrees)} ${variety.name}` : `Pack ${fmt(packTrees)} ${variety.name}`;
   const packBtn = h('button', {
     class: 'btn co-pack' + (prog?.full ? ' done' : ''),
     style: prog?.full ? {} : { background: variety.color_hex, color: textOn(variety.color_hex) },
@@ -87,19 +94,19 @@ function details(variety, order) {
       if (packedTrees || prog?.full || (prog && !order.printed)) {
         const why = packedTrees ? 'These trees were already added for this order a moment ago.'
           : `The order shows ${variety.name} ${progressText(order, variety.id)}.`;
-        const again = await openDialog({ title: `Pack ${fmt(trees)} ${variety.name} anyway?`, body: h('p', {}, why), confirmLabel: 'Yes, add them', danger: true });
+        const again = await openDialog({ title: `Pack ${fmt(packTrees)} ${variety.name} anyway?`, body: h('p', {}, why), confirmLabel: 'Yes, add them', danger: true });
         if (!again) return;
         requestId = null;
       }
       requestId ||= newRequestId();
       packBtn.disabled = true;
       try {
-        await api.pack({ request_id: requestId, variety_id: variety.id, custom_trees: trees });
+        if (packTrees) await api.pack({ request_id: requestId, variety_id: variety.id, custom_trees: packTrees });
         packedTrees = true;
         requestId = null;
-        toast(`Saved ✓ ${fmt(trees)} ${variety.name}`);
-        if (wantsCheer(session.employee)) showCheer();
-        packBtn.textContent = `Packed ${fmt(trees)} ${variety.name} ✓`;
+        toast(packTrees ? `Saved ✓ ${fmt(packTrees)} ${variety.name}` : `Checked off ${fmt(trees)} ${variety.name}`);
+        if (packTrees && wantsCheer(session.employee)) showCheer();
+        packBtn.textContent = packTrees ? `Packed ${fmt(packTrees)} ${variety.name} ✓` : `Checked off ${fmt(trees)} ${variety.name} ✓`;
         // Check the variety off on the order too (Tyler): all of it on a printed order;
         // on one not printed yet, these trees count toward the variety's whole amount.
         const target = (order.printed ? order.custom : order.totals).find((x) => x.variety_id === variety.id)?.trees || custom;
@@ -178,7 +185,8 @@ function details(variety, order) {
     packBtn,
     h('p', { class: 'co-hint' }, prog?.full
       ? `This order already shows all ${fmt(custom)} ${variety.name} as packed. Tap only if more really need to be added.`
-      : `Adds ${fmt(trees)} ${variety.name} trees to the yard, the same as packing them on Pack Trees.`),
+      : !packTrees ? `Fewer than 20 ${variety.name}: take them from the pull box. Nothing is added to the yard; the order shows them as packed.`
+      : `Adds ${fmt(packTrees)} ${variety.name} trees to the yard, the same as packing them on Pack Trees.${extra ? ` The other ${fmt(extra)} come from the pull box; the order shows all ${fmt(trees)} as packed.` : ''}`),
     markBtn,
     packingRow,
     h('p', { class: 'co-hint' }, order.draft
