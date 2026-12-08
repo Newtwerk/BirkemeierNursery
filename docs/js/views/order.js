@@ -1,14 +1,14 @@
 // One customer order: create, edit, change status, see its history.
-import { similarName } from '../fuzzy.js?v=c768de04b8b1';
-import { api } from '../api.js?v=c768de04b8b1';
-import { session } from '../session.js?v=c768de04b8b1';
-import { h, fill, fmt, chip, dot, toast, openDialog, field, formatPickup, varietySelect, newRequestId, formatWhen, signed, boxesOf, noTimes, openedBoxQuestion } from '../ui.js?v=c768de04b8b1';
-import { canAdjustPacking, isManualPacking, adjustPacking, packingToAutomatic } from '../adjust-packing.js?v=c768de04b8b1';
-import { STATUS, statusBadge, draftBadge, othersDraftBadge, isOthersDraft, toteLine, packingBreakdown, splitBoxSize, varietyTotals } from '../orders-common.js?v=c768de04b8b1';
-import { go, render } from '../app.js?v=c768de04b8b1';
-import { boxState } from './inventory.js?v=c768de04b8b1';
-import { printTag } from '../box-tag.js?v=c768de04b8b1';
-import { planBoxes, planText, fillBoxes, fitBoxes } from '../box-plan.js?v=c768de04b8b1';
+import { similarName } from '../fuzzy.js?v=2d223ae7c18b';
+import { api } from '../api.js?v=2d223ae7c18b';
+import { session } from '../session.js?v=2d223ae7c18b';
+import { h, fill, fmt, chip, dot, toast, openDialog, field, formatPickup, varietySelect, newRequestId, formatWhen, signed, boxesOf, noTimes, openedBoxQuestion } from '../ui.js?v=2d223ae7c18b';
+import { canAdjustPacking, isManualPacking, adjustPacking, packingToAutomatic } from '../adjust-packing.js?v=2d223ae7c18b';
+import { STATUS, statusBadge, draftBadge, othersDraftBadge, isOthersDraft, toteLine, packingBreakdown, splitBoxSize, varietyTotals } from '../orders-common.js?v=2d223ae7c18b';
+import { go, render } from '../app.js?v=2d223ae7c18b';
+import { boxState } from './inventory.js?v=2d223ae7c18b';
+import { printTag } from '../box-tag.js?v=2d223ae7c18b';
+import { planBoxes, planText, fillBoxes, fitBoxes } from '../box-plan.js?v=2d223ae7c18b';
 
 const isOut = (kind, status) => (kind === 'tote' ? status !== 'not_packed' : status === 'delivered');
 
@@ -1014,7 +1014,11 @@ export async function orderView(idParam, { scan = false } = {}) {
       return;
     }
     fill(root,
-      h('a', { href: '#/orders', class: 'link' }, '← All orders'),
+      // Delete sits at the top, next to the way back, so it can always be reached
+      // without scrolling (Tyler, 2026-12-08: it was out of reach at the bottom).
+      h('div', { class: 'order-top' },
+        h('a', { href: '#/orders', class: 'link' }, '← All orders'),
+        !isNew && canEdit && order.status === 'not_packed' && h('button', { class: 'btn danger small delete-order', onclick: remove }, '🗑 Delete order')),
       isNew && created && h('div', { class: 'created-banner', role: 'status' },
         h('strong', {}, created.draft ? '✓ Draft saved' : '✓ Order completed'),
         h('span', {}, ` ${created.name} (#${created.id}). `),
@@ -1027,7 +1031,6 @@ export async function orderView(idParam, { scan = false } = {}) {
       bankWarning(),
       canEdit ? editForm() : order ? readOnlyContents() : h('p', {}, 'Only office staff can create orders.'),
       !isNew && historyPanel(),
-      !isNew && canEdit && order.status === 'not_packed' && h('button', { class: 'btn danger small', onclick: remove }, 'Delete order'),
     );
     if (dirty) markDirty();
   }

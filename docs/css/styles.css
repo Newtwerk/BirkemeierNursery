@@ -587,3 +587,5 @@ body { overflow-x: clip; }
 .adj-row input[type="number"] { width: 5.5em; min-width: 0; padding: 6px; }
 .adj-name { flex: 1; }
 .adj-custom.error, .adj-summary .error { color: #c0392b; font-weight: 700; }
+.order-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.order-top .delete-order { min-height: 36px; padding: 4px 12px; }
