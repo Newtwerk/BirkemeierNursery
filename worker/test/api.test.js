@@ -954,7 +954,8 @@ test('Adjust packing: Tyler and Trent move trees between boxes, totals locked, i
   assert.equal(ok.status, 200, JSON.stringify(ok.body));
   const after = await sizes();
   assert.equal(after[500] - (before[500] || 0), 1);
-  assert.equal((after[400] || 0) - (before[400] || 0), -1);
+  // One 400 goes out as a bank box (another may be opened for the 100 more custom trees).
+  assert.ok((after[400] || 0) - (before[400] || 0) <= -1);
   order = await get();
   assert.ok(order.auto_lines);
   assert.equal(JSON.parse(order.tote_plan).totes.length, 2);
@@ -966,7 +967,7 @@ test('Adjust packing: Tyler and Trent move trees between boxes, totals locked, i
   order = await get();
   assert.equal(order.auto_lines, null);
   assert.equal(order.tote_plan, null);
-  assert.deepEqual(await sizes(), before);
+  assert.equal((await sizes())[500] || 0, before[500] || 0);
   assert.deepEqual(order.lines.filter((l) => l.kind === 'bank').map((l) => [l.boxes, l.box_size]), [[2, 500]]);
 });
 
@@ -986,4 +987,22 @@ test('Adjust packing: an edit that changes the trees sets packing back to automa
   order = (await call('Tyler', 'GET', `/api/orders/${id}`)).body.order;
   assert.equal(order.tote_plan, null);
   assert.equal(order.auto_lines, null);
+});
+
+test('Not Packed straight to Delivered counts the unpacked custom trees as packed', async () => {
+  const v = ids.Theta;
+  const before = (await yard('Theta')).in_yard;
+  const o = await call('Nancy', 'POST', '/api/orders', { request_id: rid(), customer_name: 'StraightDel', lines: [{ kind: 'tote', variety_id: v, trees: 300 }] });
+  await call('Nancy', 'POST', `/api/orders/${o.body.id}/printed`, { printed: true });
+  // 100 already packed and checked off on the order.
+  await call('Trent', 'POST', '/api/packing', { request_id: rid(), variety_id: v, custom_trees: 100 });
+  await call('Trent', 'POST', `/api/orders/${o.body.id}/checks`, { variety_id: v, trees: 300, checked: true, packed: 100 });
+  const order = (await call('Tyler', 'GET', `/api/orders/${o.body.id}`)).body.order;
+  const r = await call('Tyler', 'PUT', `/api/orders/${o.body.id}`, { version: order.version, status: 'delivered' });
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  assert.deepEqual(r.body.auto_packed, [{ variety_id: v, trees: 200 }]);
+  // 100 + 200 packed, 300 delivered: the yard ends where it started.
+  assert.equal((await yard('Theta')).in_yard, before);
+  const mine = (await call('Tyler', 'GET', '/api/packing/mine')).body.everyone;
+  assert.ok(mine.some((e) => e.variety_id === v && e.trees === 200));
 });

@@ -1,10 +1,10 @@
 // Pack Trees: the screen used on phones in the packing shed.
 // Choose variety → box size → number of boxes → Save. Everything else is automatic.
-import { api } from '../api.js?v=941864c24ca0';
-import { session } from '../session.js?v=941864c24ca0';
-import { h, fill, fmt, chip, textOn, toast, formatWhen, newRequestId, openDialog, boxesOf } from '../ui.js?v=941864c24ca0';
-import { wantsCheer, showCheer } from '../cheer.js?v=941864c24ca0';
-import { pickupBanner } from '../orders-common.js?v=941864c24ca0';
+import { api } from '../api.js?v=d3ba1999f624';
+import { session } from '../session.js?v=d3ba1999f624';
+import { h, fill, fmt, chip, textOn, toast, formatWhen, newRequestId, openDialog, boxesOf } from '../ui.js?v=d3ba1999f624';
+import { wantsCheer, showCheer } from '../cheer.js?v=d3ba1999f624';
+import { pickupBanner } from '../orders-common.js?v=d3ba1999f624';
 
 export async function packView() {
   const showPickups = !!session.employee?.pickup_banner;

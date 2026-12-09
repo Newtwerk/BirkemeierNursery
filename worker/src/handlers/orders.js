@@ -228,6 +228,26 @@ function describeTotePlan(plan, varieties) {
   return [...plan.totes.map((t, i) => `tote ${i + 1}: ${list(t)}`), plan.bags.length ? `bags: ${list(plan.bags)}` : null].filter(Boolean).join('; ');
 }
 
+// Custom trees of each variety not yet checked off as packed on the order (a check
+// counts only while its tree number still matches, the same as on the order page).
+async function unpackedCustom(env, orderId, lines, printed) {
+  const { results: checks } = await env.DB.prepare('SELECT variety_id, trees, packed FROM order_checks WHERE order_id = ?').bind(orderId).all();
+  const custom = new Map();
+  const total = new Map();
+  for (const l of lines) {
+    total.set(l.variety_id, (total.get(l.variety_id) || 0) + l.trees);
+    if (l.kind === 'tote') custom.set(l.variety_id, (custom.get(l.variety_id) || 0) + l.trees);
+  }
+  const out = [];
+  for (const [variety_id, trees] of custom) {
+    const target = printed ? trees : total.get(variety_id);
+    const c = checks.find((x) => x.variety_id === variety_id && x.trees === target);
+    const done = c ? Math.min(trees, c.packed == null ? target : c.packed) : 0;
+    if (trees - done > 0) out.push({ variety_id, trees: trees - done });
+  }
+  return out;
+}
+
 // PUT /api/orders/:id — edit details, contents and/or status in one safe step.
 export async function updateOrder(request, env, employee, params) {
   requireAny(employee, 'can_manage_orders');
@@ -318,11 +338,19 @@ export async function updateOrder(request, env, employee, params) {
 
   // Custom box trees are taken out of bank boxes. When an order needs more trees than
   // are left in already-opened boxes, record which bank boxes were opened.
-  const openings = await planBoxOpenings(env, adjustments, body.open_box_sizes || {}, varieties, customer, id);
+  // Not Packed straight to Delivered (Tyler, 2026-12-09): the custom trees not already
+  // checked off as packed are counted as packed now, the same as tapping Pack for them,
+  // so they are added to the yard before they leave with the order.
+  const autoPacked = order.status === 'not_packed' && status === 'delivered'
+    ? await unpackedCustom(env, id, newLines, !!order.tag_printed_at) : [];
+  const addedBy = new Map(autoPacked.map((p) => [p.variety_id, p.trees]));
+  const forOpenings = adjustments.map((a) => (a.part === 'tote' && addedBy.has(a.variety_id) ? { ...a, quantity: a.quantity + addedBy.get(a.variety_id) } : a));
+  const openings = await planBoxOpenings(env, forOpenings, body.open_box_sizes || {}, varieties, customer, id);
 
   // What changed, in plain words, for the order's history.
   const changeNotes = [];
   if (status !== order.status) changeNotes.push(['status', `Status changed from ${STATUS_LABELS[order.status]} to ${STATUS_LABELS[status]}`]);
+  if (autoPacked.length) changeNotes.push(['status', `Custom trees counted as packed: ${autoPacked.map((p) => `${p.trees} ${name(p.variety_id)}`).join(', ')}`]);
   if (customer !== order.customer_name) changeNotes.push(['details', `Customer name changed from "${order.customer_name}" to "${customer}"`]);
   const when = (a, b) => (a ? (b ? `${a} to ${b}` : a) : 'none');
   if (pickup !== order.pickup_date || (pickupEnd || null) !== (order.pickup_end || null)) changeNotes.push(['details', `Pickup date changed from ${when(order.pickup_date, order.pickup_end)} to ${when(pickup, pickupEnd)}`]);
@@ -362,6 +390,20 @@ export async function updateOrder(request, env, employee, params) {
       );
     }
   }
+  for (const p of autoPacked) {
+    const prid = `${token}:packed:${p.variety_id}`;
+    const what = `Packed ${p.trees} custom trees (counted when ${customer}, order #${id}, went straight to Delivered)`;
+    statements.push(
+      env.DB.prepare(
+        `INSERT INTO packing_entries (request_id, employee_id, variety_id, box_size, boxes, trees, note)
+         SELECT ?, ?, ?, NULL, NULL, ?, ? WHERE ${guard}`,
+      ).bind(prid, employee.id, p.variety_id, p.trees, what, id, token),
+      env.DB.prepare(
+        `INSERT INTO inventory_ledger (employee_id, variety_id, quantity, kind, description, packing_entry_id, box_size, boxes)
+         SELECT ?, ?, ?, 'packed', ?, id, NULL, NULL FROM packing_entries WHERE request_id = ?`,
+      ).bind(employee.id, p.variety_id, p.trees, what, prid),
+    );
+  }
   for (const o of openings) {
     statements.push(
       env.DB.prepare(
@@ -388,7 +430,7 @@ export async function updateOrder(request, env, employee, params) {
 
   const results = await env.DB.batch(statements);
   if (results[0].meta.changes !== 1) throw staleError();
-  return json({ ok: true, version: version + 1, inventory_changes: adjustments.length });
+  return json({ ok: true, version: version + 1, inventory_changes: adjustments.length + autoPacked.length, auto_packed: autoPacked });
 }
 
 // POST /api/orders/share-drafts — { id } shares one of my drafts, no id shares all of them.
