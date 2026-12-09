@@ -1,14 +1,14 @@
 // One customer order: create, edit, change status, see its history.
-import { similarName } from '../fuzzy.js?v=d3ba1999f624';
-import { api } from '../api.js?v=d3ba1999f624';
-import { session } from '../session.js?v=d3ba1999f624';
-import { h, fill, fmt, chip, dot, toast, openDialog, field, formatPickup, varietySelect, newRequestId, formatWhen, signed, boxesOf, noTimes, openedBoxQuestion } from '../ui.js?v=d3ba1999f624';
-import { canAdjustPacking, isManualPacking, adjustPacking, packingToAutomatic } from '../adjust-packing.js?v=d3ba1999f624';
-import { STATUS, statusBadge, draftBadge, othersDraftBadge, isOthersDraft, toteLine, packingBreakdown, splitBoxSize, varietyTotals } from '../orders-common.js?v=d3ba1999f624';
-import { go, render } from '../app.js?v=d3ba1999f624';
-import { boxState } from './inventory.js?v=d3ba1999f624';
-import { printTag } from '../box-tag.js?v=d3ba1999f624';
-import { planBoxes, planText, fillBoxes, fitBoxes } from '../box-plan.js?v=d3ba1999f624';
+import { similarName } from '../fuzzy.js?v=f9a33d6ca5a8';
+import { api } from '../api.js?v=f9a33d6ca5a8';
+import { session } from '../session.js?v=f9a33d6ca5a8';
+import { h, fill, fmt, chip, dot, toast, openDialog, field, formatPickup, varietySelect, newRequestId, formatWhen, signed, boxesOf, noTimes, openedBoxQuestion } from '../ui.js?v=f9a33d6ca5a8';
+import { canAdjustPacking, isManualPacking, adjustPacking, packingToAutomatic } from '../adjust-packing.js?v=f9a33d6ca5a8';
+import { STATUS, statusBadge, draftBadge, othersDraftBadge, isOthersDraft, toteLine, packingBreakdown, splitBoxSize, varietyTotals } from '../orders-common.js?v=f9a33d6ca5a8';
+import { go, render } from '../app.js?v=f9a33d6ca5a8';
+import { boxState } from './inventory.js?v=f9a33d6ca5a8';
+import { printTag } from '../box-tag.js?v=f9a33d6ca5a8';
+import { planBoxes, planText, fillBoxes, fitBoxes } from '../box-plan.js?v=f9a33d6ca5a8';
 
 const isOut = (kind, status) => (kind === 'tote' ? status !== 'not_packed' : status === 'delivered');
 
@@ -372,7 +372,7 @@ export async function orderView(idParam, { scan = false } = {}) {
         h('div', { class: 'dup-warn' },
           h('p', {}, h('strong', {}, `${same.length === 1 ? 'An order' : 'Orders'} with a very similar name already ${same.length === 1 ? 'exists' : 'exist'}:`)),
           same.map((o) => h('p', {},
-            h('strong', {}, `${o.customer_name} #${o.id}`),
+            h('strong', {}, `${o.customer_name} #${o.order_number ?? o.id}`),
             ` · ${o.draft_by ? 'Draft' : STATUS[o.status].label}`,
             o.pickup_date ? ` · Pickup ${formatPickup(o)}` : '',
             h('br'), h('span', { class: 'small' }, varietyTotals(o.lines))))),
@@ -485,6 +485,20 @@ export async function orderView(idParam, { scan = false } = {}) {
       },
     });
     if (ok) toast(`Marked ${STATUS[to].label}`);
+    render();
+  }
+
+  // Change the order's number (Tyler, 2026-12-09). Taking another order's number swaps them.
+  async function renumber() {
+    const input = h('input', { type: 'number', inputmode: 'numeric', min: 1, value: order.order_number ?? order.id });
+    const res = await openDialog({
+      title: `Change the number for ${order.customer_name}`,
+      body: [field('New order number', input, 'If another order already has this number, the two orders swap numbers.')],
+      confirmLabel: 'Change number',
+      onConfirm: () => api.setOrderNumber(order.id, Number(input.value)),
+    });
+    if (!res) return;
+    toast(res.swapped ? `Now #${res.order_number}. ${res.swapped.customer_name} is now #${res.swapped.order_number}.` : `Now #${res.order_number}`);
     render();
   }
 
@@ -1000,7 +1014,7 @@ export async function orderView(idParam, { scan = false } = {}) {
         onclick: () => changeStatus(key),
       }, key === order.status ? `${STATUS[key].label} ✓` : `Mark ${STATUS[key].label}`);
     return [
-      h('h1', { class: 'scan-name' }, order.customer_name, h('small', { class: 'muted' }, ` #${order.id}`)),
+      h('h1', { class: 'scan-name' }, order.customer_name, h('small', { class: 'muted' }, ` #${order.order_number ?? order.id}`)),
       h('div', { class: 'status-head' }, h('span', {}, 'Status now: '), statusBadge(order.status)),
       h('div', { class: 'scan-buttons' }, big('packed'), big('delivered')),
       !canEdit && h('p', { class: 'warn small' }, 'Only people with Orders permission can change an order’s status.'),
@@ -1026,7 +1040,8 @@ export async function orderView(idParam, { scan = false } = {}) {
         h('strong', {}, created.draft ? '✓ Draft saved' : '✓ Order completed'),
         h('span', {}, ` ${created.name} (#${created.id}). `),
         h('a', { href: `#/orders/${created.id}` }, 'Open it')),
-      h('h1', {}, isNew ? 'New order' : `${order.customer_name}`, !isNew && h('small', { class: 'muted' }, ` #${order.id}`)),
+      h('h1', {}, isNew ? 'New order' : `${order.customer_name}`, !isNew && h('small', { class: 'muted' }, ` #${order.order_number ?? order.id}`),
+        !isNew && session.can('adjust_packing') && !othersDraft && h('button', { class: 'btn small ghost renumber-btn', onclick: renumber }, 'Change #')),
       canEdit ? (updateTotals(), totalsBox) : order && h('div', { class: 'order-totals' }, h('b', { class: 'small' }, 'Total trees'), varietyTotals(order.lines, { percent: true })),
       !isNew && statusPanel(),
       !isNew && packingPanel(),

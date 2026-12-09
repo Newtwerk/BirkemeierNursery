@@ -1,10 +1,10 @@
 // Notes tab (Nancy): new delivery notes, voice notes and tote returns, then the
 // order notes and changes other people made. Opening the tab clears the banner.
-import { api } from '../api.js?v=d3ba1999f624';
-import { h, toast, formatWhen, noTimes, fmt, formatPickup } from '../ui.js?v=d3ba1999f624';
-import { render } from '../app.js?v=d3ba1999f624';
-import { session } from '../session.js?v=d3ba1999f624';
-import { voicePlayer } from './home.js?v=d3ba1999f624';
+import { api } from '../api.js?v=f9a33d6ca5a8';
+import { h, toast, formatWhen, noTimes, fmt, formatPickup } from '../ui.js?v=f9a33d6ca5a8';
+import { render } from '../app.js?v=f9a33d6ca5a8';
+import { session } from '../session.js?v=f9a33d6ca5a8';
+import { voicePlayer } from './home.js?v=f9a33d6ca5a8';
 
 export async function inboxView() {
   const [{ alerts = [], returns = [], voice = [] }, { changes }] = await Promise.all([api.deliveryAlerts(), api.inbox()]);
@@ -35,7 +35,7 @@ export async function inboxView() {
       const { packed, started = [], orders } = await api.recommendedPrint();
       const v = packed && session.variety(packed.variety_id);
       const item = (o, tag) => h('li', {},
-        h('a', { href: `#/orders/${o.id}` }, h('strong', {}, o.customer_name), ` #${o.id}`),
+        h('a', { href: `#/orders/${o.id}` }, h('strong', {}, o.customer_name), ` #${o.order_number ?? o.id}`),
         tag && [' ', h('span', { class: 'badge ' + (o.status === 'packed' ? 'st-packed' : 'partial-badge') }, tag)],
         h('div', { class: 'small' }, [o.pickup_date ? `Pickup ${formatPickup(o)}` : 'No pickup date', o.draft && 'Draft'].filter(Boolean).join(' · ')),
         h('div', { class: 'small' }, o.custom.map((c, i) => {
@@ -68,7 +68,7 @@ export async function inboxView() {
           alerts.length > 0 && h('h2', {}, `⚠ New delivery note${alerts.length === 1 ? '' : 's'} (${alerts.length})`),
           alerts.length > 0 && h('ul', {}, alerts.map((a) =>
             h('li', {},
-              h('a', { href: `#/orders/${a.id}` }, `${a.customer_name} #${a.id}`),
+              h('a', { href: `#/orders/${a.id}` }, `${a.customer_name} #${a.order_number ?? a.id}`),
               h('div', { class: 'note' }, a.delivery_notes),
               seenButton(() => api.deliveryNotesSeen(a.id))))),
           voice.length > 0 && h('h2', {}, `⚠ New voice note${voice.length === 1 ? '' : 's'} (${voice.length})`),

@@ -21,7 +21,7 @@ async function view(env, order) {
   ).bind(order.id).all();
   // Packing may open a bank box: ask which size (see boxChoices).
   const choices = order.status === 'not_packed' ? await boxChoices(env, toteTotals(results.map((l) => ({ ...l, variety_id: l.variety_id })))) : [];
-  return { id: order.id, customer_name: order.customer_name, status: order.status, lines: results, box_choices: choices };
+  return { id: order.id, order_number: order.order_number ?? order.id, customer_name: order.customer_name, status: order.status, lines: results, box_choices: choices };
 }
 
 // GET /api/scan/:token

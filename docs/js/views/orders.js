@@ -1,10 +1,10 @@
 // Customer Orders: the list.
-import { api } from '../api.js?v=d3ba1999f624';
-import { session } from '../session.js?v=d3ba1999f624';
-import { h, formatDate, formatPickup, toast } from '../ui.js?v=d3ba1999f624';
-import { matchScore } from '../fuzzy.js?v=d3ba1999f624';
-import { render } from '../app.js?v=d3ba1999f624';
-import { statusBadge, draftBadge, othersDraftBadge, notPrintedBadge, isOthersDraft, varietyTotals, toteLine, pickupBanner, partlyPacked, progressStage } from '../orders-common.js?v=d3ba1999f624';
+import { api } from '../api.js?v=f9a33d6ca5a8';
+import { session } from '../session.js?v=f9a33d6ca5a8';
+import { h, formatDate, formatPickup, toast } from '../ui.js?v=f9a33d6ca5a8';
+import { matchScore } from '../fuzzy.js?v=f9a33d6ca5a8';
+import { render } from '../app.js?v=f9a33d6ca5a8';
+import { statusBadge, draftBadge, othersDraftBadge, notPrintedBadge, isOthersDraft, varietyTotals, toteLine, pickupBanner, partlyPacked, progressStage } from '../orders-common.js?v=f9a33d6ca5a8';
 
 // "Not Printed" / "Printed": not packed yet, by whether the box tag was printed (set on the order).
 // "Showing:" choices, from least done to most done (Tyler, 2026-12-07).
@@ -23,10 +23,27 @@ const DRAFTS = ['drafts', 'My drafts', (o) => !!o.draft_by && !isOthersDraft(o)]
 
 const orderSize = (o) => o.lines.reduce((sum, l) => sum + (Number(l.trees) || 0), 0);
 const byPickup = (a, b) => (a.pickup_date || '9999').localeCompare(b.pickup_date || '9999') || a.customer_name.localeCompare(b.customer_name);
+// The variety an order has the most trees of (bank boxes and custom together), and how many.
+function mainVariety(o) {
+  const by = new Map();
+  for (const l of o.lines) by.set(l.variety_id, (by.get(l.variety_id) || 0) + (Number(l.trees) || 0));
+  let best = null;
+  for (const [vid, n] of by) if (!best || n > best.trees) best = { vid, trees: n };
+  return best || { vid: null, trees: 0 };
+}
+// Variety sort (Tyler, 2026-12-09): orders grouped by their main variety, in the order
+// varieties are listed on the site; lowest order number first within a group (Tyler).
+const varietyRank = (vid) => { const i = session.varieties.findIndex((v) => v.id === vid); return i < 0 ? 9999 : i; };
+const byVariety = (a, b) => {
+  const x = mainVariety(a);
+  const y = mainVariety(b);
+  return varietyRank(x.vid) - varietyRank(y.vid) || (a.order_number ?? a.id) - (b.order_number ?? b.id);
+};
 const SORTS = [
   ['default', 'Progress', (a, b) => progressStage(a) - progressStage(b)],
   ['name', 'A to Z', (a, b) => a.customer_name.localeCompare(b.customer_name, 'en', { sensitivity: 'base' })],
   ['pickup', 'Pickup date', byPickup],
+  ['variety', 'Main variety', byVariety],
   ['size', 'Biggest first', (a, b) => orderSize(b) - orderSize(a) || a.customer_name.localeCompare(b.customer_name)],
 ];
 
@@ -105,7 +122,7 @@ export async function ordersView(params) {
       : [];
     suggestBox.replaceChildren(...best.map(({ o }) => h('li', {},
       h('a', { href: `#/orders/${o.id}`, onpointerdown: (e) => { e.preventDefault(); picked = true; location.hash = `#/orders/${o.id}`; } },
-        h('b', {}, o.customer_name), h('span', { class: 'muted small' }, ` #${o.id}`), ' ', statusBadge(o.status)))));
+        h('b', {}, o.customer_name), h('span', { class: 'muted small' }, ` #${o.order_number ?? o.id}`), ' ', statusBadge(o.status)))));
     suggestBox.hidden = !best.length;
   };
   const searchBox = h('input', {
@@ -149,7 +166,10 @@ export async function ordersView(params) {
       ? h(
           'ul',
           { class: 'order-list' },
-          shown.map((o) =>
+          shown.map((o, i) => [
+            // "Main variety" sort: a small heading where each variety's group starts.
+            sort[0] === 'variety' && !search && (i === 0 || mainVariety(shown[i - 1]).vid !== mainVariety(o).vid) &&
+              h('li', { class: 'variety-head' }, `Mostly ${session.variety(mainVariety(o).vid)?.name || 'no variety'}`),
             h(
               'li',
               { class: o.draft_by ? 'draft' : '' },
@@ -157,14 +177,14 @@ export async function ordersView(params) {
                 'a',
                 { href: `#/orders/${o.id}` },
                 h('div', { class: 'ol-top' }, h('strong', {}, o.customer_name), o.delivery_notes_unseen ? h('span', { class: 'badge st-alert' }, 'New delivery note') : '', o.draft_by ? (isOthersDraft(o) ? othersDraftBadge(o) : draftBadge()) : h('span', { class: 'ol-badges' }, o.status === 'not_packed' && !o.tag_printed_at && notPrintedBadge(), partlyPacked(o) ? h('span', { class: 'badge partial-badge' }, 'Partially packed') : statusBadge(o.status))),
-                h('div', { class: 'ol-date muted' }, o.pickup_date ? `Pickup ${formatPickup(o)}` : 'No pickup date', ` · #${o.id}`, o.customer_notified_at && o.status !== 'delivered' && h('span', { class: 'notified-tag' }, ' · ✓ Customer notified')),
+                h('div', { class: 'ol-date muted' }, o.pickup_date ? `Pickup ${formatPickup(o)}` : 'No pickup date', ` · #${o.order_number ?? o.id}`, o.customer_notified_at && o.status !== 'delivered' && h('span', { class: 'notified-tag' }, ' · ✓ Customer notified')),
                 o.pickup_note && h('div', { class: 'small' }, `Pickup note: ${o.pickup_note}`),
                 varietyTotals(o.lines),
                 o.delivery_notes && h('div', { class: 'small' + (o.delivery_notes_unseen ? ' red-flag' : '') }, `Delivery notes: ${o.delivery_notes}`),
                 h('div', { class: 'small' }, toteLine(o.lines, { short: true })),
               ),
             ),
-          ),
+          ]),
         )
       : h('p', { class: 'muted center' }, 'No orders here.'),
   );

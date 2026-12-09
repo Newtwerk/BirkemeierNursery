@@ -1,6 +1,10 @@
 // Shared order wording, used by the order list and the order screen.
-import { session } from './session.js?v=d3ba1999f624';
-import { h, fmt, dot } from './ui.js?v=d3ba1999f624';
+import { session } from './session.js?v=f9a33d6ca5a8';
+import { h, fmt, dot } from './ui.js?v=f9a33d6ca5a8';
+
+// The order's number as shown ("#12"): people can rearrange numbers (Tyler, 2026-12-09);
+// the id behind it never changes.
+export const orderNo = (o) => o?.order_number ?? o?.id;
 
 export const STATUS = {
   not_packed: { label: 'Not Packed', cls: 'st-not' },

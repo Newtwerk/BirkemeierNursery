@@ -1,8 +1,8 @@
 // The box tag as a one-page PDF (US letter), drawn in the browser. Printing a PDF
 // from an iPhone leaves out the web address, date and page number that Safari adds
 // when it prints a web page, and a PDF always comes out as exactly one page.
-import { verseFor } from './verses.js?v=d3ba1999f624';
-import { qrMatrix } from './qr.js?v=d3ba1999f624';
+import { verseFor } from './verses.js?v=f9a33d6ca5a8';
+import { qrMatrix } from './qr.js?v=f9a33d6ca5a8';
 
 const DPI = 200;
 const PAGE_W = 8.5;
@@ -37,7 +37,7 @@ function drawTag(data, qrText) {
   const customText = (l) => `${l.n}  ${fmt(l.t)}`;
   const bankText = (l) => `${l.n}  ${l.b} - ${fmt(l.s)}`;
   const totesText = `Total Totes: ${data.totes}${data.bags ? `  +  ${data.bags} Bag${data.bags === 1 ? '' : 's'}` : ''}`;
-  const scanText = `Scan the code to mark Packed or Delivered · Order #${data.id}`;
+  const scanText = `Scan the code to mark Packed or Delivered · Order #${data.no ?? data.id}`;
   const verse = verseFor(data.id);
   const verseText = `\u201c${verse.text}\u201d ${verse.ref}`;
   // Bottom left: the scan message (under the QR code). Bottom right: the verse.

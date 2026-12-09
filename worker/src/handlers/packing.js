@@ -284,7 +284,7 @@ export async function recommendedPrint(request, env, employee) {
 async function startedUnprinted(env) {
   const [orders, lines, checks] = await env.DB.batch([
     env.DB.prepare(
-      `SELECT id, customer_name, pickup_date, pickup_end, pickup_note, status, draft_by IS NOT NULL AS draft FROM orders
+      `SELECT id, order_number, customer_name, pickup_date, pickup_end, pickup_note, status, draft_by IS NOT NULL AS draft FROM orders
         WHERE deleted_at IS NULL AND tag_printed_at IS NULL AND status IN ('not_packed', 'packed')
         ORDER BY status = 'packed' DESC, pickup_date IS NULL, pickup_date, id`,
     ),
@@ -317,7 +317,7 @@ async function startedUnprinted(env) {
 
 async function customOrderList(env, varietyId) {
   const { results } = await env.DB.prepare(
-    `SELECT o.id, o.customer_name, o.pickup_date, o.pickup_end, o.pickup_note, o.version,
+    `SELECT o.id, o.order_number, o.customer_name, o.pickup_date, o.pickup_end, o.pickup_note, o.version,
             o.tag_printed_at IS NOT NULL AS printed, o.draft_by IS NOT NULL AS draft, o.auto_lines IS NOT NULL AS manual,
             ol.kind, ol.variety_id, SUM(ol.trees) AS trees
        FROM orders o JOIN order_lines ol ON ol.order_id = o.id

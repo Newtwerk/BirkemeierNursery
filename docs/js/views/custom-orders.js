@@ -2,13 +2,13 @@
 // trees are mostly that variety and need a custom tote (not bags only; unprinted ones and drafts too), printed
 // first, soonest pickup first. Tapping one shows two buttons: pack that variety's
 // custom trees for it, and mark the order Packed.
-import { api } from '../api.js?v=d3ba1999f624';
-import { session } from '../session.js?v=d3ba1999f624';
-import { h, fmt, toast, openDialog, formatPickup, newRequestId, openedBoxQuestion, textOn } from '../ui.js?v=d3ba1999f624';
-import { statusBadge } from '../orders-common.js?v=d3ba1999f624';
-import { adjustPacking, packingToAutomatic } from '../adjust-packing.js?v=d3ba1999f624';
-import { render } from '../app.js?v=d3ba1999f624';
-import { wantsCheer, showCheer } from '../cheer.js?v=d3ba1999f624';
+import { api } from '../api.js?v=f9a33d6ca5a8';
+import { session } from '../session.js?v=f9a33d6ca5a8';
+import { h, fmt, toast, openDialog, formatPickup, newRequestId, openedBoxQuestion, textOn } from '../ui.js?v=f9a33d6ca5a8';
+import { statusBadge } from '../orders-common.js?v=f9a33d6ca5a8';
+import { adjustPacking, packingToAutomatic } from '../adjust-packing.js?v=f9a33d6ca5a8';
+import { render } from '../app.js?v=f9a33d6ca5a8';
+import { wantsCheer, showCheer } from '../cheer.js?v=f9a33d6ca5a8';
 
 const mix = (o, key = 'custom') => h('div', { class: 'co-mix' }, o[key].map((c, i) => {
   const v = session.variety(c.variety_id);
@@ -37,7 +37,7 @@ function progressLine(o) {
     return [i ? ' · ' : '', h('span', { class: 'dot', style: { background: v?.color_hex || '#ccc' } }), ` ${v?.name || ''} ${t}`];
   }));
 }
-const where = (o, withId = true) => [o.pickup_date ? `Pickup ${formatPickup(o)}` : 'No pickup date', withId && `#${o.id}`, o.draft ? 'Nancy’s draft' : !o.printed && 'not printed'].filter(Boolean).join(' · ');
+const where = (o, withId = true) => [o.pickup_date ? `Pickup ${formatPickup(o)}` : 'No pickup date', withId && `#${o.order_number ?? o.id}`, o.draft ? 'Nancy’s draft' : !o.printed && 'not printed'].filter(Boolean).join(' · ');
 
 export async function customOrdersView(varietyId, orderId) {
   const variety = session.variety(Number(varietyId));
@@ -169,7 +169,7 @@ function details(variety, order) {
 
   return h('div', {},
     h('a', { class: 'link', href: `#/pack/custom?v=${variety.id}` }, `← ${variety.name} custom orders`),
-    h('h1', { class: 'co-title' }, order.customer_name, h('small', { class: 'muted' }, ` #${order.id}`)),
+    h('h1', { class: 'co-title' }, order.customer_name, h('small', { class: 'muted' }, ` #${order.order_number ?? order.id}`)),
     h('div', { class: 'co-sub' }, where(order, false), ' ', statusBadge('not_packed')),
     order.pickup_note && h('p', { class: 'small' }, `Pickup note: ${order.pickup_note}`),
     h('div', { class: 'card co-card' }, h('b', {}, 'Custom tote'), mix(order)),

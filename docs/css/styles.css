@@ -589,3 +589,5 @@ body { overflow-x: clip; }
 .adj-custom.error, .adj-summary .error { color: #c0392b; font-weight: 700; }
 .order-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
 .order-top .delete-order { min-height: 36px; padding: 4px 12px; }
+.order-list li.variety-head { list-style: none; background: none; border: 0; padding: 10px 2px 2px; font-weight: 800; color: var(--muted); font-size: 0.9rem; box-shadow: none; }
+.renumber-btn { min-height: 30px; padding: 2px 8px; font-size: 0.8rem; margin-left: 8px; vertical-align: middle; }

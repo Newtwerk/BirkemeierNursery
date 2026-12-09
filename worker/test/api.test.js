@@ -1006,3 +1006,21 @@ test('Not Packed straight to Delivered counts the unpacked custom trees as packe
   const mine = (await call('Tyler', 'GET', '/api/packing/mine')).body.everyone;
   assert.ok(mine.some((e) => e.variety_id === v && e.trees === 200));
 });
+
+test('Order numbers can be changed; taking a used number swaps the two', async () => {
+  const a = await call('Nancy', 'POST', '/api/orders', { request_id: rid(), customer_name: 'NumA', lines: [{ kind: 'tote', variety_id: ids.York, trees: 50 }] });
+  const b = await call('Nancy', 'POST', '/api/orders', { request_id: rid(), customer_name: 'NumB', lines: [{ kind: 'tote', variety_id: ids.York, trees: 50 }] });
+  const get = async (id) => (await call('Tyler', 'GET', `/api/orders/${id}`)).body.order;
+  const na = (await get(a.body.id)).order_number;
+  const nb = (await get(b.body.id)).order_number;
+  assert.equal(nb, na + 1);
+  assert.equal((await call('Loren', 'POST', `/api/orders/${a.body.id}/number`, { number: 5000 })).status, 403);
+  const r = await call('Trent', 'POST', `/api/orders/${a.body.id}/number`, { number: nb });
+  assert.equal(r.status, 200);
+  assert.equal(r.body.swapped.customer_name, 'NumB');
+  assert.equal((await get(a.body.id)).order_number, nb);
+  assert.equal((await get(b.body.id)).order_number, na);
+  assert.equal((await call('Trent', 'POST', `/api/orders/${a.body.id}/number`, { number: 9000 })).body.swapped, null);
+  const c = await call('Nancy', 'POST', '/api/orders', { request_id: rid(), customer_name: 'NumC', lines: [{ kind: 'tote', variety_id: ids.York, trees: 50 }] });
+  assert.equal((await get(c.body.id)).order_number, 9001);
+});

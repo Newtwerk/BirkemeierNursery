@@ -174,7 +174,8 @@ export async function createOrder(request, env, employee) {
   try {
     await env.DB.batch([
       env.DB.prepare(
-        `INSERT INTO orders (customer_name, pickup_date, pickup_end, pickup_note, notes, created_by, request_id, draft_by, scan_token) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO orders (customer_name, pickup_date, pickup_end, pickup_note, notes, created_by, request_id, draft_by, scan_token, order_number)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, (SELECT COALESCE(MAX(order_number), MAX(id), 0) + 1 FROM orders))`,
       ).bind(customer, pickup, pickupEnd, pickupNote, notes, employee.id, rid, draft ? employee.id : null, newScanToken()),
       ...lines.map((l) =>
         env.DB.prepare(
@@ -333,7 +334,7 @@ export async function updateOrder(request, env, employee, params) {
     fromStatus: order.status,
     toStatus: status,
     customer,
-    orderId: id,
+    orderId: order.order_number ?? id,
   });
 
   // Custom box trees are taken out of bank boxes. When an order needs more trees than
@@ -392,7 +393,7 @@ export async function updateOrder(request, env, employee, params) {
   }
   for (const p of autoPacked) {
     const prid = `${token}:packed:${p.variety_id}`;
-    const what = `Packed ${p.trees} custom trees (counted when ${customer}, order #${id}, went straight to Delivered)`;
+    const what = `Packed ${p.trees} custom trees (counted when ${customer}, order #${order.order_number ?? id}, went straight to Delivered)`;
     statements.push(
       env.DB.prepare(
         `INSERT INTO packing_entries (request_id, employee_id, variety_id, box_size, boxes, trees, note)
@@ -501,7 +502,7 @@ export async function tagPrinted(request, env, employee, params) {
 // GET /api/delivery-alerts — orders with new delivery notes nobody has marked seen yet.
 export async function deliveryAlerts(request, env) {
   const { results } = await env.DB.prepare(
-    `SELECT id, customer_name, delivery_notes, updated_at FROM orders
+    `SELECT id, order_number, customer_name, delivery_notes, updated_at FROM orders
       WHERE delivery_notes_unseen = 1 AND deleted_at IS NULL AND draft_by IS NULL ORDER BY updated_at DESC`,
   ).all();
   const returns = await env.DB.prepare(
@@ -747,4 +748,32 @@ export async function customerNotified(request, env, employee, params) {
   }
   const row = await env.DB.prepare('SELECT o.customer_notified_at, e.name AS customer_notified_name FROM orders o LEFT JOIN employees e ON e.id = o.customer_notified_by WHERE o.id = ?').bind(id).first();
   return json({ ok: true, ...row });
+}
+
+// POST /api/orders/:id/number — { number }: change the order's number (Tyler, 2026-12-09).
+// If another order already has that number, the two swap numbers.
+export async function setOrderNumber(request, env, employee, params) {
+  requireAny(employee, 'adjust_packing');
+  const id = wholeNumber(params.id, 'Order');
+  const body = await readJson(request).catch(() => ({}));
+  const number = wholeNumber(body.number, 'Order number', { max: 999_999 });
+  if (number < 1) throw new HttpError(400, 'Order numbers start at 1.');
+  const order = await env.DB.prepare(`SELECT * FROM orders WHERE id = ? AND deleted_at IS NULL AND ${VISIBLE}`).bind(id, employee.id).first();
+  if (!order) throw new HttpError(404, 'That order was not found.');
+  const old = order.order_number ?? order.id;
+  if (old === number) return json({ ok: true, order_number: number, swapped: null });
+  const other = await env.DB.prepare('SELECT id, customer_name FROM orders WHERE order_number = ? AND deleted_at IS NULL AND id != ?').bind(number, id).first();
+  const log = (oid, text) => env.DB.prepare(`INSERT INTO change_log (employee_id, action, description, order_id) VALUES (?, 'order_number', ?, ?)`).bind(employee.id, text, oid);
+  const statements = [
+    env.DB.prepare('UPDATE orders SET order_number = ? WHERE id = ?').bind(number, id),
+    log(id, `Order number changed from #${old} to #${number} (${order.customer_name})${other ? `, swapped with ${other.customer_name}` : ''}`),
+  ];
+  if (other) {
+    statements.push(
+      env.DB.prepare('UPDATE orders SET order_number = ? WHERE id = ?').bind(old, other.id),
+      log(other.id, `Order number changed from #${number} to #${old} (${other.customer_name}), swapped with ${order.customer_name}`),
+    );
+  }
+  await env.DB.batch(statements);
+  return json({ ok: true, order_number: number, swapped: other ? { id: other.id, customer_name: other.customer_name, order_number: old } : null });
 }
