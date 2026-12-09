@@ -1,15 +1,16 @@
 // Customer Orders: the list.
-import { api } from '../api.js?v=2d223ae7c18b';
-import { session } from '../session.js?v=2d223ae7c18b';
-import { h, formatDate, formatPickup, toast } from '../ui.js?v=2d223ae7c18b';
-import { matchScore } from '../fuzzy.js?v=2d223ae7c18b';
-import { render } from '../app.js?v=2d223ae7c18b';
-import { statusBadge, draftBadge, othersDraftBadge, notPrintedBadge, isOthersDraft, varietyTotals, toteLine, pickupBanner, partlyPacked, progressStage } from '../orders-common.js?v=2d223ae7c18b';
+import { api } from '../api.js?v=941864c24ca0';
+import { session } from '../session.js?v=941864c24ca0';
+import { h, formatDate, formatPickup, toast } from '../ui.js?v=941864c24ca0';
+import { matchScore } from '../fuzzy.js?v=941864c24ca0';
+import { render } from '../app.js?v=941864c24ca0';
+import { statusBadge, draftBadge, othersDraftBadge, notPrintedBadge, isOthersDraft, varietyTotals, toteLine, pickupBanner, partlyPacked, progressStage } from '../orders-common.js?v=941864c24ca0';
 
 // "Not Printed" / "Printed": not packed yet, by whether the box tag was printed (set on the order).
 // "Showing:" choices, from least done to most done (Tyler, 2026-12-07).
 const FILTERS = [
-  ['all', 'All orders', () => true],
+  // Delivered orders are left out of All orders (Tyler, 2026-12-09); they have their own choice.
+  ['all', 'All orders', (o) => o.status !== 'delivered'],
   ['not_printed', 'Not printed', (o) => o.status === 'not_packed' && !o.tag_printed_at],
   ['printed', 'Printed', (o) => o.status === 'not_packed' && !!o.tag_printed_at],
   ['partial', 'Partially packed', (o) => partlyPacked(o)],

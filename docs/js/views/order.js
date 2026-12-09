@@ -1,14 +1,14 @@
 // One customer order: create, edit, change status, see its history.
-import { similarName } from '../fuzzy.js?v=2d223ae7c18b';
-import { api } from '../api.js?v=2d223ae7c18b';
-import { session } from '../session.js?v=2d223ae7c18b';
-import { h, fill, fmt, chip, dot, toast, openDialog, field, formatPickup, varietySelect, newRequestId, formatWhen, signed, boxesOf, noTimes, openedBoxQuestion } from '../ui.js?v=2d223ae7c18b';
-import { canAdjustPacking, isManualPacking, adjustPacking, packingToAutomatic } from '../adjust-packing.js?v=2d223ae7c18b';
-import { STATUS, statusBadge, draftBadge, othersDraftBadge, isOthersDraft, toteLine, packingBreakdown, splitBoxSize, varietyTotals } from '../orders-common.js?v=2d223ae7c18b';
-import { go, render } from '../app.js?v=2d223ae7c18b';
-import { boxState } from './inventory.js?v=2d223ae7c18b';
-import { printTag } from '../box-tag.js?v=2d223ae7c18b';
-import { planBoxes, planText, fillBoxes, fitBoxes } from '../box-plan.js?v=2d223ae7c18b';
+import { similarName } from '../fuzzy.js?v=941864c24ca0';
+import { api } from '../api.js?v=941864c24ca0';
+import { session } from '../session.js?v=941864c24ca0';
+import { h, fill, fmt, chip, dot, toast, openDialog, field, formatPickup, varietySelect, newRequestId, formatWhen, signed, boxesOf, noTimes, openedBoxQuestion } from '../ui.js?v=941864c24ca0';
+import { canAdjustPacking, isManualPacking, adjustPacking, packingToAutomatic } from '../adjust-packing.js?v=941864c24ca0';
+import { STATUS, statusBadge, draftBadge, othersDraftBadge, isOthersDraft, toteLine, packingBreakdown, splitBoxSize, varietyTotals } from '../orders-common.js?v=941864c24ca0';
+import { go, render } from '../app.js?v=941864c24ca0';
+import { boxState } from './inventory.js?v=941864c24ca0';
+import { printTag } from '../box-tag.js?v=941864c24ca0';
+import { planBoxes, planText, fillBoxes, fitBoxes } from '../box-plan.js?v=941864c24ca0';
 
 const isOut = (kind, status) => (kind === 'tote' ? status !== 'not_packed' : status === 'delivered');
 
