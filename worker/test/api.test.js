@@ -659,6 +659,11 @@ test("Nancy's Notes tab counts new changes by others until she opens it", async 
   const box = (await call('Nancy', 'GET', '/api/inbox')).body.changes;
   assert.ok(box.some((c) => c.order_id === o.body.id && c.is_new && c.employee_name === 'Trent'));
   assert.ok(!box.some((c) => /TylerDraft|MineToo/.test(c.description)));
+  // The banner opens the oldest new one; seeing just that one leaves the other new.
+  const { oldest } = (await call('Nancy', 'GET', '/api/inbox/count')).body;
+  assert.equal(oldest.order_id, o.body.id);
+  await call('Nancy', 'POST', '/api/inbox/seen', { through: oldest.created_at });
+  assert.equal((await call('Nancy', 'GET', '/api/inbox/count')).body.new_count, 1);
   await call('Nancy', 'POST', '/api/inbox/seen', {});
   assert.equal((await call('Nancy', 'GET', '/api/inbox/count')).body.new_count, 0);
 });

@@ -1,23 +1,23 @@
 // Starts the website: loads shared data, shows the sign-in screen or the
 // requested section, and draws the menu.
-import { api } from './api.js?v=15a2837d2545';
-import { session } from './session.js?v=15a2837d2545';
-import { h, errorBox, toast, autoGrowTextareas } from './ui.js?v=15a2837d2545';
-import { signInView } from './views/signin.js?v=15a2837d2545';
-import { packView } from './views/pack.js?v=15a2837d2545';
-import { customOrdersView } from './views/custom-orders.js?v=15a2837d2545';
-import { inventoryView } from './views/inventory.js?v=15a2837d2545';
-import { ordersView } from './views/orders.js?v=15a2837d2545';
-import { orderView } from './views/order.js?v=15a2837d2545';
-import { historyView } from './views/history.js?v=15a2837d2545';
-import { adminView } from './views/admin.js?v=15a2837d2545';
-import { returnsView } from './views/returns.js?v=15a2837d2545';
-import { neededView } from './views/needed.js?v=15a2837d2545';
-import { homeView } from './views/home.js?v=15a2837d2545';
-import { voiceNotesView } from './views/voice-notes.js?v=15a2837d2545';
-import { inboxView } from './views/inbox.js?v=15a2837d2545';
-import { scanTagView } from './views/scan.js?v=15a2837d2545';
-import { showTag, tagFromLink } from './box-tag.js?v=15a2837d2545';
+import { api } from './api.js?v=3d4c383210e3';
+import { session } from './session.js?v=3d4c383210e3';
+import { h, errorBox, toast, autoGrowTextareas } from './ui.js?v=3d4c383210e3';
+import { signInView } from './views/signin.js?v=3d4c383210e3';
+import { packView } from './views/pack.js?v=3d4c383210e3';
+import { customOrdersView } from './views/custom-orders.js?v=3d4c383210e3';
+import { inventoryView } from './views/inventory.js?v=3d4c383210e3';
+import { ordersView } from './views/orders.js?v=3d4c383210e3';
+import { orderView } from './views/order.js?v=3d4c383210e3';
+import { historyView } from './views/history.js?v=3d4c383210e3';
+import { adminView } from './views/admin.js?v=3d4c383210e3';
+import { returnsView } from './views/returns.js?v=3d4c383210e3';
+import { neededView } from './views/needed.js?v=3d4c383210e3';
+import { homeView } from './views/home.js?v=3d4c383210e3';
+import { voiceNotesView } from './views/voice-notes.js?v=3d4c383210e3';
+import { inboxView } from './views/inbox.js?v=3d4c383210e3';
+import { scanTagView } from './views/scan.js?v=3d4c383210e3';
+import { showTag, tagFromLink } from './box-tag.js?v=3d4c383210e3';
 
 const app = document.getElementById('app');
 
@@ -165,19 +165,37 @@ export async function showAlerts(section) {
   box.hidden = true;
   box.replaceChildren();
   if (!session.employee?.delivery_alerts || section === 'inbox') return;
-  let count = 0;
+  let info;
   try {
-    count = (await api.inboxCount()).new_count;
+    info = await api.inboxCount();
   } catch {
     return;
   }
+  const count = info.new_count;
   const tab = document.querySelector('#nav a[href="#/inbox"]');
   tab?.querySelector('.nav-new')?.remove();
-  if (!count) return;
-  tab?.append(h('span', { class: 'nav-new' }, String(count)));
+  if (count) tab?.append(h('span', { class: 'nav-new' }, String(count)));
   if (section !== 'inventory' && section !== 'orders') return;
-  box.replaceChildren(h('a', { class: 'inbox-banner', href: '#/inbox' },
-    `🔔 ${count} new thing${count === 1 ? '' : 's'} to see. Open Notes`));
+  const banners = [];
+  // Tapping opens the oldest new thing: its order, or Notes for a voice note
+  // (Tyler, 2026-12-10). It then counts as seen, so the next tap opens the next one.
+  if (count) {
+    const o = info.oldest;
+    const href = o?.order_id ? `#/orders/${o.order_id}` : '#/inbox';
+    banners.push(h('a', { class: 'inbox-banner', href, onclick: (e) => {
+      if (!o?.order_id) return; // Notes marks everything seen itself
+      e.preventDefault();
+      api.inboxSeen(o.created_at).catch(() => {}).finally(() => { location.hash = href; });
+    } }, `🔔 ${count} new thing${count === 1 ? '' : 's'} to see. Open the oldest`));
+  }
+  // Packed orders whose customer isn't marked notified yet (Tyler, 2026-12-10).
+  const onNotify = section === 'orders' && /[?&]show=notify\b/.test(location.hash) && !location.hash.includes('/orders/');
+  if (info.need_notified && !onNotify) {
+    banners.push(h('a', { class: 'inbox-banner', href: '#/orders?show=notify' },
+      `📞 ${info.need_notified} packed order${info.need_notified === 1 ? ' needs' : 's need'} the customer notified`));
+  }
+  if (!banners.length) return;
+  box.replaceChildren(...banners);
   box.hidden = false;
 }
 

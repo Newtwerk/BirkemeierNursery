@@ -1,6 +1,6 @@
 // Shared order wording, used by the order list and the order screen.
-import { session } from './session.js?v=15a2837d2545';
-import { h, fmt, dot } from './ui.js?v=15a2837d2545';
+import { session } from './session.js?v=3d4c383210e3';
+import { h, fmt, dot } from './ui.js?v=3d4c383210e3';
 
 // The order's number as shown ("#12"): people can rearrange numbers (Tyler, 2026-12-09);
 // the id behind it never changes.

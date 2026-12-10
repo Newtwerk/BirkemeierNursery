@@ -17,8 +17,14 @@ const seenAt = async (env, employee) =>
 // GET /api/inbox/count — how many new things (for the banner).
 export async function inboxCount(request, env, employee) {
   const seen = await seenAt(env, employee);
-  const row = await env.DB.prepare(`SELECT COUNT(*) AS n ${ROWS} AND c.created_at > ?`).bind(employee.id, employee.id, seen).first();
-  return json({ new_count: row?.n || 0 });
+  const [row, oldest, notify] = await env.DB.batch([
+    env.DB.prepare(`SELECT COUNT(*) AS n ${ROWS} AND c.created_at > ?`).bind(employee.id, employee.id, seen),
+    // The oldest new one: the banner opens it (Tyler, 2026-12-10).
+    env.DB.prepare(`SELECT c.id, c.created_at, c.action, c.order_id ${ROWS} AND c.created_at > ? ORDER BY c.created_at, c.id LIMIT 1`).bind(employee.id, employee.id, seen),
+    // Packed orders whose customer isn't marked notified yet ("Need notified").
+    env.DB.prepare("SELECT COUNT(*) AS n FROM orders WHERE status = 'packed' AND customer_notified_at IS NULL AND deleted_at IS NULL AND draft_by IS NULL"),
+  ]);
+  return json({ new_count: row.results[0]?.n || 0, oldest: oldest.results[0] || null, need_notified: notify.results[0]?.n || 0 });
 }
 
 // GET /api/inbox — the last 30 days of changes by others, newest first.
@@ -34,7 +40,10 @@ export async function inbox(request, env, employee) {
 }
 
 // POST /api/inbox/seen — the tab was opened; everything up to now is seen.
+// { through }: only up to that time (the banner opened the oldest new thing; the rest stay new).
 export async function inboxSeen(request, env, employee) {
-  await env.DB.prepare('UPDATE employees SET inbox_seen_at = ? WHERE id = ?').bind(nowIso(), employee.id).run();
+  const body = await request.json().catch(() => ({}));
+  const through = typeof body?.through === 'string' && /^\d{4}-\d\d-\d\dT[\d:.]+Z$/.test(body.through) && body.through < nowIso() ? body.through : nowIso();
+  await env.DB.prepare('UPDATE employees SET inbox_seen_at = MAX(COALESCE(inbox_seen_at, \'\'), ?) WHERE id = ?').bind(through, employee.id).run();
   return json({ ok: true });
 }
