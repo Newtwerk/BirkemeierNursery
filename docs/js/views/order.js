@@ -1,14 +1,14 @@
 // One customer order: create, edit, change status, see its history.
-import { similarName } from '../fuzzy.js?v=b31cda0840bd';
-import { api } from '../api.js?v=b31cda0840bd';
-import { session } from '../session.js?v=b31cda0840bd';
-import { h, fill, fmt, chip, dot, toast, openDialog, field, formatPickup, varietySelect, newRequestId, formatWhen, signed, boxesOf, noTimes, openedBoxQuestion } from '../ui.js?v=b31cda0840bd';
-import { canAdjustPacking, isManualPacking, adjustPacking, packingToAutomatic } from '../adjust-packing.js?v=b31cda0840bd';
-import { STATUS, statusBadge, draftBadge, othersDraftBadge, isOthersDraft, toteLine, packingBreakdown, splitBoxSize, varietyTotals } from '../orders-common.js?v=b31cda0840bd';
-import { go, render } from '../app.js?v=b31cda0840bd';
-import { boxState } from './inventory.js?v=b31cda0840bd';
-import { printTag } from '../box-tag.js?v=b31cda0840bd';
-import { planBoxes, planText, fillBoxes, fitBoxes } from '../box-plan.js?v=b31cda0840bd';
+import { similarName } from '../fuzzy.js?v=15a2837d2545';
+import { api } from '../api.js?v=15a2837d2545';
+import { session } from '../session.js?v=15a2837d2545';
+import { h, fill, fmt, chip, dot, toast, openDialog, field, formatPickup, varietySelect, newRequestId, formatWhen, signed, boxesOf, noTimes, openedBoxQuestion } from '../ui.js?v=15a2837d2545';
+import { canAdjustPacking, isManualPacking, adjustPacking, packingToAutomatic } from '../adjust-packing.js?v=15a2837d2545';
+import { STATUS, statusBadge, draftBadge, othersDraftBadge, isOthersDraft, toteLine, packingBreakdown, splitBoxSize, varietyTotals } from '../orders-common.js?v=15a2837d2545';
+import { go, render } from '../app.js?v=15a2837d2545';
+import { boxState } from './inventory.js?v=15a2837d2545';
+import { printTag } from '../box-tag.js?v=15a2837d2545';
+import { planBoxes, planText, fillBoxes, fitBoxes } from '../box-plan.js?v=15a2837d2545';
 
 const isOut = (kind, status) => (kind === 'tote' ? status !== 'not_packed' : status === 'delivered');
 
@@ -936,11 +936,13 @@ export async function orderView(idParam, { scan = false } = {}) {
   // changed. Saved right away; it doesn't change the status or inventory.
   function locationPicker() {
     const current = order.box_location || 'loren';
-    const select = h('select', { class: 'location-select', 'aria-label': 'Box location', disabled: !canEdit, onchange: async () => {
+    // Obrist shows in highlighter yellow (Tyler, 2026-12-10).
+    const select = h('select', { class: 'location-select' + (current === 'obrist' ? ' obrist' : ''), 'aria-label': 'Box location', disabled: !canEdit, onchange: async () => {
       select.disabled = true;
       try {
         const res = await api.setBoxLocation(order.id, select.value);
         order.box_location = res.box_location;
+        select.classList.toggle('obrist', res.box_location === 'obrist');
         toast(`Box location: ${select.selectedOptions[0].textContent}`);
       } catch (err) {
         toast(err.message, 'error');

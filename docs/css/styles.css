@@ -596,3 +596,4 @@ body { overflow-x: clip; }
 .print-row .print-tag-btn { margin: 8px 0; }
 .location-pick { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; font-weight: 600; margin-left: auto; margin-top: -10px; }
 .location-pick .location-select { min-height: 40px; padding: 4px 8px; font-size: 1rem; width: auto; }
+.location-pick .location-select.obrist { background-color: #fff200; border-color: #c9be00; font-weight: 800; }

@@ -1,6 +1,6 @@
 // Tyler's request: every time Trent saves a packing entry, a cheerful note pops up.
 // Tap anywhere (or wait a few seconds) to close it.
-import { h } from './ui.js?v=b31cda0840bd';
+import { h } from './ui.js?v=15a2837d2545';
 
 const SAYINGS = [
   'Great packing, handsome boy!',
