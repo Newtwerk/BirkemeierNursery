@@ -1,14 +1,14 @@
 // One customer order: create, edit, change status, see its history.
-import { similarName } from '../fuzzy.js?v=f9a33d6ca5a8';
-import { api } from '../api.js?v=f9a33d6ca5a8';
-import { session } from '../session.js?v=f9a33d6ca5a8';
-import { h, fill, fmt, chip, dot, toast, openDialog, field, formatPickup, varietySelect, newRequestId, formatWhen, signed, boxesOf, noTimes, openedBoxQuestion } from '../ui.js?v=f9a33d6ca5a8';
-import { canAdjustPacking, isManualPacking, adjustPacking, packingToAutomatic } from '../adjust-packing.js?v=f9a33d6ca5a8';
-import { STATUS, statusBadge, draftBadge, othersDraftBadge, isOthersDraft, toteLine, packingBreakdown, splitBoxSize, varietyTotals } from '../orders-common.js?v=f9a33d6ca5a8';
-import { go, render } from '../app.js?v=f9a33d6ca5a8';
-import { boxState } from './inventory.js?v=f9a33d6ca5a8';
-import { printTag } from '../box-tag.js?v=f9a33d6ca5a8';
-import { planBoxes, planText, fillBoxes, fitBoxes } from '../box-plan.js?v=f9a33d6ca5a8';
+import { similarName } from '../fuzzy.js?v=d93cf39bffc2';
+import { api } from '../api.js?v=d93cf39bffc2';
+import { session } from '../session.js?v=d93cf39bffc2';
+import { h, fill, fmt, chip, dot, toast, openDialog, field, formatPickup, varietySelect, newRequestId, formatWhen, signed, boxesOf, noTimes, openedBoxQuestion } from '../ui.js?v=d93cf39bffc2';
+import { canAdjustPacking, isManualPacking, adjustPacking, packingToAutomatic } from '../adjust-packing.js?v=d93cf39bffc2';
+import { STATUS, statusBadge, draftBadge, othersDraftBadge, isOthersDraft, toteLine, packingBreakdown, splitBoxSize, varietyTotals } from '../orders-common.js?v=d93cf39bffc2';
+import { go, render } from '../app.js?v=d93cf39bffc2';
+import { boxState } from './inventory.js?v=d93cf39bffc2';
+import { printTag } from '../box-tag.js?v=d93cf39bffc2';
+import { planBoxes, planText, fillBoxes, fitBoxes } from '../box-plan.js?v=d93cf39bffc2';
 
 const isOut = (kind, status) => (kind === 'tote' ? status !== 'not_packed' : status === 'delivered');
 
@@ -897,7 +897,7 @@ export async function orderView(idParam, { scan = false } = {}) {
       'div',
       { class: 'card status-card' },
       h('div', { class: 'status-head' }, h('span', {}, 'Status: '), statusBadge(order.status)),
-      h('button', { class: 'btn print-tag-btn', onclick: printAndMark }, '🖨 Print box tag'),
+      h('div', { class: 'print-row' }, h('button', { class: 'btn print-tag-btn', onclick: printAndMark }, '🖨 Print box tag'), locationPicker()),
       printedToggle(),
       canEdit &&
         h(
@@ -930,6 +930,27 @@ export async function orderView(idParam, { scan = false } = {}) {
       h('div', { class: 'row-btns' },
         h('button', { class: 'btn small', onclick: () => run(adjustPacking) }, 'Adjust packing'),
         isManualPacking(order) && h('button', { class: 'btn small ghost', onclick: () => run(packingToAutomatic) }, 'Back to automatic')));
+  }
+
+  // Box location (Tyler, 2026-12-10): where the order's boxes are kept, Loren's unless
+  // changed. Saved right away; it doesn't change the status or inventory.
+  function locationPicker() {
+    const current = order.box_location || 'loren';
+    const select = h('select', { class: 'location-select', 'aria-label': 'Box location', disabled: !canEdit, onchange: async () => {
+      select.disabled = true;
+      try {
+        const res = await api.setBoxLocation(order.id, select.value);
+        order.box_location = res.box_location;
+        toast(`Box location: ${select.selectedOptions[0].textContent}`);
+      } catch (err) {
+        toast(err.message, 'error');
+        select.value = order.box_location || 'loren';
+      }
+      select.disabled = false;
+    } },
+      h('option', { value: 'loren', selected: current === 'loren' }, 'Loren’s'),
+      h('option', { value: 'obrist', selected: current === 'obrist' }, 'Obrist'));
+    return h('label', { class: 'location-pick' }, h('span', { class: 'small' }, 'Box location'), select);
   }
 
   // "Customer notified order ready" (Tyler): a check box kept with the order. It

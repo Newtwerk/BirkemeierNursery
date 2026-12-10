@@ -777,3 +777,24 @@ export async function setOrderNumber(request, env, employee, params) {
   await env.DB.batch(statements);
   return json({ ok: true, order_number: number, swapped: other ? { id: other.id, customer_name: other.customer_name, order_number: old } : null });
 }
+
+// POST /api/orders/:id/location — { location: 'loren' | 'obrist' }: where the order's boxes
+// are kept (Tyler, 2026-12-10). Doesn't change the status, inventory or the order's version.
+export const BOX_LOCATIONS = { loren: 'Loren’s', obrist: 'Obrist' };
+export async function setBoxLocation(request, env, employee, params) {
+  requireAny(employee, 'can_manage_orders');
+  const id = wholeNumber(params.id, 'Order');
+  const body = await readJson(request).catch(() => ({}));
+  const location = String(body.location || '');
+  if (!BOX_LOCATIONS[location]) throw new HttpError(400, 'Choose where the boxes are.');
+  const order = await env.DB.prepare(`SELECT * FROM orders WHERE id = ? AND deleted_at IS NULL AND ${VISIBLE}`).bind(id, employee.id).first();
+  if (!order) throw new HttpError(404, 'That order was not found.');
+  if (order.box_location !== location) {
+    await env.DB.batch([
+      env.DB.prepare('UPDATE orders SET box_location = ? WHERE id = ?').bind(location, id),
+      env.DB.prepare(`INSERT INTO change_log (employee_id, action, description, order_id) VALUES (?, 'order_location', ?, ?)`)
+        .bind(employee.id, `Box location changed from ${BOX_LOCATIONS[order.box_location] || order.box_location} to ${BOX_LOCATIONS[location]} (${order.customer_name})`, id),
+    ]);
+  }
+  return json({ ok: true, box_location: location });
+}

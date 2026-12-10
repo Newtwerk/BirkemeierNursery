@@ -1024,3 +1024,11 @@ test('Order numbers can be changed; taking a used number swaps the two', async (
   const c = await call('Nancy', 'POST', '/api/orders', { request_id: rid(), customer_name: 'NumC', lines: [{ kind: 'tote', variety_id: ids.York, trees: 50 }] });
   assert.equal((await get(c.body.id)).order_number, 9001);
 });
+
+test('Box location: Loren’s by default, can be set to Obrist', async () => {
+  const o = await call('Nancy', 'POST', '/api/orders', { request_id: rid(), customer_name: 'LocFarm', lines: [{ kind: 'tote', variety_id: ids.York, trees: 50 }] });
+  assert.equal((await call('Tyler', 'GET', `/api/orders/${o.body.id}`)).body.order.box_location, 'loren');
+  assert.equal((await call('Nancy', 'POST', `/api/orders/${o.body.id}/location`, { location: 'mars' })).status, 400);
+  assert.equal((await call('Nancy', 'POST', `/api/orders/${o.body.id}/location`, { location: 'obrist' })).body.box_location, 'obrist');
+  assert.equal((await call('Tyler', 'GET', `/api/orders/${o.body.id}`)).body.order.box_location, 'obrist');
+});

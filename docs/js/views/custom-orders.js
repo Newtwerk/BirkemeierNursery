@@ -2,13 +2,13 @@
 // trees are mostly that variety and need a custom tote (not bags only; unprinted ones and drafts too), printed
 // first, soonest pickup first. Tapping one shows two buttons: pack that variety's
 // custom trees for it, and mark the order Packed.
-import { api } from '../api.js?v=f9a33d6ca5a8';
-import { session } from '../session.js?v=f9a33d6ca5a8';
-import { h, fmt, toast, openDialog, formatPickup, newRequestId, openedBoxQuestion, textOn } from '../ui.js?v=f9a33d6ca5a8';
-import { statusBadge } from '../orders-common.js?v=f9a33d6ca5a8';
-import { adjustPacking, packingToAutomatic } from '../adjust-packing.js?v=f9a33d6ca5a8';
-import { render } from '../app.js?v=f9a33d6ca5a8';
-import { wantsCheer, showCheer } from '../cheer.js?v=f9a33d6ca5a8';
+import { api } from '../api.js?v=d93cf39bffc2';
+import { session } from '../session.js?v=d93cf39bffc2';
+import { h, fmt, toast, openDialog, formatPickup, newRequestId, openedBoxQuestion, textOn } from '../ui.js?v=d93cf39bffc2';
+import { statusBadge } from '../orders-common.js?v=d93cf39bffc2';
+import { adjustPacking, packingToAutomatic } from '../adjust-packing.js?v=d93cf39bffc2';
+import { render } from '../app.js?v=d93cf39bffc2';
+import { wantsCheer, showCheer } from '../cheer.js?v=d93cf39bffc2';
 
 const mix = (o, key = 'custom') => h('div', { class: 'co-mix' }, o[key].map((c, i) => {
   const v = session.variety(c.variety_id);

@@ -591,3 +591,6 @@ body { overflow-x: clip; }
 .order-top .delete-order { min-height: 36px; padding: 4px 12px; }
 .order-list li.variety-head { list-style: none; background: none; border: 0; padding: 10px 2px 2px; font-weight: 800; color: var(--muted); font-size: 0.9rem; box-shadow: none; }
 .renumber-btn { min-height: 30px; padding: 2px 8px; font-size: 0.8rem; margin-left: 8px; vertical-align: middle; }
+.print-row { display: flex; align-items: flex-end; gap: 10px; flex-wrap: wrap; }
+.location-pick { display: flex; flex-direction: column; gap: 2px; font-weight: 600; }
+.location-pick .location-select { min-height: 44px; padding: 6px 8px; font-size: 1rem; width: auto; }
