@@ -1,7 +1,7 @@
 // "Who are you?" — tap your name.
-import { session } from '../session.js?v=d93cf39bffc2';
-import { api } from '../api.js?v=d93cf39bffc2';
-import { h, field, openDialog } from '../ui.js?v=d93cf39bffc2';
+import { session } from '../session.js?v=b31cda0840bd';
+import { api } from '../api.js?v=b31cda0840bd';
+import { h, field, openDialog } from '../ui.js?v=b31cda0840bd';
 
 function roleText(e) {
   if (e.is_admin) return 'Administrator';
