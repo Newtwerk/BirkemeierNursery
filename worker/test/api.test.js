@@ -994,22 +994,19 @@ test('Adjust packing: an edit that changes the trees sets packing back to automa
   assert.equal(order.auto_lines, null);
 });
 
-test('Not Packed straight to Delivered counts the unpacked custom trees as packed', async () => {
+test('Box tag QR codes and status changes never add trees to inventory', async () => {
   const v = ids.Theta;
+  await call('Tyler', 'POST', '/api/packing', { request_id: rid(), variety_id: v, box_size: 500, boxes: 2 });
   const before = (await yard('Theta')).in_yard;
   const o = await call('Nancy', 'POST', '/api/orders', { request_id: rid(), customer_name: 'StraightDel', lines: [{ kind: 'tote', variety_id: v, trees: 300 }] });
   await call('Nancy', 'POST', `/api/orders/${o.body.id}/printed`, { printed: true });
-  // 100 already packed and checked off on the order.
-  await call('Trent', 'POST', '/api/packing', { request_id: rid(), variety_id: v, custom_trees: 100 });
-  await call('Trent', 'POST', `/api/orders/${o.body.id}/checks`, { variety_id: v, trees: 300, checked: true, packed: 100 });
   const order = (await call('Tyler', 'GET', `/api/orders/${o.body.id}`)).body.order;
   const r = await call('Tyler', 'PUT', `/api/orders/${o.body.id}`, { version: order.version, status: 'delivered' });
   assert.equal(r.status, 200, JSON.stringify(r.body));
-  assert.deepEqual(r.body.auto_packed, [{ variety_id: v, trees: 200 }]);
-  // 100 + 200 packed, 300 delivered: the yard ends where it started.
-  assert.equal((await yard('Theta')).in_yard, before);
+  // Not Packed straight to Delivered: the 300 custom trees leave the yard; nothing is added.
+  assert.equal((await yard('Theta')).in_yard, before - 300);
   const mine = (await call('Tyler', 'GET', '/api/packing/mine')).body.everyone;
-  assert.ok(mine.some((e) => e.variety_id === v && e.trees === 200));
+  assert.ok(!mine.some((e) => e.variety_id === v && e.trees === 300));
 });
 
 test('Order numbers can be changed; taking a used number swaps the two', async () => {

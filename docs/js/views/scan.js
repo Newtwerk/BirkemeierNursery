@@ -1,8 +1,8 @@
 // The screen a box tag's QR code opens. No sign-in, nothing else on the website can be
 // reached from it, and it can only move this one order forward: Not Packed to Packed or
 // Delivered, Packed to Delivered. It can never undo a mark.
-import { api } from '../api.js?v=3d4c383210e3';
-import { h, toast, openDialog, openedBoxQuestion } from '../ui.js?v=3d4c383210e3';
+import { api } from '../api.js?v=a4796c89d5fd';
+import { h, toast, openDialog, openedBoxQuestion } from '../ui.js?v=a4796c89d5fd';
 
 const LABEL = { not_packed: 'Not Packed', packed: 'Packed', delivered: 'Delivered' };
 const CLS = { not_packed: 'st-not', packed: 'st-packed', delivered: 'st-done' };
@@ -21,8 +21,7 @@ export async function scanTagView(token) {
     const mark = async (status) => {
       // Packing may mean opening a bank box: with more than one size in the yard, ask
       // which one was opened.
-      // Straight to Delivered counts the custom trees as packed, so no box was opened.
-      const questions = status === 'delivered' && order.status === 'not_packed' ? [] : (order.box_choices || []).map(openedBoxQuestion);
+      const questions = (order.box_choices || []).map(openedBoxQuestion);
       const ok = await openDialog({
         title: `Mark ${LABEL[status]}?`,
         body: [

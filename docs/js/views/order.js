@@ -1,14 +1,14 @@
 // One customer order: create, edit, change status, see its history.
-import { similarName } from '../fuzzy.js?v=3d4c383210e3';
-import { api } from '../api.js?v=3d4c383210e3';
-import { session } from '../session.js?v=3d4c383210e3';
-import { h, fill, fmt, chip, dot, toast, openDialog, field, formatPickup, varietySelect, newRequestId, formatWhen, signed, boxesOf, noTimes, openedBoxQuestion } from '../ui.js?v=3d4c383210e3';
-import { canAdjustPacking, isManualPacking, adjustPacking, packingToAutomatic } from '../adjust-packing.js?v=3d4c383210e3';
-import { STATUS, statusBadge, draftBadge, othersDraftBadge, isOthersDraft, toteLine, packingBreakdown, splitBoxSize, varietyTotals } from '../orders-common.js?v=3d4c383210e3';
-import { go, render } from '../app.js?v=3d4c383210e3';
-import { boxState } from './inventory.js?v=3d4c383210e3';
-import { printTag } from '../box-tag.js?v=3d4c383210e3';
-import { planBoxes, planText, fillBoxes, fitBoxes } from '../box-plan.js?v=3d4c383210e3';
+import { similarName } from '../fuzzy.js?v=a4796c89d5fd';
+import { api } from '../api.js?v=a4796c89d5fd';
+import { session } from '../session.js?v=a4796c89d5fd';
+import { h, fill, fmt, chip, dot, toast, openDialog, field, formatPickup, varietySelect, newRequestId, formatWhen, signed, boxesOf, noTimes, openedBoxQuestion } from '../ui.js?v=a4796c89d5fd';
+import { canAdjustPacking, isManualPacking, adjustPacking, packingToAutomatic } from '../adjust-packing.js?v=a4796c89d5fd';
+import { STATUS, statusBadge, draftBadge, othersDraftBadge, isOthersDraft, toteLine, packingBreakdown, splitBoxSize, varietyTotals } from '../orders-common.js?v=a4796c89d5fd';
+import { go, render } from '../app.js?v=a4796c89d5fd';
+import { boxState } from './inventory.js?v=a4796c89d5fd';
+import { printTag } from '../box-tag.js?v=a4796c89d5fd';
+import { planBoxes, planText, fillBoxes, fitBoxes } from '../box-plan.js?v=a4796c89d5fd';
 
 const isOut = (kind, status) => (kind === 'tote' ? status !== 'not_packed' : status === 'delivered');
 
@@ -61,8 +61,7 @@ function statusEffect(lines, from, to) {
     const list = items
       .map((l) => (kind === 'bank' ? `${l.boxes} ${session.variety(l.variety_id)?.name} box${l.boxes === 1 ? '' : 'es'} = ${fmt(l.trees)} trees` : `${fmt(l.trees)} ${session.variety(l.variety_id)?.name} trees`))
       .join(', ');
-    if (kind === 'tote' && from === 'not_packed' && to === 'delivered') out.push(`Counts the custom trees not checked off yet as packed (added on Pack Trees), then they leave with the order (${list}).`);
-    else if (!isOut(kind, from) && isOut(kind, to)) out.push(`Takes ${what} out of the yard (${list}).`);
+    if (!isOut(kind, from) && isOut(kind, to)) out.push(`Takes ${what} out of the yard (${list}).`);
     else if (isOut(kind, from) && !isOut(kind, to)) out.push(`Returns ${what} to the yard (${list}).`);
     else if (kind === 'bank' && !isOut(kind, to)) out.push(`Bank boxes (${list}) stay in yard inventory until the order is Delivered.`);
   }
@@ -419,8 +418,6 @@ export async function orderView(idParam, { scan = false } = {}) {
   // a single size instead if that's what was actually brought to the shed.
   async function boxSizeQuestions(to, lines = order.lines) {
     if (isOut('tote', order.status) || !isOut('tote', to)) return [];
-    // Straight to Delivered: the custom trees are counted as packed, so no box was opened.
-    if (order.status === 'not_packed' && to === 'delivered') return [];
     const totes = new Map();
     for (const l of lines.filter((x) => x.kind === 'tote')) totes.set(l.variety_id, (totes.get(l.variety_id) || 0) + l.trees);
     if (!totes.size) return [];

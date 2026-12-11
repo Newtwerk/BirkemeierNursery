@@ -1,10 +1,10 @@
 // Customer Orders: the list.
-import { api } from '../api.js?v=3d4c383210e3';
-import { session } from '../session.js?v=3d4c383210e3';
-import { h, formatDate, formatPickup, toast } from '../ui.js?v=3d4c383210e3';
-import { matchScore } from '../fuzzy.js?v=3d4c383210e3';
-import { render } from '../app.js?v=3d4c383210e3';
-import { statusBadge, draftBadge, othersDraftBadge, notPrintedBadge, isOthersDraft, varietyTotals, toteLine, pickupBanner, partlyPacked, progressStage } from '../orders-common.js?v=3d4c383210e3';
+import { api } from '../api.js?v=a4796c89d5fd';
+import { session } from '../session.js?v=a4796c89d5fd';
+import { h, formatDate, formatPickup, toast } from '../ui.js?v=a4796c89d5fd';
+import { matchScore } from '../fuzzy.js?v=a4796c89d5fd';
+import { render } from '../app.js?v=a4796c89d5fd';
+import { statusBadge, draftBadge, othersDraftBadge, notPrintedBadge, isOthersDraft, varietyTotals, toteLine, pickupBanner, partlyPacked, progressStage } from '../orders-common.js?v=a4796c89d5fd';
 
 // "Not Printed" / "Printed": not packed yet, by whether the box tag was printed (set on the order).
 // "Showing:" choices, from least done to most done (Tyler, 2026-12-07).
