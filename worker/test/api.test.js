@@ -704,6 +704,8 @@ test('Box tag QR codes: no sign-in, forward-only Packed and Delivered', async ()
   assert.equal((await anon('POST', `/api/scan/${token}`, { status: 'packed' })).status, 400);
   assert.equal((await anon('POST', `/api/scan/${token}`, { status: 'delivered' })).body.order.status, 'delivered');
   assert.equal((await anon('POST', `/api/scan/${token}`, { status: 'packed' })).status, 400);
+  // A box tag can never make a delivered order undelivered (Tyler, 2026-12-11).
+  assert.equal((await anon('POST', `/api/scan/${token}`, { status: 'not_packed' })).status, 400);
   // History names the QR code, and it can't be used to sign in or seen in the people list.
   const hist = (await call('Tyler', 'GET', '/api/changes?kind=orders')).body.rows.filter((r) => r.order_id === o.body.id);
   assert.ok(hist.some((r) => r.employee_name === 'Box tag QR code'));
