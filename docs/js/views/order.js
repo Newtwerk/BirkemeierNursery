@@ -1,14 +1,14 @@
 // One customer order: create, edit, change status, see its history.
-import { similarName } from '../fuzzy.js?v=9a0b5f6cc3a6';
-import { api } from '../api.js?v=9a0b5f6cc3a6';
-import { session } from '../session.js?v=9a0b5f6cc3a6';
-import { h, fill, fmt, chip, dot, toast, openDialog, field, formatPickup, varietySelect, newRequestId, formatWhen, signed, boxesOf, noTimes, openedBoxQuestion } from '../ui.js?v=9a0b5f6cc3a6';
-import { canAdjustPacking, isManualPacking, adjustPacking, packingToAutomatic } from '../adjust-packing.js?v=9a0b5f6cc3a6';
-import { STATUS, statusBadge, draftBadge, othersDraftBadge, isOthersDraft, toteLine, packingBreakdown, splitBoxSize, varietyTotals } from '../orders-common.js?v=9a0b5f6cc3a6';
-import { go, render } from '../app.js?v=9a0b5f6cc3a6';
-import { boxState } from './inventory.js?v=9a0b5f6cc3a6';
-import { printTag } from '../box-tag.js?v=9a0b5f6cc3a6';
-import { planBoxes, planText, fillBoxes, fitBoxes } from '../box-plan.js?v=9a0b5f6cc3a6';
+import { similarName } from '../fuzzy.js?v=5ffc100f11de';
+import { api } from '../api.js?v=5ffc100f11de';
+import { session } from '../session.js?v=5ffc100f11de';
+import { h, fill, fmt, chip, dot, toast, openDialog, field, formatPickup, varietySelect, newRequestId, formatWhen, signed, boxesOf, noTimes, openedBoxQuestion } from '../ui.js?v=5ffc100f11de';
+import { canAdjustPacking, isManualPacking, adjustPacking, packingToAutomatic } from '../adjust-packing.js?v=5ffc100f11de';
+import { STATUS, statusBadge, draftBadge, othersDraftBadge, isOthersDraft, toteLine, packingBreakdown, splitBoxSize, varietyTotals } from '../orders-common.js?v=5ffc100f11de';
+import { go, render } from '../app.js?v=5ffc100f11de';
+import { boxState } from './inventory.js?v=5ffc100f11de';
+import { printTag } from '../box-tag.js?v=5ffc100f11de';
+import { planBoxes, planText, fillBoxes, fitBoxes } from '../box-plan.js?v=5ffc100f11de';
 
 const isOut = (kind, status) => (kind === 'tote' ? status !== 'not_packed' : status === 'delivered');
 
@@ -804,6 +804,106 @@ export async function orderView(idParam, { scan = false } = {}) {
     );
   }
 
+  // Returns (Tyler, 2026-12-17): on a Delivered order, trees and tote boxes the customer
+  // brought back. The order's own lines stay as delivered; each return shows as extra
+  // lines, and "Final order" shows what the customer kept, per variety. Returned trees go
+  // back to the yard without being counted again; tote boxes also make a tote return
+  // ticket on the Totes page.
+  function returnsPanel() {
+    const returns = order.returns || [];
+    if (order.draft_by || (order.status !== 'delivered' && !returns.length)) return null;
+    const active = returns.filter((r) => !r.undone_at);
+    const delivered = new Map();
+    for (const l of order.lines) delivered.set(l.variety_id, (delivered.get(l.variety_id) || 0) + l.trees);
+    const back = new Map();
+    for (const r of active) for (const l of r.lines) back.set(l.variety_id, (back.get(l.variety_id) || 0) + l.trees);
+    const totes = active.reduce((n, r) => n + (r.totes || 0), 0);
+    const canUndo = (r) => !r.undone_at && canEdit && (r.employee_id === session.employee?.id || session.can('adjust_packing'));
+    const undo = async (r) => {
+      const ok = await openDialog({
+        title: 'Undo this return?',
+        body: h('p', {}, 'Use this only if the return was entered by mistake. The trees come back out of yard inventory and its tote return ticket is removed. The order history keeps a record of both.'),
+        confirmLabel: 'Undo return',
+        danger: true,
+        onConfirm: () => api.undoOrderReturn(order.id, r.id),
+      });
+      if (ok) {
+        toast('Return undone');
+        render();
+      }
+    };
+    const treeList = (lines) => lines.map((l) => h('li', {}, chip(session.variety(l.variety_id)), ` ${fmt(l.trees)} trees`));
+    return h('div', { class: 'card returns-card' },
+      h('h3', {}, 'Returns'),
+      canEdit && order.status === 'delivered' && h('button', { class: 'btn primary', onclick: enterReturn }, '↩ Trees returned'),
+      returns.length ? h('ul', { class: 'plain return-list' }, returns.map((r) => h('li', { class: r.undone_at ? 'undone' : '' },
+        h('div', { class: 'when' }, `${formatWhen(r.created_at)} · ${r.employee_name}`, r.undone_at ? ` · undone by ${r.undone_by_name || 'someone'} ${formatWhen(r.undone_at.split('#')[0])}` : ''),
+        h('ul', { class: 'plain' },
+          treeList(r.lines),
+          r.totes > 0 && h('li', {}, `${fmt(r.totes)} tote box${r.totes === 1 ? '' : 'es'} `, r.tote_return_id && h('a', { class: 'link', href: '#/orders/returns' }, 'see tote return'))),
+        r.notes && h('div', { class: 'muted small' }, r.notes),
+        canUndo(r) && h('button', { class: 'btn small ghost', onclick: () => undo(r) }, 'Undo')))) : h('p', { class: 'muted small' }, 'Nothing returned.'),
+      back.size > 0 && [
+        h('h3', {}, 'Final order'),
+        h('table', { class: 'final-order' },
+          h('thead', {}, h('tr', {}, h('th', {}, 'Variety'), h('th', {}, 'Delivered'), h('th', {}, 'Returned'), h('th', {}, 'Kept'))),
+          h('tbody', {}, [...delivered].map(([vid, n]) => h('tr', {},
+            h('td', {}, chip(session.variety(vid))),
+            h('td', {}, fmt(n)),
+            h('td', { class: back.get(vid) ? 'neg' : '' }, back.get(vid) ? `-${fmt(back.get(vid))}` : '0'),
+            h('td', {}, h('strong', {}, fmt(n - (back.get(vid) || 0)))))))),
+      ],
+      totes > 0 && h('p', { class: 'small' }, `Tote boxes returned: ${fmt(totes)}`),
+    );
+  }
+
+  async function enterReturn() {
+    if (dirty) return toast('Tap Enter change first.', 'error');
+    const delivered = new Map();
+    for (const l of order.lines) delivered.set(l.variety_id, (delivered.get(l.variety_id) || 0) + l.trees);
+    const back = new Map();
+    for (const r of (order.returns || []).filter((x) => !x.undone_at)) for (const l of r.lines) back.set(l.variety_id, (back.get(l.variety_id) || 0) + l.trees);
+    const inputs = [...delivered].map(([vid, n]) => {
+      const left = n - (back.get(vid) || 0);
+      const input = h('input', { type: 'number', min: 0, max: left, step: 1, inputMode: 'numeric', placeholder: '0', disabled: left <= 0 });
+      return { vid, left, input };
+    });
+    const totes = h('input', { type: 'number', min: 0, step: 1, inputMode: 'numeric', placeholder: '0' });
+    const notes = h('textarea', { rows: 2, maxLength: 1000, placeholder: 'Optional' });
+    const requestId = newRequestId();
+    const ok = await openDialog({
+      title: `Return from ${order.customer_name}`,
+      body: [
+        h('p', { class: 'small' }, 'Returned trees go back into available inventory. They are not counted again, and the order keeps a record of what came back.'),
+        h('table', { class: 'return-entry' },
+          h('thead', {}, h('tr', {}, h('th', {}, 'Variety'), h('th', {}, 'Customer has'), h('th', {}, 'Trees returned'))),
+          h('tbody', {}, inputs.map((x) => h('tr', {}, h('td', {}, chip(session.variety(x.vid))), h('td', {}, fmt(x.left)), h('td', {}, x.input))))),
+        field('Tote boxes returned', totes),
+        field('Notes', notes),
+      ],
+      confirmLabel: 'Save return',
+      onConfirm: () => {
+        const lines = [];
+        for (const x of inputs) {
+          const v = x.input.value.trim();
+          if (!v || Number(v) === 0) continue;
+          const n = Number(v);
+          if (!Number.isInteger(n) || n < 0) throw new Error(`${session.variety(x.vid)?.name}: enter a whole number of trees.`);
+          if (n > x.left) throw new Error(`${session.variety(x.vid)?.name}: the customer only has ${fmt(x.left)} trees from this order.`);
+          lines.push({ variety_id: x.vid, trees: n });
+        }
+        const t = totes.value.trim() ? Number(totes.value) : 0;
+        if (!Number.isInteger(t) || t < 0) throw new Error('Enter a whole number of tote boxes.');
+        if (!lines.length && !t) throw new Error('Enter how many trees or tote boxes came back.');
+        return api.createOrderReturn(order.id, { lines, totes: t, notes: notes.value, request_id: requestId });
+      },
+    });
+    if (ok) {
+      toast('Return saved');
+      render();
+    }
+  }
+
   // Opens the tag to print (right away, so the phone allows it), then records that the
   // tag was printed. A draft goes to everyone at that moment.
   function printAndMark() {
@@ -1066,6 +1166,7 @@ export async function orderView(idParam, { scan = false } = {}) {
       !isNew && statusPanel(),
       !isNew && packingPanel(),
       !isNew && deliveryPanel(),
+      !isNew && returnsPanel(),
       bankWarning(),
       canEdit ? editForm() : order ? readOnlyContents() : h('p', {}, 'Only office staff can create orders.'),
       !isNew && historyPanel(),

@@ -598,3 +598,15 @@ body { overflow-x: clip; }
 .location-pick .location-select { min-height: 40px; padding: 4px 8px; font-size: 1rem; width: auto; }
 .location-pick .location-select.obrist { background-color: #fff200; border-color: #c9be00; font-weight: 800; }
 .inbox-banner + .inbox-banner { margin-top: 6px; }
+
+/* Returns on delivered orders (2026-12-17) */
+.returns-card .return-list > li { padding: 8px 0; border-bottom: 1px solid #eeece6; }
+.returns-card .return-list > li.undone { opacity: 0.55; text-decoration: line-through; }
+.returns-card .return-list .when { color: var(--muted); font-size: 0.8rem; }
+.final-order, .return-entry { width: 100%; border-collapse: collapse; font-size: 0.9rem; margin: 4px 0 8px; }
+.final-order th, .return-entry th { text-align: left; font-size: 0.72rem; color: var(--muted); font-weight: 600; padding: 4px 6px; border-bottom: 1px solid var(--line); }
+.final-order td, .return-entry td { padding: 6px; border-bottom: 1px solid #eeece6; }
+.final-order td.neg { color: var(--red); }
+.return-entry input { width: 6em; }
+.order-log .tag-order_return { background: #fff4d6; color: #8a5a00; }
+.returned-line { color: #8a5a00; }

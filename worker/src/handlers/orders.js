@@ -1,6 +1,7 @@
 // Customer orders: create, edit, change status, delete (only before packing).
 import { planBoxes } from '../box-plan.js';
 import { deleteOldNotes } from './voice.js';
+import { returnsFor, returnedByVariety } from './returns.js';
 import { json, HttpError, readJson, isUniqueViolation, nowIso } from '../http.js';
 import { requireAny } from '../auth.js';
 import { wholeNumber, text, optionalDate, requestId } from '../validate.js';
@@ -82,7 +83,7 @@ const LISTED = `(status != 'not_packed' OR tag_printed_at IS NOT NULL OR ? = 1)`
 
 // GET /api/orders
 export async function listOrders(request, env, employee) {
-  const [orders, lines, checks] = await env.DB.batch([
+  const [orders, lines, checks, returned] = await env.DB.batch([
     env.DB.prepare(
       `SELECT o.*, d.name AS draft_by_name FROM orders o LEFT JOIN employees d ON d.id = o.draft_by
         WHERE o.deleted_at IS NULL AND ${VIEWABLE.replace(/draft_by/g, 'o.draft_by')} AND ${LISTED.replace(/(status|tag_printed_at)/g, 'o.$1')}
@@ -94,6 +95,11 @@ export async function listOrders(request, env, employee) {
     ).bind(employee.id, seesDrafts(employee)),
     // Check-offs, so the list can show "Partially packed" (Tyler, 2026-12-07).
     env.DB.prepare('SELECT order_id, variety_id, trees, packed FROM order_checks'),
+    // Trees and tote boxes customers brought back after delivery (Tyler, 2026-12-17).
+    env.DB.prepare(
+      `SELECT r.order_id, rl.variety_id, SUM(rl.trees) AS trees FROM order_returns r JOIN order_return_lines rl ON rl.return_id = r.id
+        WHERE r.undone_at IS NULL GROUP BY r.order_id, rl.variety_id`,
+    ),
   ]);
   const byOrder = new Map();
   for (const line of lines.results) {
@@ -105,7 +111,12 @@ export async function listOrders(request, env, employee) {
     if (!checksBy.has(c.order_id)) checksBy.set(c.order_id, []);
     checksBy.get(c.order_id).push({ variety_id: c.variety_id, trees: c.trees, packed: c.packed });
   }
-  return json({ orders: orders.results.map((o) => ({ ...o, lines: byOrder.get(o.id) || [], checks: checksBy.get(o.id) || [] })) });
+  const returnedBy = new Map();
+  for (const r of returned.results) {
+    if (!returnedBy.has(r.order_id)) returnedBy.set(r.order_id, []);
+    returnedBy.get(r.order_id).push({ variety_id: r.variety_id, trees: r.trees });
+  }
+  return json({ orders: orders.results.map((o) => ({ ...o, lines: byOrder.get(o.id) || [], checks: checksBy.get(o.id) || [], returned: returnedBy.get(o.id) || [] })) });
 }
 
 // GET /api/orders/:id
@@ -130,7 +141,8 @@ export async function getOrder(request, env, employee, params) {
     checkQuery(env, id),
   ]);
   if (!order.results[0]) throw new HttpError(404, 'That order was not found.');
-  return json({ order: { ...order.results[0], lines: lines.results, checks: checks.results }, ledger: ledger.results, changes: changes.results });
+  const returns = await returnsFor(env, id);
+  return json({ order: { ...order.results[0], lines: lines.results, checks: checks.results, returns }, ledger: ledger.results, changes: changes.results });
 }
 
 // Last day of a pickup range: only with a first day, and not before it.
@@ -292,6 +304,19 @@ export async function updateOrder(request, env, employee, params) {
     newLines = oldLines;
   }
   const linesChanged = newLines !== oldLines;
+  // Trees returned after delivery stay as their own lines (see returns.js). While a
+  // return stands, the order can't leave Delivered or drop below what came back,
+  // or the same trees would come back to the yard twice.
+  if (order.status === 'delivered' && (status !== 'delivered' || linesChanged)) {
+    const returned = await returnedByVariety(env, id);
+    if (returned.size) {
+      if (status !== 'delivered') throw new HttpError(400, 'Trees were returned on this order. Undo the return first (in Returns on this order), then change the status.');
+      const now = treesByVariety(newLines);
+      for (const [vid, trees] of returned) {
+        if ((now.get(vid) || 0) < trees) throw new HttpError(400, `${name(vid)}: ${trees} trees were returned, so the order can't have fewer than that.`);
+      }
+    }
+  }
   if (order.draft_by && status !== 'not_packed') {
     throw new HttpError(400, 'This is a draft. Share it with everyone before marking it Packed or Delivered.');
   }

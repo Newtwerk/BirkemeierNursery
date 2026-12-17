@@ -141,7 +141,7 @@ export async function history(request, env) {
 // Changes that do not move trees: box sizes, order edits, employees, settings.
 // kind=orders: only orders created, edited, shared with everyone (printed), packed or
 // delivered, and deleted (Tyler's list); kind=other: everything that isn't about orders.
-const ORDER_HISTORY = ['order_created', 'order_details', 'order_contents', 'order_delivery', 'order_status', 'order_shared', 'order_deleted']
+const ORDER_HISTORY = ['order_created', 'order_details', 'order_contents', 'order_delivery', 'order_status', 'order_shared', 'order_deleted', 'order_return']
   .map((a) => `'${a}'`).join(', ');
 
 export async function changeLog(request, env, employee) {

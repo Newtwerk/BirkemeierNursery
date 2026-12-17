@@ -1,10 +1,10 @@
 // Customer Orders: the list.
-import { api } from '../api.js?v=9a0b5f6cc3a6';
-import { session } from '../session.js?v=9a0b5f6cc3a6';
-import { h, formatDate, formatPickup, toast } from '../ui.js?v=9a0b5f6cc3a6';
-import { matchScore } from '../fuzzy.js?v=9a0b5f6cc3a6';
-import { render } from '../app.js?v=9a0b5f6cc3a6';
-import { statusBadge, draftBadge, othersDraftBadge, notPrintedBadge, isOthersDraft, varietyTotals, toteLine, pickupBanner, partlyPacked, progressStage } from '../orders-common.js?v=9a0b5f6cc3a6';
+import { api } from '../api.js?v=5ffc100f11de';
+import { session } from '../session.js?v=5ffc100f11de';
+import { h, fmt, formatDate, formatPickup, toast } from '../ui.js?v=5ffc100f11de';
+import { matchScore } from '../fuzzy.js?v=5ffc100f11de';
+import { render } from '../app.js?v=5ffc100f11de';
+import { statusBadge, draftBadge, othersDraftBadge, notPrintedBadge, isOthersDraft, varietyTotals, toteLine, pickupBanner, partlyPacked, progressStage } from '../orders-common.js?v=5ffc100f11de';
 
 // "Not Printed" / "Printed": not packed yet, by whether the box tag was printed (set on the order).
 // "Showing:" choices, from least done to most done (Tyler, 2026-12-07).
@@ -180,6 +180,7 @@ export async function ordersView(params) {
                 h('div', { class: 'ol-date muted' }, o.pickup_date ? `Pickup ${formatPickup(o)}` : 'No pickup date', ` · #${o.order_number ?? o.id}`, o.customer_notified_at && o.status !== 'delivered' && h('span', { class: 'notified-tag' }, ' · ✓ Customer notified')),
                 o.pickup_note && h('div', { class: 'small' }, `Pickup note: ${o.pickup_note}`),
                 varietyTotals(o.lines),
+                o.returned?.length > 0 && h('div', { class: 'small returned-line' }, '↩ Returned: ', o.returned.map((r) => `${fmt(r.trees)} ${session.variety(r.variety_id)?.name || 'trees'}`).join(', ')),
                 o.delivery_notes && h('div', { class: 'small' + (o.delivery_notes_unseen ? ' red-flag' : '') }, `Delivery notes: ${o.delivery_notes}`),
                 h('div', { class: 'small' }, toteLine(o.lines, { short: true })),
               ),

@@ -6,7 +6,8 @@ import { wholeNumber, text, requestId } from '../validate.js';
 // GET /api/tote-returns
 export async function listReturns(request, env) {
   const { results } = await env.DB.prepare(
-    `SELECT t.*, e.name AS employee_name FROM tote_returns t JOIN employees e ON e.id = t.employee_id
+    `SELECT t.*, e.name AS employee_name, o.order_number FROM tote_returns t JOIN employees e ON e.id = t.employee_id
+       LEFT JOIN orders o ON o.id = t.order_id
       ORDER BY t.id DESC LIMIT 300`,
   ).all();
   return json({ returns: results });

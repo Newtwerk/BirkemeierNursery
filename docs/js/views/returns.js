@@ -1,9 +1,9 @@
 // Tote returns: customers bringing tote boxes back. Recording one flags it in red for
 // Nancy (everyone with delivery alerts) until she marks it seen.
-import { api } from '../api.js?v=9a0b5f6cc3a6';
-import { session } from '../session.js?v=9a0b5f6cc3a6';
-import { h, fmt, toast, openDialog, field, newRequestId, formatWhen } from '../ui.js?v=9a0b5f6cc3a6';
-import { render } from '../app.js?v=9a0b5f6cc3a6';
+import { api } from '../api.js?v=5ffc100f11de';
+import { session } from '../session.js?v=5ffc100f11de';
+import { h, fmt, toast, openDialog, field, newRequestId, formatWhen } from '../ui.js?v=5ffc100f11de';
+import { render } from '../app.js?v=5ffc100f11de';
 
 // The "Tote return" form. customers: names to suggest (typing any name also works).
 export async function recordToteReturn(customers = []) {
@@ -57,7 +57,7 @@ export async function returnsView() {
             const btn = h('button', { class: 'btn small', onclick: () => seen(r, btn) }, 'Mark as seen');
             return h('tr', { class: r.unseen ? 'unseen-row' : '' },
               h('td', { class: 'when' }, formatWhen(r.created_at)),
-              h('td', {}, h('strong', {}, r.customer_name), r.unseen ? [' ', h('span', { class: 'badge st-alert' }, 'New')] : ''),
+              h('td', {}, h('strong', {}, r.customer_name), r.order_id ? [' ', h('a', { class: 'link small', href: `#/orders/${r.order_id}` }, `order #${r.order_number ?? r.order_id}`)] : '', r.unseen ? [' ', h('span', { class: 'badge st-alert' }, 'New')] : ''),
               h('td', {}, fmt(r.totes)),
               h('td', {}, r.notes || ''),
               h('td', {}, r.employee_name, r.unseen && canSee ? [' ', btn] : ''));
