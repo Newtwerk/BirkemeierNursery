@@ -1,6 +1,6 @@
 // Shared order wording, used by the order list and the order screen.
-import { session } from './session.js?v=a4796c89d5fd';
-import { h, fmt, dot } from './ui.js?v=a4796c89d5fd';
+import { session } from './session.js?v=9a0b5f6cc3a6';
+import { h, fmt, dot } from './ui.js?v=9a0b5f6cc3a6';
 
 // The order's number as shown ("#12"): people can rearrange numbers (Tyler, 2026-12-09);
 // the id behind it never changes.
@@ -29,6 +29,11 @@ export const notPrintedBadge = () => h('span', { class: 'badge st-unprinted' }, 
 export const TOTE_TREES = 600;
 export const POLLY_TOTE_TREES = 540;
 const isPolly = (variety) => /^polly[\s-]*o$/i.test(variety?.name?.trim() || '');
+// Heavy trees (Tyler, 2026-12-17): a custom tote with more than 200 Polly-O and York
+// together holds only 400 trees.
+const isHeavy = (variety) => isPolly(variety) || /^york$/i.test(variety?.name?.trim() || '');
+export const HEAVY_MAX = 200;
+export const HEAVY_TOTE_TREES = 400;
 // Bank boxes made from custom trees: 500 trees, except Wepster at 600 (Tyler's rule).
 export const splitBoxSize = (variety) => (/^wepster$/i.test(variety?.name?.trim() || '') ? 600 : 500);
 // 240 custom trees or fewer (all varieties together) go in bags, no tote.
@@ -54,22 +59,36 @@ export function toteCount(lines) {
 
 // How many custom totes, and how many trees go in bags (Tyler's rule):
 //  - 240 custom trees or fewer: all in bags.
-//  - Otherwise totes of 600; a tote with Polly-O in it holds 540 (the other totes of
-//    the order still hold 600). If the trees overfill the full totes by 75 or fewer,
-//    the extra goes in bags; by more than 75, one more tote and no bags.
+//  - Otherwise totes of 600; a tote with Polly-O in it holds 540, and a tote with more
+//    than 200 Polly-O and York together holds 400 (the other totes of the order still
+//    hold 600). If the trees overfill the full totes by 75 or fewer, the extra goes in
+//    bags; by more than 75, one more tote and no bags.
 // E.g. 620 trees: 1 tote + 20 in bags. 700 trees: 2 totes, no bags.
-// polly: how many of the custom trees are Polly-O.
-export const pollyTotes = (polly) => Math.ceil(polly / POLLY_TOTE_TREES);
-const capacity = (n, polly) => n * TOTE_TREES - Math.min(n, pollyTotes(polly)) * (TOTE_TREES - POLLY_TOTE_TREES);
-export function toteSplit(custom, polly = 0) {
+// polly: how many of the custom trees are Polly-O; heavy: Polly-O and York together.
+// Most trees n totes can take. Heavy trees go first into k totes of 400; the rest of
+// them (200 at most a tote) go in the other totes, which hold 600 (540 with Polly-O).
+function placed(n, custom, polly, heavy) {
+  let best = 0;
+  for (let k = 0; k <= n; k += 1) {
+    const heavyIn = Math.min(heavy, k * HEAVY_TOTE_TREES);
+    const pollyIn = Math.min(polly, heavyIn);
+    const m = n - k;
+    const heavyLight = Math.min(heavy - heavyIn, m * HEAVY_MAX);
+    const pollyLight = Math.min(polly - pollyIn, heavyLight);
+    const lightCap = m * TOTE_TREES - Math.ceil(pollyLight / HEAVY_MAX) * (TOTE_TREES - POLLY_TOTE_TREES);
+    const room = k * HEAVY_TOTE_TREES - heavyIn + lightCap - heavyLight;
+    best = Math.max(best, heavyIn + heavyLight + Math.min(custom - heavy, room));
+  }
+  return best;
+}
+export function toteSplit(custom, polly = 0, heavy = polly) {
   if (custom <= 0) return { totes: 0, bagged: 0 };
   if (custom <= BAG_ONLY_MAX) return { totes: 0, bagged: custom };
-  let full = 0;
-  while (capacity(full + 1, polly) <= custom) full += 1;
-  const extra = custom - capacity(full, polly);
-  if (!extra) return { totes: full, bagged: 0 };
-  if (full > 0 && extra <= BAG_EXTRA_MAX) return { totes: full, bagged: extra };
-  return { totes: full + 1, bagged: 0 };
+  for (let n = 1; ; n += 1) {
+    const extra = custom - placed(n, custom, polly, heavy);
+    if (extra <= 0) return { totes: n, bagged: 0 };
+    if (extra <= BAG_EXTRA_MAX) return { totes: n, bagged: extra };
+  }
 }
 
 // How to pack the custom trees: which trees go in each custom tote and which go in
@@ -97,10 +116,11 @@ export function customPlan(lines) {
   const items = lines
     .filter((l) => l.kind === 'tote' && Number(l.trees) > 0)
     .map((l) => ({ variety_id: l.variety_id ?? null, trees: Number(l.trees) }))
-    .map((it) => ({ ...it, polly: isPolly(session.variety(it.variety_id)) }));
+    .map((it) => ({ ...it, polly: isPolly(session.variety(it.variety_id)), heavy: isHeavy(session.variety(it.variety_id)) }));
   const custom = items.reduce((s, l) => s + l.trees, 0);
   const polly = items.filter((it) => it.polly).reduce((s, l) => s + l.trees, 0);
-  const split = toteSplit(custom, polly);
+  const heavy = items.filter((it) => it.heavy).reduce((s, l) => s + l.trees, 0);
+  let split = toteSplit(custom, polly, heavy);
   // Full totes plus a few extra in bags: fill the totes up.
   const fillUp = split.bagged > 0 && split.totes > 0;
   // Tries a few ways and keeps the one that splits the fewest varieties. First choice
@@ -110,26 +130,36 @@ export function customPlan(lines) {
   const small = [...items].sort((a, b) => a.trees - b.trees);
   const bySize = [...items].sort((a, b) => b.trees - a.trees);
   const pollyFirst = [...items].sort((a, b) => b.polly - a.polly || b.trees - a.trees);
-  const plans = [
-    packCustom(small, split, polly, 'first'),
-    packCustom(bySize, split, polly, fillUp ? 'fullest' : 'emptiest'),
-    packCustom(pollyFirst, split, polly, fillUp ? 'fullest' : 'emptiest'),
-  ];
-  const best = plans.reduce((x, y) => (y.bad < x.bad || (y.bad === x.bad && y.splits < x.splits) ? y : x));
+  const heavyFirst = [...items].sort((a, b) => b.polly - a.polly || b.heavy - a.heavy || b.trees - a.trees);
+  const tryAll = () => [
+    packCustom(small, split, 'first'),
+    packCustom(bySize, split, fillUp ? 'fullest' : 'emptiest'),
+    packCustom(pollyFirst, split, fillUp ? 'fullest' : 'emptiest'),
+    packCustom(heavyFirst, split, fillUp ? 'fullest' : 'emptiest'),
+  ].reduce((x, y) => (y.bad < x.bad || (y.bad === x.bad && y.splits < x.splits) ? y : x));
+  let best = tryAll();
+  // Never more in bags than the rule allows: if the trees won't fit, add a tote.
+  while (best.bad > 0 && split.totes < 50) {
+    split = { totes: split.totes + 1, bagged: 0 };
+    best = tryAll();
+  }
   const big = (list) => [...list].sort((a, b) => b.trees - a.trees);
   return { custom, totes: best.totes.map(big), bags: big(best.bags) };
 }
 
 // Puts the varieties (in the given order, placed `how`) into split.totes totes and split.bagged bag
-// room. A tote holds 600; one holding Polly-O holds 540, and only as many totes as the
-// count allowed for may hold Polly-O.
-function packCustom(order, split, polly, how) {
-  let pollyLeft = Math.min(split.totes, pollyTotes(polly));
-  const bins = Array.from({ length: split.totes }, () => ({ used: 0, polly: false, items: [] }));
+// room. A tote holds 600; one holding Polly-O holds 540; one holding more than 200
+// Polly-O and York together holds 400.
+function packCustom(order, split, how) {
+  const bins = Array.from({ length: split.totes }, () => ({ used: 0, polly: false, heavy: 0, items: [] }));
   const bag = { room: split.bagged, items: [] };
+  const cap = (b, polly, heavy) => (heavy > HEAVY_MAX ? HEAVY_TOTE_TREES : polly ? POLLY_TOTE_TREES : TOTE_TREES);
   const roomFor = (b, it) => {
-    if (it.polly && !b.polly) return pollyLeft > 0 ? Math.max(0, POLLY_TOTE_TREES - b.used) : 0;
-    return (b.polly ? POLLY_TOTE_TREES : TOTE_TREES) - b.used;
+    const polly = b.polly || it.polly;
+    if (!it.heavy) return Math.max(0, cap(b, polly, b.heavy) - b.used);
+    // Heavy trees: up to 200 in the tote keeps it big; more makes it a tote of 400.
+    const light = b.heavy >= HEAVY_MAX ? 0 : Math.min(HEAVY_MAX - b.heavy, cap(b, polly, b.heavy) - b.used);
+    return Math.max(0, light, HEAVY_TOTE_TREES - b.used);
   };
   const add = (list, variety_id, trees) => {
     const same = list.find((x) => x.variety_id === variety_id);
@@ -137,7 +167,8 @@ function packCustom(order, split, polly, how) {
     else list.push({ variety_id, trees });
   };
   const put = (b, it, trees) => {
-    if (it.polly && !b.polly) { b.polly = true; pollyLeft -= 1; }
+    if (it.polly) b.polly = true;
+    if (it.heavy) b.heavy += trees;
     add(b.items, it.variety_id, trees);
     b.used += trees;
   };
