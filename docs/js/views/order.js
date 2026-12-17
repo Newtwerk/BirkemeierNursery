@@ -1,14 +1,14 @@
 // One customer order: create, edit, change status, see its history.
-import { similarName } from '../fuzzy.js?v=5ffc100f11de';
-import { api } from '../api.js?v=5ffc100f11de';
-import { session } from '../session.js?v=5ffc100f11de';
-import { h, fill, fmt, chip, dot, toast, openDialog, field, formatPickup, varietySelect, newRequestId, formatWhen, signed, boxesOf, noTimes, openedBoxQuestion } from '../ui.js?v=5ffc100f11de';
-import { canAdjustPacking, isManualPacking, adjustPacking, packingToAutomatic } from '../adjust-packing.js?v=5ffc100f11de';
-import { STATUS, statusBadge, draftBadge, othersDraftBadge, isOthersDraft, toteLine, packingBreakdown, splitBoxSize, varietyTotals } from '../orders-common.js?v=5ffc100f11de';
-import { go, render } from '../app.js?v=5ffc100f11de';
-import { boxState } from './inventory.js?v=5ffc100f11de';
-import { printTag } from '../box-tag.js?v=5ffc100f11de';
-import { planBoxes, planText, fillBoxes, fitBoxes } from '../box-plan.js?v=5ffc100f11de';
+import { similarName } from '../fuzzy.js?v=cafb83cde847';
+import { api } from '../api.js?v=cafb83cde847';
+import { session } from '../session.js?v=cafb83cde847';
+import { h, fill, fmt, chip, dot, toast, openDialog, field, formatPickup, varietySelect, newRequestId, formatWhen, signed, boxesOf, noTimes, openedBoxQuestion } from '../ui.js?v=cafb83cde847';
+import { canAdjustPacking, isManualPacking, adjustPacking, packingToAutomatic } from '../adjust-packing.js?v=cafb83cde847';
+import { STATUS, statusBadge, draftBadge, othersDraftBadge, isOthersDraft, toteLine, packingBreakdown, splitBoxSize, varietyTotals } from '../orders-common.js?v=cafb83cde847';
+import { go, render } from '../app.js?v=cafb83cde847';
+import { boxState } from './inventory.js?v=cafb83cde847';
+import { printTag } from '../box-tag.js?v=cafb83cde847';
+import { planBoxes, planText, fillBoxes, fitBoxes } from '../box-plan.js?v=cafb83cde847';
 
 const isOut = (kind, status) => (kind === 'tote' ? status !== 'not_packed' : status === 'delivered');
 
@@ -837,12 +837,23 @@ export async function orderView(idParam, { scan = false } = {}) {
       h('h3', {}, 'Returns'),
       canEdit && order.status === 'delivered' && h('button', { class: 'btn primary', onclick: enterReturn }, '↩ Trees returned'),
       returns.length ? h('ul', { class: 'plain return-list' }, returns.map((r) => h('li', { class: r.undone_at ? 'undone' : '' },
-        h('div', { class: 'when' }, `${formatWhen(r.created_at)} · ${r.employee_name}`, r.undone_at ? ` · undone by ${r.undone_by_name || 'someone'} ${formatWhen(r.undone_at.split('#')[0])}` : ''),
+        h('div', { class: 'when' }, r.unseen && !r.undone_at ? [h('span', { class: 'badge st-alert' }, 'New'), ' '] : '', `${formatWhen(r.created_at)} · ${r.employee_name}`, r.undone_at ? ` · undone by ${r.undone_by_name || 'someone'} ${formatWhen(r.undone_at.split('#')[0])}` : ''),
         h('ul', { class: 'plain' },
           treeList(r.lines),
           r.totes > 0 && h('li', {}, `${fmt(r.totes)} tote box${r.totes === 1 ? '' : 'es'} `, r.tote_return_id && h('a', { class: 'link', href: '#/orders/returns' }, 'see tote return'))),
         r.notes && h('div', { class: 'muted small' }, r.notes),
-        canUndo(r) && h('button', { class: 'btn small ghost', onclick: () => undo(r) }, 'Undo')))) : h('p', { class: 'muted small' }, 'Nothing returned.'),
+        h('div', { class: 'row-btns' },
+          r.unseen && !r.undone_at && (session.employee?.delivery_alerts || session.can('is_admin')) && h('button', { class: 'btn small', onclick: async (e) => {
+            e.target.disabled = true;
+            try {
+              await api.orderReturnSeen(order.id, r.id);
+              render({ keepScroll: true });
+            } catch (err) {
+              toast(err.message, 'error');
+              e.target.disabled = false;
+            }
+          } }, 'Mark as seen'),
+          canUndo(r) && h('button', { class: 'btn small ghost', onclick: () => undo(r) }, 'Undo'))))) : h('p', { class: 'muted small' }, 'Nothing returned.'),
       back.size > 0 && [
         h('h3', {}, 'Final order'),
         h('table', { class: 'final-order' },
