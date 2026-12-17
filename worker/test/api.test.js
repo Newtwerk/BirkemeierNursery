@@ -1036,3 +1036,72 @@ test('Box location: Loren’s by default, can be set to Obrist', async () => {
   assert.equal((await call('Nancy', 'POST', `/api/orders/${o.body.id}/location`, { location: 'obrist' })).body.box_location, 'obrist');
   assert.equal((await call('Tyler', 'GET', `/api/orders/${o.body.id}`)).body.order.box_location, 'obrist');
 });
+
+test('Returns on a delivered order: extra lines, trees back in the yard, not counted again, tote ticket', async () => {
+  await call('Trent', 'POST', '/api/packing', { request_id: rid(), variety_id: ids.Jefferson, custom_trees: 400 });
+  await call('Trent', 'POST', '/api/packing', { request_id: rid(), variety_id: ids.Yamhill, custom_trees: 400 });
+  const o = await call('Nancy', 'POST', '/api/orders', {
+    request_id: rid(), customer_name: 'Returner',
+    lines: [{ kind: 'tote', variety_id: ids.Jefferson, trees: 300 }, { kind: 'tote', variety_id: ids.Yamhill, trees: 300 }],
+  });
+  const id = o.body.id;
+  const startJ = await yard('Jefferson');
+  // Not delivered yet: no returns.
+  let r = await call('Nancy', 'POST', `/api/orders/${id}/returns`, { request_id: rid(), lines: [{ variety_id: ids.Jefferson, trees: 10 }] });
+  assert.equal(r.status, 400);
+  await call('Nancy', 'PUT', `/api/orders/${id}`, { version: 1, status: 'delivered' });
+  const deliveredJ = await yard('Jefferson');
+  assert.equal(deliveredJ.in_yard, startJ.in_yard - 300);
+
+  // Too many trees back is refused.
+  r = await call('Nancy', 'POST', `/api/orders/${id}/returns`, { request_id: rid(), lines: [{ variety_id: ids.Jefferson, trees: 301 }] });
+  assert.equal(r.status, 400);
+
+  const req = rid();
+  const body = { request_id: req, lines: [{ variety_id: ids.Jefferson, trees: 125 }, { variety_id: ids.Yamhill, trees: 125 }], totes: 2, notes: 'too many' };
+  const [a, b] = await Promise.all([call('Nancy', 'POST', `/api/orders/${id}/returns`, body), call('Nancy', 'POST', `/api/orders/${id}/returns`, body)]);
+  assert.equal(a.status, 200);
+  assert.equal(b.status, 200);
+  const afterJ = await yard('Jefferson');
+  assert.equal(afterJ.in_yard, deliveredJ.in_yard + 125);
+  assert.equal(afterJ.total_packed, deliveredJ.total_packed, 'returned trees are not counted again');
+
+  // The order keeps its lines and gets the return as extra lines.
+  const g = await call('Nancy', 'GET', `/api/orders/${id}`);
+  assert.deepEqual(g.body.order.lines.map((l) => l.trees).sort(), [300, 300]);
+  assert.equal(g.body.order.returns.length, 1);
+  assert.equal(g.body.order.returns[0].lines.length, 2);
+  assert.ok(g.body.order.returns[0].tote_return_id);
+  assert.ok(g.body.ledger.some((l) => l.kind === 'order_return' && l.quantity === 125));
+
+  // A tote return ticket linked to the order.
+  const t = await call('Nancy', 'GET', '/api/tote-returns');
+  const ticket = t.body.returns.find((x) => x.order_id === id);
+  assert.equal(ticket.totes, 2);
+  assert.equal(ticket.unseen, 1);
+
+  // The list shows what came back.
+  const list = await call('Nancy', 'GET', '/api/orders');
+  assert.equal(list.body.orders.find((x) => x.id === id).returned.length, 2);
+
+  // Can't leave Delivered while a return stands.
+  r = await call('Nancy', 'PUT', `/api/orders/${id}`, { version: g.body.order.version, status: 'packed' });
+  assert.equal(r.status, 400);
+
+  // Only 175 more Jefferson can come back.
+  r = await call('Nancy', 'POST', `/api/orders/${id}/returns`, { request_id: rid(), lines: [{ variety_id: ids.Jefferson, trees: 176 }] });
+  assert.equal(r.status, 400);
+
+  // Someone else can't undo it; Nancy can. Trees leave again, ticket goes, history keeps both rows.
+  r = await call('Loren', 'POST', `/api/orders/${id}/returns/${g.body.order.returns[0].id}/undo`, {});
+  assert.equal(r.status, 403);
+  r = await call('Nancy', 'POST', `/api/orders/${id}/returns/${g.body.order.returns[0].id}/undo`, {});
+  assert.equal(r.status, 200);
+  await call('Nancy', 'POST', `/api/orders/${id}/returns/${g.body.order.returns[0].id}/undo`, {});
+  assert.equal((await yard('Jefferson')).in_yard, deliveredJ.in_yard);
+  const t2 = await call('Nancy', 'GET', '/api/tote-returns');
+  assert.ok(!t2.body.returns.some((x) => x.order_id === id));
+  const g2 = await call('Nancy', 'GET', `/api/orders/${id}`);
+  assert.equal(g2.body.ledger.filter((l) => l.kind === 'order_return').length, 4);
+  assert.ok(g2.body.order.returns[0].undone_at);
+});
