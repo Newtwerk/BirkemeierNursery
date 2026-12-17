@@ -1080,6 +1080,17 @@ test('Returns on a delivered order: extra lines, trees back in the yard, not cou
   assert.equal(ticket.totes, 2);
   assert.equal(ticket.unseen, 1);
 
+  // Red for Nancy until she marks it seen.
+  let alerts = await call('Nancy', 'GET', '/api/delivery-alerts');
+  assert.equal(alerts.body.tree_returns.filter((x) => x.order_id === id).length, 1);
+  assert.ok((await call('Nancy', 'GET', '/api/inbox/count')).body.tree_returns >= 1);
+  r = await call('Loren', 'POST', `/api/orders/${id}/returns/${g.body.order.returns[0].id}/seen`, {});
+  assert.equal(r.status, 403);
+  r = await call('Nancy', 'POST', `/api/orders/${id}/returns/${g.body.order.returns[0].id}/seen`, {});
+  assert.equal(r.status, 200);
+  alerts = await call('Nancy', 'GET', '/api/delivery-alerts');
+  assert.equal(alerts.body.tree_returns.filter((x) => x.order_id === id).length, 0);
+
   // The list shows what came back.
   const list = await call('Nancy', 'GET', '/api/orders');
   assert.equal(list.body.orders.find((x) => x.id === id).returned.length, 2);
