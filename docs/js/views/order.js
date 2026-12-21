@@ -1,14 +1,14 @@
 // One customer order: create, edit, change status, see its history.
-import { similarName } from '../fuzzy.js?v=39c16b220a70';
-import { api } from '../api.js?v=39c16b220a70';
-import { session } from '../session.js?v=39c16b220a70';
-import { h, fill, fmt, chip, dot, toast, openDialog, field, formatPickup, varietySelect, newRequestId, formatWhen, signed, boxesOf, noTimes, openedBoxQuestion } from '../ui.js?v=39c16b220a70';
-import { canAdjustPacking, isManualPacking, adjustPacking, packingToAutomatic } from '../adjust-packing.js?v=39c16b220a70';
-import { STATUS, statusBadge, draftBadge, othersDraftBadge, isOthersDraft, toteLine, packingBreakdown, splitBoxSize, varietyTotals, customPlan as totePlan, partlyDelivered, partlyDeliveredBadge, deliveryLines, linesLeft } from '../orders-common.js?v=39c16b220a70';
-import { go, render } from '../app.js?v=39c16b220a70';
-import { boxState } from './inventory.js?v=39c16b220a70';
-import { printTag } from '../box-tag.js?v=39c16b220a70';
-import { planBoxes, planText, fillBoxes, fitBoxes } from '../box-plan.js?v=39c16b220a70';
+import { similarName } from '../fuzzy.js?v=dec4eee60961';
+import { api } from '../api.js?v=dec4eee60961';
+import { session } from '../session.js?v=dec4eee60961';
+import { h, fill, fmt, chip, dot, toast, openDialog, field, formatPickup, varietySelect, newRequestId, formatWhen, signed, boxesOf, noTimes, openedBoxQuestion } from '../ui.js?v=dec4eee60961';
+import { canAdjustPacking, isManualPacking, adjustPacking, packingToAutomatic } from '../adjust-packing.js?v=dec4eee60961';
+import { STATUS, statusBadge, draftBadge, othersDraftBadge, isOthersDraft, toteLine, packingBreakdown, splitBoxSize, varietyTotals, customPlan as totePlan, partlyDelivered, partlyDeliveredBadge, deliveryLines, linesLeft } from '../orders-common.js?v=dec4eee60961';
+import { go, render } from '../app.js?v=dec4eee60961';
+import { boxState } from './inventory.js?v=dec4eee60961';
+import { printTag } from '../box-tag.js?v=dec4eee60961';
+import { planBoxes, planText, fillBoxes, fitBoxes } from '../box-plan.js?v=dec4eee60961';
 
 const isOut = (kind, status) => (kind === 'tote' ? status !== 'not_packed' : status === 'delivered');
 
@@ -930,7 +930,8 @@ export async function orderView(idParam, { scan = false } = {}) {
     const deliveries = order.deliveries || [];
     if (order.draft_by || !deliveries.length) return null;
     const rows = deliveryLines(order);
-    const canUndo = (d) => !d.undone_at && canEdit && (d.employee_id === session.employee?.id || session.can('adjust_packing'));
+    // Once Delivered, partial deliveries stay as they are (Undo is only before that).
+    const canUndo = (d) => order.status !== 'delivered' && !d.undone_at && canEdit && (d.employee_id === session.employee?.id || session.can('adjust_packing'));
     const undo = async (d) => {
       const ok = await openDialog({
         title: 'Undo this partial delivery?',
@@ -945,9 +946,19 @@ export async function orderView(idParam, { scan = false } = {}) {
       }
     };
     const left = (l) => (l.kind === 'bank' ? l.leftBoxes : l.leftTrees);
+    // Marked Delivered (Tyler, 2026-12-21): the day the order was finished, who marked it,
+    // and what went out then (whatever the partial deliveries had left), shown first.
+    const done = order.status === 'delivered'
+      ? (data.changes || []).find((c) => c.action === 'order_status' && / to Delivered$/.test(c.description || ''))
+      : null;
+    const rest = rows.filter((l) => l.leftTrees > 0).map((l) => ({ ...l, boxes: l.leftBoxes, trees: l.leftTrees }));
+    const finished = order.status === 'delivered' && h('li', { class: 'final-delivery' },
+      h('div', { class: 'when' }, done ? `${formatWhen(done.created_at)} · ${done.employee_name || ''}` : ''),
+      h('div', {}, h('strong', {}, '✓ Delivered in full')),
+      rest.length > 0 && h('ul', { class: 'plain' }, rest.map((l) => h('li', {}, chip(session.variety(l.variety_id)), ` ${sentText(l)}`))));
     return h('div', { class: 'card deliveries-card' },
-      h('h3', {}, 'Partial deliveries'),
-      h('ul', { class: 'plain return-list' }, deliveries.map((d) => h('li', { class: d.undone_at ? 'undone' : '' },
+      h('h3', {}, order.status === 'delivered' ? 'Deliveries' : 'Partial deliveries'),
+      h('ul', { class: 'plain return-list' }, finished, deliveries.map((d) => h('li', { class: d.undone_at ? 'undone' : '' },
         h('div', { class: 'when' }, `${formatWhen(d.created_at)} · ${d.employee_name}`, d.undone_at ? ` · undone by ${d.undone_by_name || 'someone'} ${formatWhen(d.undone_at)}` : ''),
         h('ul', { class: 'plain' }, d.lines.map((l) => h('li', {}, chip(session.variety(l.variety_id)), ` ${sentText(l)}`))),
         d.notes && h('div', { class: 'muted small' }, d.notes),

@@ -604,6 +604,7 @@ body { overflow-x: clip; }
 .returns-card .return-list > li, .deliveries-card .return-list > li { padding: 8px 0; border-bottom: 1px solid #eeece6; }
 .returns-card .return-list > li.undone, .deliveries-card .return-list > li.undone { opacity: 0.55; text-decoration: line-through; }
 .returns-card .return-list .when, .deliveries-card .return-list .when { color: var(--muted); font-size: 0.8rem; }
+.deliveries-card .final-delivery strong { color: var(--green); }
 .part-deliver-btn { width: 100%; margin-top: 8px; }
 .tote-ticks { margin: 6px 0 10px; }
 .tote-ticks .check-line { margin: 6px 0; font-weight: 500; }
