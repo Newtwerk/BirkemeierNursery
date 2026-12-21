@@ -48,6 +48,7 @@ const routes = [
   ['POST', '/api/orders/:id/checks', orders.checkLine, true],
   ['POST', '/api/orders/:id/returns', returns.createReturn, true],
   ['POST', '/api/orders/:id/returns/:rid/undo', returns.undoReturn, true],
+  ['POST', '/api/orders/:id/returns/:rid/seen', returns.returnSeen, true],
   ['GET', '/api/delivery-alerts', orders.deliveryAlerts, true],
   ['GET', '/api/inbox', inbox.inbox, true],
   ['GET', '/api/scan/:token', scan.getScan, false],

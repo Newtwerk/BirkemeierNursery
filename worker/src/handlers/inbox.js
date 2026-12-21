@@ -7,7 +7,7 @@ import { json, nowIso } from '../http.js';
 const ROWS = `FROM change_log c
   LEFT JOIN orders o ON o.id = c.order_id
   WHERE (c.action LIKE 'order_%' OR c.action = 'voice_note')
-    AND c.action NOT IN ('order_notes_seen', 'order_tote_seen')
+    AND c.action NOT IN ('order_notes_seen', 'order_tote_seen', 'order_return_seen')
     AND (c.employee_id IS NULL OR c.employee_id != ?)
     AND (o.id IS NULL OR o.draft_by IS NULL OR o.draft_by = ?)`;
 
@@ -17,14 +17,16 @@ const seenAt = async (env, employee) =>
 // GET /api/inbox/count — how many new things (for the banner).
 export async function inboxCount(request, env, employee) {
   const seen = await seenAt(env, employee);
-  const [row, oldest, notify] = await env.DB.batch([
+  const [row, oldest, notify, treeReturns] = await env.DB.batch([
     env.DB.prepare(`SELECT COUNT(*) AS n ${ROWS} AND c.created_at > ?`).bind(employee.id, employee.id, seen),
     // The oldest new one: the banner opens it (Tyler, 2026-12-10).
     env.DB.prepare(`SELECT c.id, c.created_at, c.action, c.order_id ${ROWS} AND c.created_at > ? ORDER BY c.created_at, c.id LIMIT 1`).bind(employee.id, employee.id, seen),
     // Packed orders whose customer isn't marked notified yet ("Need notified").
     env.DB.prepare("SELECT COUNT(*) AS n FROM orders WHERE status = 'packed' AND customer_notified_at IS NULL AND deleted_at IS NULL AND draft_by IS NULL"),
+    // Tree returns not marked seen yet: a red banner until Nancy marks them (Tyler, 2026-12-17).
+    env.DB.prepare('SELECT COUNT(*) AS n FROM order_returns r JOIN orders o ON o.id = r.order_id WHERE r.unseen = 1 AND r.undone_at IS NULL AND o.deleted_at IS NULL'),
   ]);
-  return json({ new_count: row.results[0]?.n || 0, oldest: oldest.results[0] || null, need_notified: notify.results[0]?.n || 0 });
+  return json({ new_count: row.results[0]?.n || 0, oldest: oldest.results[0] || null, need_notified: notify.results[0]?.n || 0, tree_returns: treeReturns.results[0]?.n || 0 });
 }
 
 // GET /api/inbox — the last 30 days of changes by others, newest first.

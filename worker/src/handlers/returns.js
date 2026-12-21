@@ -91,9 +91,9 @@ export async function createReturn(request, env, employee, params) {
     ).bind(order.customer_name, totes, [`From order #${order.order_number ?? id} Return button`, notes].filter(Boolean).join('. '), employee.id, `${rid}:totes`, id, id));
   }
   statements.push(env.DB.prepare(
-    `INSERT INTO order_returns (order_id, totes, notes, tote_return_id, employee_id, request_id)
-     SELECT ?, ?, ?, (SELECT id FROM tote_returns WHERE request_id = ?), ?, ? WHERE ${still}`,
-  ).bind(id, totes, notes, `${rid}:totes`, employee.id, rid, id));
+    `INSERT INTO order_returns (order_id, totes, notes, tote_return_id, employee_id, request_id, unseen)
+     SELECT ?, ?, ?, (SELECT id FROM tote_returns WHERE request_id = ?), ?, ?, ? WHERE ${still}`,
+  ).bind(id, totes, notes, `${rid}:totes`, employee.id, rid, lines.size ? 1 : 0, id));
   for (const [vid, trees] of lines) {
     statements.push(
       env.DB.prepare(`INSERT INTO order_return_lines (return_id, variety_id, trees) SELECT ${returnId}, ?, ? WHERE ${returnId} IS NOT NULL`)
@@ -141,7 +141,7 @@ export async function undoReturn(request, env, employee, params) {
   const once = `EXISTS (SELECT 1 FROM order_returns WHERE id = ? AND undone_at = ?)`;
   const summary = [lines.length && `${lines.map((l) => `${l.trees} ${l.variety_name}`).join(', ')} trees`, ret.totes && plural(ret.totes, 'tote box')].filter(Boolean).join(' and ');
   const statements = [
-    env.DB.prepare('UPDATE order_returns SET undone_at = ?, undone_by = ?, tote_return_id = NULL WHERE id = ? AND undone_at IS NULL').bind(stamp, employee.id, returnId),
+    env.DB.prepare('UPDATE order_returns SET undone_at = ?, undone_by = ?, tote_return_id = NULL, unseen = 0 WHERE id = ? AND undone_at IS NULL').bind(stamp, employee.id, returnId),
     ...lines.map((l) => env.DB.prepare(
       `INSERT INTO inventory_ledger (employee_id, variety_id, quantity, kind, description, order_id)
        SELECT ?, ?, ?, 'order_return', ?, ? WHERE ${once}`,
@@ -151,5 +151,38 @@ export async function undoReturn(request, env, employee, params) {
       .bind(employee.id, `Return undone: ${summary}`, id, returnId, stamp),
   ];
   await env.DB.batch(statements);
+  return json({ ok: true });
+}
+
+// Tree returns not marked seen yet (red for Nancy until she does), newest first.
+export async function unseenReturns(env) {
+  const [returns, lines] = await env.DB.batch([
+    env.DB.prepare(
+      `SELECT r.id, r.order_id, r.totes, r.notes, r.created_at, o.customer_name, o.order_number, e.name AS employee_name
+         FROM order_returns r JOIN orders o ON o.id = r.order_id JOIN employees e ON e.id = r.employee_id
+        WHERE r.unseen = 1 AND r.undone_at IS NULL AND o.deleted_at IS NULL ORDER BY r.id DESC`,
+    ),
+    env.DB.prepare(
+      `SELECT rl.return_id, rl.variety_id, rl.trees FROM order_return_lines rl JOIN order_returns r ON r.id = rl.return_id
+        WHERE r.unseen = 1 AND r.undone_at IS NULL ORDER BY rl.id`,
+    ),
+  ]);
+  return returns.results.map((r) => ({ ...r, lines: lines.results.filter((l) => l.return_id === r.id) }));
+}
+
+// POST /api/orders/:id/returns/:rid/seen — someone who gets delivery alerts checked it.
+export async function returnSeen(request, env, employee, params) {
+  if (!employee.delivery_alerts && !employee.is_admin) throw new HttpError(403, 'Only people who get delivery alerts can mark these seen.');
+  const id = wholeNumber(params.id, 'Order');
+  const returnId = wholeNumber(params.rid, 'Return');
+  const row = await env.DB.prepare(
+    'SELECT r.*, o.customer_name FROM order_returns r JOIN orders o ON o.id = r.order_id WHERE r.id = ? AND r.order_id = ? AND r.unseen = 1',
+  ).bind(returnId, id).first();
+  if (!row) return json({ ok: true });
+  await env.DB.batch([
+    env.DB.prepare('UPDATE order_returns SET unseen = 0 WHERE id = ?').bind(returnId),
+    env.DB.prepare(`INSERT INTO change_log (employee_id, action, description, order_id) VALUES (?, 'order_return_seen', ?, ?)`)
+      .bind(employee.id, `Tree return from ${row.customer_name} marked seen`, id),
+  ]);
   return json({ ok: true });
 }
