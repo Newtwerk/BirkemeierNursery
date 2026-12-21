@@ -49,6 +49,7 @@ const routes = [
   ['POST', '/api/orders/:id/checks', orders.checkLine, true],
   ['POST', '/api/orders/:id/returns', returns.createReturn, true],
   ['POST', '/api/orders/:id/returns/:rid/undo', returns.undoReturn, true],
+  ['POST', '/api/orders/:id/returns/:rid/seen', returns.returnSeen, true],
   ['POST', '/api/orders/:id/deliveries', deliveries.createDelivery, true],
   ['POST', '/api/orders/:id/deliveries/:did/undo', deliveries.undoDelivery, true],
   ['GET', '/api/delivery-alerts', orders.deliveryAlerts, true],

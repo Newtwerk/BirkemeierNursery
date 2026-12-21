@@ -1,7 +1,7 @@
 // Customer orders: create, edit, change status, delete (only before packing).
 import { planBoxes } from '../box-plan.js';
 import { deleteOldNotes } from './voice.js';
-import { returnsFor, returnedByVariety } from './returns.js';
+import { returnsFor, returnedByVariety, unseenReturns } from './returns.js';
 import { deliveriesFor, deliveredLines, checkNotBelowDelivered } from './deliveries.js';
 import { json, HttpError, readJson, isUniqueViolation, nowIso } from '../http.js';
 import { requireAny } from '../auth.js';
@@ -509,7 +509,7 @@ export async function deliveryAlerts(request, env) {
     `SELECT n.id, n.seconds, n.created_at, e.name AS employee_name FROM voice_notes n
        JOIN employees e ON e.id = n.employee_id WHERE n.unseen = 1 ORDER BY n.id DESC`,
   ).all();
-  return json({ alerts: results, returns: returns.results, voice: voice.results });
+  return json({ alerts: results, returns: returns.results, voice: voice.results, tree_returns: await unseenReturns(env) });
 }
 
 // POST /api/orders/:id/notes-seen — someone who gets delivery alerts has read the notes.

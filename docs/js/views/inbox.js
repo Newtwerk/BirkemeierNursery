@@ -1,13 +1,13 @@
 // Notes tab (Nancy): new delivery notes, voice notes and tote returns, then the
 // order notes and changes other people made. Opening the tab clears the banner.
-import { api } from '../api.js?v=eb2768f16670';
-import { h, toast, formatWhen, noTimes, fmt, formatPickup } from '../ui.js?v=eb2768f16670';
-import { render } from '../app.js?v=eb2768f16670';
-import { session } from '../session.js?v=eb2768f16670';
-import { voicePlayer } from './home.js?v=eb2768f16670';
+import { api } from '../api.js?v=39c16b220a70';
+import { h, toast, formatWhen, noTimes, fmt, formatPickup } from '../ui.js?v=39c16b220a70';
+import { render } from '../app.js?v=39c16b220a70';
+import { session } from '../session.js?v=39c16b220a70';
+import { voicePlayer } from './home.js?v=39c16b220a70';
 
 export async function inboxView() {
-  const [{ alerts = [], returns = [], voice = [] }, { changes }] = await Promise.all([api.deliveryAlerts(), api.inbox()]);
+  const [{ alerts = [], returns = [], voice = [], tree_returns: treeReturns = [] }, { changes }] = await Promise.all([api.deliveryAlerts(), api.inbox()]);
   api.inboxSeen().then(() => document.querySelectorAll('.nav-new').forEach((e) => e.remove())).catch(() => {});
 
   const seenButton = (mark) =>
@@ -21,7 +21,7 @@ export async function inboxView() {
         e.target.disabled = false;
       }
     } }, 'Mark as seen');
-  const flagged = alerts.length + returns.length + voice.length;
+  const flagged = alerts.length + returns.length + voice.length + treeReturns.length;
   const newChanges = changes.filter((c) => c.is_new);
 
   // "Recommended to print" (Tyler, 2026-12-07): tap to list the first 5 orders not
@@ -90,13 +90,20 @@ export async function inboxView() {
               h('div', { class: 'row-btns' }, play, seenButton(() => api.voiceNoteSeen(v.id))),
               slot);
           })),
+          treeReturns.length > 0 && h('h2', {}, `⚠ New tree return${treeReturns.length === 1 ? '' : 's'} (${treeReturns.length})`),
+          treeReturns.length > 0 && h('ul', {}, treeReturns.map((r) =>
+            h('li', {},
+              h('a', { href: `#/orders/${r.order_id}` }, `${r.customer_name} #${r.order_number ?? r.order_id}`),
+              h('div', { class: 'note' }, 'Returned ', r.lines.map((l) => `${fmt(l.trees)} ${session.variety(l.variety_id)?.name || ''}`).join(', '), ' trees', r.totes ? `, ${fmt(r.totes)} tote box${r.totes === 1 ? '' : 'es'}` : ''),
+              h('div', { class: 'small' }, `Recorded by ${r.employee_name} · ${formatWhen(r.created_at)}${r.notes ? ` · ${r.notes}` : ''}`),
+              seenButton(() => api.orderReturnSeen(r.order_id, r.id))))),
           returns.length > 0 && h('h2', {}, `⚠ New tote return${returns.length === 1 ? '' : 's'} (${returns.length})`),
           returns.length > 0 && h('ul', {}, returns.map((r) =>
             h('li', {},
               h('span', { class: 'note' }, `${r.customer_name} returned ${r.totes} tote${r.totes === 1 ? '' : 's'}`),
               h('div', { class: 'small' }, `Recorded by ${r.employee_name}${r.notes ? ` · ${r.notes}` : ''}`),
               seenButton(() => api.toteReturnSeen(r.id))))))
-      : h('p', { class: 'muted' }, 'No delivery notes, voice notes or tote returns waiting.'),
+      : h('p', { class: 'muted' }, 'No delivery notes, voice notes, tree returns or tote returns waiting.'),
     h('div', { class: 'toolbar inbox-links' },
       h('a', { class: 'btn small', href: '#/orders/voice' }, 'All voice notes'),
       h('a', { class: 'btn small', href: '#/orders/returns' }, 'All tote returns')),
