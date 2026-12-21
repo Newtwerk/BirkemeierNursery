@@ -31,11 +31,18 @@ function partIsOut(part, status) {
 const key = (varietyId, part, boxSize) => `${varietyId}|${part}|${part === 'bank' && boxSize ? boxSize : ''}`;
 
 // lines: [{ kind: 'tote'|'bank', variety_id, trees, box_size }]
+// delivered: the same shape, what already went out through partial deliveries
+// ("Partially delivered"): those trees are out of the yard whatever the status says.
 // returns Map "varietyId|part|boxSize" -> signed quantity the order should have applied (<= 0)
-export function desiredEffect(lines, status) {
+export function desiredEffect(lines, status, delivered = []) {
   const effect = new Map();
   for (const line of lines) {
     if (!partIsOut(line.kind, status)) continue;
+    const k = key(line.variety_id, line.kind, line.box_size);
+    effect.set(k, (effect.get(k) || 0) - line.trees);
+  }
+  for (const line of delivered) {
+    if (partIsOut(line.kind, status)) continue;
     const k = key(line.variety_id, line.kind, line.box_size);
     effect.set(k, (effect.get(k) || 0) - line.trees);
   }

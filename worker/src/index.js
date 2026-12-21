@@ -7,6 +7,7 @@ import * as packing from './handlers/packing.js';
 import * as orders from './handlers/orders.js';
 import * as totes from './handlers/totes.js';
 import * as returns from './handlers/returns.js';
+import * as deliveries from './handlers/deliveries.js';
 import * as inbox from './handlers/inbox.js';
 import * as scan from './handlers/scan.js';
 import * as voice from './handlers/voice.js';
@@ -48,6 +49,8 @@ const routes = [
   ['POST', '/api/orders/:id/checks', orders.checkLine, true],
   ['POST', '/api/orders/:id/returns', returns.createReturn, true],
   ['POST', '/api/orders/:id/returns/:rid/undo', returns.undoReturn, true],
+  ['POST', '/api/orders/:id/deliveries', deliveries.createDelivery, true],
+  ['POST', '/api/orders/:id/deliveries/:did/undo', deliveries.undoDelivery, true],
   ['GET', '/api/delivery-alerts', orders.deliveryAlerts, true],
   ['GET', '/api/inbox', inbox.inbox, true],
   ['GET', '/api/scan/:token', scan.getScan, false],

@@ -1105,3 +1105,76 @@ test('Returns on a delivered order: extra lines, trees back in the yard, not cou
   assert.equal(g2.body.ledger.filter((l) => l.kind === 'order_return').length, 4);
   assert.ok(g2.body.order.returns[0].undone_at);
 });
+
+test('Partially delivered: bank boxes leave the yard, the rest stays promised', async () => {
+  const pk = await call('Trent', 'POST', '/api/packing', { request_id: rid(), variety_id: ids.York, box_size: 500, boxes: 4 });
+  assert.equal(pk.status, 200);
+  const start = await yard('York');
+  const o = await call('Nancy', 'POST', '/api/orders', {
+    request_id: rid(),
+    customer_name: 'Partial Pat',
+    lines: [{ kind: 'bank', variety_id: ids.York, boxes: 3, box_size: 500 }, { kind: 'tote', variety_id: ids.York, trees: 300 }],
+  });
+  const id = o.body.id;
+  const get = async () => (await call('Nancy', 'GET', `/api/orders/${id}`)).body.order;
+  let order = await get();
+  // Custom trees can't be partly delivered before the order is Packed.
+  let r = await call('Nancy', 'POST', `/api/orders/${id}/deliveries`, { request_id: rid(), version: order.version, lines: [{ kind: 'tote', variety_id: ids.York, trees: 100 }] });
+  assert.equal(r.status, 400);
+  // 2 of the 3 bank boxes go out on a Not Packed order: they leave the yard now.
+  const req = rid();
+  r = await call('Nancy', 'POST', `/api/orders/${id}/deliveries`, { request_id: req, version: order.version, notes: 'rest Friday', lines: [{ kind: 'bank', variety_id: ids.York, box_size: 500, boxes: 2 }] });
+  assert.equal(r.status, 200);
+  await call('Nancy', 'POST', `/api/orders/${id}/deliveries`, { request_id: req, version: order.version, lines: [{ kind: 'bank', variety_id: ids.York, box_size: 500, boxes: 2 }] }); // double tap
+  let inv = await yard('York');
+  assert.equal(inv.in_yard, start.in_yard - 1000);
+  assert.equal(inv.reserved_bank, start.reserved_bank + 500);
+  order = await get();
+  assert.equal(order.status, 'not_packed');
+  assert.equal(order.deliveries.length, 1);
+  assert.deepEqual(order.delivered.map((d) => [d.kind, d.boxes, d.trees]), [['bank', 2, 1000]]);
+  // Too many: only 1 box left.
+  r = await call('Nancy', 'POST', `/api/orders/${id}/deliveries`, { request_id: rid(), version: order.version, lines: [{ kind: 'bank', variety_id: ids.York, box_size: 500, boxes: 2 }] });
+  assert.equal(r.status, 400);
+  // The order can't drop below what went out.
+  r = await call('Nancy', 'PUT', `/api/orders/${id}`, { version: order.version, lines: [{ kind: 'bank', variety_id: ids.York, boxes: 1, box_size: 500 }, { kind: 'tote', variety_id: ids.York, trees: 300 }] });
+  assert.equal(r.status, 400);
+  // Packed: custom trees leave; bank boxes already delivered stay out.
+  r = await call('Nancy', 'PUT', `/api/orders/${id}`, { version: order.version, status: 'packed' });
+  assert.equal(r.status, 200);
+  inv = await yard('York');
+  assert.equal(inv.in_yard, start.in_yard - 1300);
+  order = await get();
+  // Some custom trees go out now: no change in the yard (they left at Packed).
+  r = await call('Nancy', 'POST', `/api/orders/${id}/deliveries`, { request_id: rid(), version: order.version, lines: [{ kind: 'tote', variety_id: ids.York, trees: 100 }] });
+  assert.equal(r.status, 200);
+  assert.equal((await yard('York')).in_yard, start.in_yard - 1300);
+  order = await get();
+  // Everything left at once is a full delivery, not a partial one.
+  r = await call('Nancy', 'POST', `/api/orders/${id}/deliveries`, { request_id: rid(), version: order.version, lines: [{ kind: 'bank', variety_id: ids.York, box_size: 500, boxes: 1 }, { kind: 'tote', variety_id: ids.York, trees: 200 }] });
+  assert.equal(r.status, 400);
+  // Can't delete an order that went out in part (after moving back to Not Packed).
+  r = await call('Nancy', 'PUT', `/api/orders/${id}`, { version: order.version, status: 'not_packed' });
+  assert.equal(r.status, 200);
+  inv = await yard('York');
+  assert.equal(inv.in_yard, start.in_yard - 1000 - 100); // the 100 custom delivered stay out
+  order = await get();
+  assert.equal((await call('Nancy', 'DELETE', `/api/orders/${id}`, { version: order.version })).status, 400);
+  // Undo the bank box delivery (Nancy entered it): the 2 boxes come back.
+  const bankDelivery = order.deliveries.find((d) => d.lines[0].kind === 'bank');
+  assert.equal((await call('Rich', 'POST', `/api/orders/${id}/deliveries/${bankDelivery.id}/undo`, {})).status, 403);
+  r = await call('Nancy', 'POST', `/api/orders/${id}/deliveries/${bankDelivery.id}/undo`, {});
+  assert.equal(r.status, 200);
+  inv = await yard('York');
+  assert.equal(inv.in_yard, start.in_yard - 100);
+  assert.equal(inv.reserved_bank, start.reserved_bank + 1500);
+  // Delivered: the rest goes out, nothing twice.
+  order = await get();
+  r = await call('Nancy', 'PUT', `/api/orders/${id}`, { version: order.version, status: 'delivered' });
+  assert.equal(r.status, 200);
+  inv = await yard('York');
+  assert.equal(inv.in_yard, start.in_yard - 1800);
+  assert.equal(inv.reserved_bank, start.reserved_bank);
+  const listed = (await call('Nancy', 'GET', '/api/orders')).body.orders.find((x) => x.id === id);
+  assert.deepEqual(listed.delivered.map((d) => [d.kind, d.trees]), [['tote', 100]]);
+});

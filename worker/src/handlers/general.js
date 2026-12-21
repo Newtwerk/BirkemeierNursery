@@ -21,7 +21,8 @@ export async function bootstrap(request, env) {
   });
 }
 
-// Trees in the yard per variety, plus what is promised to orders.
+// Trees in the yard per variety, plus what is promised to orders. Promised amounts use
+// open_order_lines: an order's lines minus what already went out in partial deliveries.
 export async function inventory(request, env) {
   const { results } = await env.DB.prepare(
     `SELECT v.id AS variety_id,
@@ -29,14 +30,14 @@ export async function inventory(request, env) {
             -- Every tree ever packed (packing entries and their fixes), whether still in the yard or delivered.
             COALESCE((SELECT SUM(l.quantity) FROM inventory_ledger l
                        WHERE l.variety_id = v.id AND l.packing_entry_id IS NOT NULL), 0) AS total_packed,
-            COALESCE((SELECT SUM(ol.trees) FROM order_lines ol JOIN orders o ON o.id = ol.order_id
+            COALESCE((SELECT SUM(ol.trees) FROM open_order_lines ol JOIN orders o ON o.id = ol.order_id
                        WHERE ol.variety_id = v.id AND ol.kind = 'bank'
                          AND o.status IN ('not_packed','packed') AND o.deleted_at IS NULL), 0) AS reserved_bank,
-            COALESCE((SELECT SUM(ol.trees) FROM order_lines ol JOIN orders o ON o.id = ol.order_id
+            COALESCE((SELECT SUM(ol.trees) FROM open_order_lines ol JOIN orders o ON o.id = ol.order_id
                        WHERE ol.variety_id = v.id AND ol.kind = 'tote'
                          AND o.status = 'not_packed' AND o.deleted_at IS NULL), 0) AS totes_to_pack,
             -- Only orders already Packed (bank boxes wait in the yard until Delivered).
-            COALESCE((SELECT SUM(ol.trees) FROM order_lines ol JOIN orders o ON o.id = ol.order_id
+            COALESCE((SELECT SUM(ol.trees) FROM open_order_lines ol JOIN orders o ON o.id = ol.order_id
                        WHERE ol.variety_id = v.id AND ol.kind = 'bank'
                          AND o.status = 'packed' AND o.deleted_at IS NULL AND o.draft_by IS NULL), 0) AS held_bank
        FROM varieties v
@@ -50,19 +51,19 @@ export async function inventory(request, env) {
   // Bank boxes promised to orders that are not delivered yet, by variety and size
   // (every order, drafts and orders without a printed box tag too).
   const reserved = await env.DB.prepare(
-    `SELECT ol.variety_id, ol.box_size, SUM(ol.boxes) AS boxes FROM order_lines ol JOIN orders o ON o.id = ol.order_id
+    `SELECT ol.variety_id, ol.box_size, SUM(ol.boxes) AS boxes FROM open_order_lines ol JOIN orders o ON o.id = ol.order_id
       WHERE ol.kind = 'bank' AND o.status IN ('not_packed','packed') AND o.deleted_at IS NULL
       GROUP BY ol.variety_id, ol.box_size ORDER BY ol.box_size DESC`,
   ).all();
   const packed = await env.DB.prepare(
-    `SELECT ol.variety_id, ol.box_size, SUM(ol.boxes) AS boxes FROM order_lines ol JOIN orders o ON o.id = ol.order_id
+    `SELECT ol.variety_id, ol.box_size, SUM(ol.boxes) AS boxes FROM open_order_lines ol JOIN orders o ON o.id = ol.order_id
       WHERE ol.kind = 'bank' AND o.status = 'packed' AND o.deleted_at IS NULL AND o.draft_by IS NULL
       GROUP BY ol.variety_id, ol.box_size ORDER BY ol.box_size DESC`,
   ).all();
   // Bank boxes whose mix is locked in: orders with a printed box tag, or Packed. Orders
   // not printed yet get their boxes picked from what's left (see the order screen).
   const lockedQ = await env.DB.prepare(
-    `SELECT ol.variety_id, ol.box_size, SUM(ol.boxes) AS boxes FROM order_lines ol JOIN orders o ON o.id = ol.order_id
+    `SELECT ol.variety_id, ol.box_size, SUM(ol.boxes) AS boxes FROM open_order_lines ol JOIN orders o ON o.id = ol.order_id
       WHERE ol.kind = 'bank' AND o.deleted_at IS NULL AND o.draft_by IS NULL
         AND (o.status = 'packed' OR (o.status = 'not_packed' AND o.tag_printed_at IS NOT NULL))
       GROUP BY ol.variety_id, ol.box_size ORDER BY ol.box_size DESC`,
@@ -72,7 +73,7 @@ export async function inventory(request, env) {
   const promisedQ = await env.DB.prepare(
     `SELECT ol.variety_id, ol.kind, ol.box_size, ol.boxes, ol.trees, o.id AS order_id, o.customer_name,
             o.status, o.tag_printed_at IS NOT NULL AS printed, o.draft_by IS NOT NULL AS draft
-       FROM order_lines ol JOIN orders o ON o.id = ol.order_id
+       FROM open_order_lines ol JOIN orders o ON o.id = ol.order_id
       WHERE o.deleted_at IS NULL AND (o.status = 'not_packed' OR (o.status = 'packed' AND ol.kind = 'bank'))
       ORDER BY o.customer_name, o.id`,
   ).all();
@@ -141,7 +142,7 @@ export async function history(request, env) {
 // Changes that do not move trees: box sizes, order edits, employees, settings.
 // kind=orders: only orders created, edited, shared with everyone (printed), packed or
 // delivered, and deleted (Tyler's list); kind=other: everything that isn't about orders.
-const ORDER_HISTORY = ['order_created', 'order_details', 'order_contents', 'order_delivery', 'order_status', 'order_shared', 'order_deleted', 'order_return']
+const ORDER_HISTORY = ['order_created', 'order_details', 'order_contents', 'order_delivery', 'order_status', 'order_shared', 'order_deleted', 'order_return', 'order_partial_delivery']
   .map((a) => `'${a}'`).join(', ');
 
 export async function changeLog(request, env, employee) {

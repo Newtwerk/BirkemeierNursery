@@ -1,17 +1,19 @@
 // Customer Orders, "Trees needed": what the orders not packed yet still need, one line
 // per variety (trees are never added up across varieties), plus a check against what
 // is in the yard. Inventory itself only counts an order once it is Packed.
-import { api } from '../api.js?v=5ffc100f11de';
-import { session } from '../session.js?v=5ffc100f11de';
-import { h, fmt, chip, boxesOf } from '../ui.js?v=5ffc100f11de';
-import { orderCheck } from './inventory.js?v=5ffc100f11de';
+import { api } from '../api.js?v=eb2768f16670';
+import { session } from '../session.js?v=eb2768f16670';
+import { h, fmt, chip, boxesOf } from '../ui.js?v=eb2768f16670';
+import { linesLeft } from '../orders-common.js?v=eb2768f16670';
+import { orderCheck } from './inventory.js?v=eb2768f16670';
 
 export async function neededView() {
   const [{ orders }, { inventory }] = await Promise.all([api.orders(), api.inventory()]);
   const open = orders.filter((o) => o.status === 'not_packed' && !o.draft_by);
   const byVariety = new Map();
   for (const o of open) {
-    for (const l of o.lines) {
+    // Only what is still to deliver (bank boxes partly delivered already went out).
+    for (const l of linesLeft(o)) {
       const v = byVariety.get(l.variety_id) || { custom: 0, boxes: new Map(), trees: 0, orders: new Set() };
       if (l.kind === 'tote') v.custom += Number(l.trees) || 0;
       else v.boxes.set(l.box_size, (v.boxes.get(l.box_size) || 0) + (Number(l.boxes) || 0));

@@ -2,6 +2,7 @@
 import { planBoxes } from '../box-plan.js';
 import { deleteOldNotes } from './voice.js';
 import { returnsFor, returnedByVariety } from './returns.js';
+import { deliveriesFor, deliveredLines, checkNotBelowDelivered } from './deliveries.js';
 import { json, HttpError, readJson, isUniqueViolation, nowIso } from '../http.js';
 import { requireAny } from '../auth.js';
 import { wholeNumber, text, optionalDate, requestId } from '../validate.js';
@@ -83,7 +84,7 @@ const LISTED = `(status != 'not_packed' OR tag_printed_at IS NOT NULL OR ? = 1)`
 
 // GET /api/orders
 export async function listOrders(request, env, employee) {
-  const [orders, lines, checks, returned] = await env.DB.batch([
+  const [orders, lines, checks, returned, delivered] = await env.DB.batch([
     env.DB.prepare(
       `SELECT o.*, d.name AS draft_by_name FROM orders o LEFT JOIN employees d ON d.id = o.draft_by
         WHERE o.deleted_at IS NULL AND ${VIEWABLE.replace(/draft_by/g, 'o.draft_by')} AND ${LISTED.replace(/(status|tag_printed_at)/g, 'o.$1')}
@@ -100,6 +101,8 @@ export async function listOrders(request, env, employee) {
       `SELECT r.order_id, rl.variety_id, SUM(rl.trees) AS trees FROM order_returns r JOIN order_return_lines rl ON rl.return_id = r.id
         WHERE r.undone_at IS NULL GROUP BY r.order_id, rl.variety_id`,
     ),
+    // What went out so far on orders delivered in part ("Partially delivered", Tyler 2026-12-21).
+    env.DB.prepare('SELECT * FROM partly_delivered'),
   ]);
   const byOrder = new Map();
   for (const line of lines.results) {
@@ -116,7 +119,12 @@ export async function listOrders(request, env, employee) {
     if (!returnedBy.has(r.order_id)) returnedBy.set(r.order_id, []);
     returnedBy.get(r.order_id).push({ variety_id: r.variety_id, trees: r.trees });
   }
-  return json({ orders: orders.results.map((o) => ({ ...o, lines: byOrder.get(o.id) || [], checks: checksBy.get(o.id) || [], returned: returnedBy.get(o.id) || [] })) });
+  const deliveredBy = new Map();
+  for (const d of delivered.results) {
+    if (!deliveredBy.has(d.order_id)) deliveredBy.set(d.order_id, []);
+    deliveredBy.get(d.order_id).push({ kind: d.kind, variety_id: d.variety_id, box_size: d.box_size, boxes: d.boxes, trees: d.trees });
+  }
+  return json({ orders: orders.results.map((o) => ({ ...o, lines: byOrder.get(o.id) || [], checks: checksBy.get(o.id) || [], returned: returnedBy.get(o.id) || [], delivered: deliveredBy.get(o.id) || [] })) });
 }
 
 // GET /api/orders/:id
@@ -141,8 +149,8 @@ export async function getOrder(request, env, employee, params) {
     checkQuery(env, id),
   ]);
   if (!order.results[0]) throw new HttpError(404, 'That order was not found.');
-  const returns = await returnsFor(env, id);
-  return json({ order: { ...order.results[0], lines: lines.results, checks: checks.results, returns }, ledger: ledger.results, changes: changes.results });
+  const [returns, deliveries, delivered] = await Promise.all([returnsFor(env, id), deliveriesFor(env, id), deliveredLines(env, id)]);
+  return json({ order: { ...order.results[0], lines: lines.results, checks: checks.results, returns, deliveries, delivered }, ledger: ledger.results, changes: changes.results });
 }
 
 // Last day of a pickup range: only with a first day, and not before it.
@@ -317,6 +325,10 @@ export async function updateOrder(request, env, employee, params) {
       }
     }
   }
+  // Partly delivered (Tyler, 2026-12-21): what already went out stays out whatever the
+  // status, and the order can't drop below it.
+  const delivered = await deliveredLines(env, id);
+  if (linesChanged) checkNotBelowDelivered(newLines, delivered, name);
   if (order.draft_by && status !== 'not_packed') {
     throw new HttpError(400, 'This is a draft. Share it with everyone before marking it Packed or Delivered.');
   }
@@ -335,7 +347,7 @@ export async function updateOrder(request, env, employee, params) {
   const deliveryChanged = (deliveryNotes || null) !== (order.delivery_notes || null);
 
   // Work out exactly which inventory rows are needed (see order-logic.js).
-  const adjustments = planAdjustments(currentEffect(ledgerRes.results), desiredEffect(newLines, status), {
+  const adjustments = planAdjustments(currentEffect(ledgerRes.results), desiredEffect(newLines, status, delivered), {
     fromStatus: order.status,
     toStatus: status,
     customer,
@@ -526,6 +538,9 @@ export async function deleteOrder(request, env, employee, params) {
   if (order.status !== 'not_packed') {
     throw new HttpError(400, 'Only Not Packed orders can be deleted. Change the status back to Not Packed first.');
   }
+  if ((await deliveredLines(env, id)).length) {
+    throw new HttpError(400, 'Some of this order was already delivered. Undo the partial delivery first (in Deliveries on this order).');
+  }
   const token = crypto.randomUUID();
   const results = await env.DB.batch([
     env.DB.prepare(
@@ -615,7 +630,7 @@ export async function planBoxOpenings(env, adjustments, chosenSizes, varieties, 
           GROUP BY box_size HAVING SUM(boxes) > 0`,
       ).bind(a.variety_id),
       env.DB.prepare(
-        `SELECT ol.box_size, SUM(ol.boxes) AS n FROM order_lines ol JOIN orders o ON o.id = ol.order_id
+        `SELECT ol.box_size, SUM(ol.boxes) AS n FROM open_order_lines ol JOIN orders o ON o.id = ol.order_id
           WHERE ol.variety_id = ? AND ol.kind = 'bank' AND o.status IN ('not_packed','packed') AND o.deleted_at IS NULL AND o.draft_by IS NULL
           GROUP BY ol.box_size`,
       ).bind(a.variety_id),

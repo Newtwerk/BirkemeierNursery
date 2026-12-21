@@ -1,6 +1,6 @@
 // Shared order wording, used by the order list and the order screen.
-import { session } from './session.js?v=5ffc100f11de';
-import { h, fmt, dot } from './ui.js?v=5ffc100f11de';
+import { session } from './session.js?v=eb2768f16670';
+import { h, fmt, dot } from './ui.js?v=eb2768f16670';
 
 // The order's number as shown ("#12"): people can rearrange numbers (Tyler, 2026-12-09);
 // the id behind it never changes.
@@ -276,10 +276,47 @@ export function partlyPacked(o) {
   return o.checks.some((c) => c.trees === target(c.variety_id) && (c.packed == null || c.packed > 0));
 }
 
+// Partially delivered (Tyler, 2026-12-21): some of the order went out, the rest is still
+// to come. o.delivered lists what went out so far ({ kind, variety_id, box_size, boxes, trees }).
+export const partlyDelivered = (o) => o?.status !== 'delivered' && (o?.delivered || []).length > 0;
+export const partlyDeliveredBadge = () => h('span', { class: 'badge part-delivered-badge' }, 'Partially delivered');
+
+// Each line of the order (added up per kind, variety and box size) with how much went out
+// in partial deliveries and how much is left: [{ kind, variety_id, box_size, boxes, trees,
+// sentBoxes, sentTrees, leftBoxes, leftTrees }].
+export function deliveryLines(o) {
+  const key = (l) => `${l.kind}|${l.variety_id}|${l.kind === 'bank' ? l.box_size : ''}`;
+  const m = new Map();
+  for (const l of o?.lines || []) {
+    const k = key(l);
+    const cur = m.get(k) || { kind: l.kind, variety_id: l.variety_id, box_size: l.kind === 'bank' ? l.box_size : null, boxes: 0, trees: 0, sentBoxes: 0, sentTrees: 0 };
+    cur.boxes += Number(l.boxes) || 0;
+    cur.trees += Number(l.trees) || 0;
+    m.set(k, cur);
+  }
+  for (const d of o?.delivered || []) {
+    const cur = m.get(key(d));
+    if (!cur) continue;
+    cur.sentBoxes += Number(d.boxes) || 0;
+    cur.sentTrees += Number(d.trees) || 0;
+  }
+  return [...m.values()].map((l) => ({ ...l, leftBoxes: l.boxes - l.sentBoxes, leftTrees: l.trees - l.sentTrees }));
+}
+
+// What an order still has to deliver, in the same shape as its lines.
+export function linesLeft(o) {
+  if (!(o?.delivered || []).length) return o?.lines || [];
+  return deliveryLines(o).filter((l) => l.leftTrees > 0).map((l) => ({
+    kind: l.kind, variety_id: l.variety_id, box_size: l.box_size, boxes: l.kind === 'bank' ? l.leftBoxes : null, trees: l.leftTrees,
+  }));
+}
+
 // How far along an order is, for "Progress" order on Customer Orders: not printed,
-// printed, partially packed, packed (customer not told yet), packed and told, delivered.
+// printed, partially packed, packed (customer not told yet), packed and told,
+// partially delivered, delivered.
 export function progressStage(o) {
-  if (o.status === 'delivered') return 5;
+  if (o.status === 'delivered') return 6;
+  if (partlyDelivered(o)) return 5;
   if (o.status === 'packed') return o.customer_notified_at ? 4 : 3;
   if (partlyPacked(o)) return 2;
   return o.tag_printed_at ? 1 : 0;

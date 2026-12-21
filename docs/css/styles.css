@@ -578,6 +578,7 @@ body { overflow-x: clip; }
 .showing-select { flex: 1; min-width: 0; min-height: 40px; padding: 7px 8px; font-size: 1rem; font-weight: 600; }
 .showing-select.draft-select { border-style: dashed; }
 .partial-badge { background: #fff3d6; color: #8a5a00; }
+.part-delivered-badge { background: #e3f0ff; color: #1d4f91; }
 .manual-badge { background: #e8e0ff; color: #4b2a9a; }
 .packing-card .row-btns { margin-top: 6px; }
 .adjust-dialog h3 { margin: 12px 0 4px; font-size: 1rem; }
@@ -600,9 +601,12 @@ body { overflow-x: clip; }
 .inbox-banner + .inbox-banner { margin-top: 6px; }
 
 /* Returns on delivered orders (2026-12-17) */
-.returns-card .return-list > li { padding: 8px 0; border-bottom: 1px solid #eeece6; }
-.returns-card .return-list > li.undone { opacity: 0.55; text-decoration: line-through; }
-.returns-card .return-list .when { color: var(--muted); font-size: 0.8rem; }
+.returns-card .return-list > li, .deliveries-card .return-list > li { padding: 8px 0; border-bottom: 1px solid #eeece6; }
+.returns-card .return-list > li.undone, .deliveries-card .return-list > li.undone { opacity: 0.55; text-decoration: line-through; }
+.returns-card .return-list .when, .deliveries-card .return-list .when { color: var(--muted); font-size: 0.8rem; }
+.part-deliver-btn { width: 100%; margin-top: 8px; }
+.tote-ticks { margin: 6px 0 10px; }
+.tote-ticks .check-line { margin: 6px 0; font-weight: 500; }
 .final-order, .return-entry { width: 100%; border-collapse: collapse; font-size: 0.9rem; margin: 4px 0 8px; }
 .final-order th, .return-entry th { text-align: left; font-size: 0.72rem; color: var(--muted); font-weight: 600; padding: 4px 6px; border-bottom: 1px solid var(--line); }
 .final-order td, .return-entry td { padding: 6px; border-bottom: 1px solid #eeece6; }

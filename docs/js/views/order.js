@@ -1,14 +1,14 @@
 // One customer order: create, edit, change status, see its history.
-import { similarName } from '../fuzzy.js?v=5ffc100f11de';
-import { api } from '../api.js?v=5ffc100f11de';
-import { session } from '../session.js?v=5ffc100f11de';
-import { h, fill, fmt, chip, dot, toast, openDialog, field, formatPickup, varietySelect, newRequestId, formatWhen, signed, boxesOf, noTimes, openedBoxQuestion } from '../ui.js?v=5ffc100f11de';
-import { canAdjustPacking, isManualPacking, adjustPacking, packingToAutomatic } from '../adjust-packing.js?v=5ffc100f11de';
-import { STATUS, statusBadge, draftBadge, othersDraftBadge, isOthersDraft, toteLine, packingBreakdown, splitBoxSize, varietyTotals } from '../orders-common.js?v=5ffc100f11de';
-import { go, render } from '../app.js?v=5ffc100f11de';
-import { boxState } from './inventory.js?v=5ffc100f11de';
-import { printTag } from '../box-tag.js?v=5ffc100f11de';
-import { planBoxes, planText, fillBoxes, fitBoxes } from '../box-plan.js?v=5ffc100f11de';
+import { similarName } from '../fuzzy.js?v=eb2768f16670';
+import { api } from '../api.js?v=eb2768f16670';
+import { session } from '../session.js?v=eb2768f16670';
+import { h, fill, fmt, chip, dot, toast, openDialog, field, formatPickup, varietySelect, newRequestId, formatWhen, signed, boxesOf, noTimes, openedBoxQuestion } from '../ui.js?v=eb2768f16670';
+import { canAdjustPacking, isManualPacking, adjustPacking, packingToAutomatic } from '../adjust-packing.js?v=eb2768f16670';
+import { STATUS, statusBadge, draftBadge, othersDraftBadge, isOthersDraft, toteLine, packingBreakdown, splitBoxSize, varietyTotals, customPlan as totePlan, partlyDelivered, partlyDeliveredBadge, deliveryLines, linesLeft } from '../orders-common.js?v=eb2768f16670';
+import { go, render } from '../app.js?v=eb2768f16670';
+import { boxState } from './inventory.js?v=eb2768f16670';
+import { printTag } from '../box-tag.js?v=eb2768f16670';
+import { planBoxes, planText, fillBoxes, fitBoxes } from '../box-plan.js?v=eb2768f16670';
 
 const isOut = (kind, status) => (kind === 'tote' ? status !== 'not_packed' : status === 'delivered');
 
@@ -96,7 +96,8 @@ export async function orderView(idParam, { scan = false } = {}) {
   // variety. The site picks the bank boxes (500s, 400s…) from what's free in the yard,
   // and that mix is locked in when the tag is printed.
   // Packing adjusted by hand (Adjust packing) is locked in too.
-  const isFlexible = () => !order || (!order.tag_printed_at && order.status === 'not_packed' && !order.auto_lines);
+  // A partial delivery locks the mix too (those boxes already went out).
+  const isFlexible = () => !order || (!order.tag_printed_at && order.status === 'not_packed' && !order.auto_lines && !(order.delivered || []).length);
   form.trees = treeTotals(order?.lines || []).map(([variety_id, trees]) => ({ variety_id, trees }));
   if (isNew) form.trees.push({ variety_id: null, trees: '' });
   // The form's lines again from the saved order (when it switches between trees and
@@ -458,10 +459,14 @@ export async function orderView(idParam, { scan = false } = {}) {
     // Delivery notes can be added right when the order is marked Delivered.
     const deliveryBox = to === 'delivered' &&
       h('textarea', { rows: 3, maxLength: 1000, value: order.delivery_notes || '', placeholder: 'e.g. changed the order, will bring back 2 totes' });
+    // Partly delivered: only what's left moves; what already went out stays out.
+    const sent = (order.delivered || []).length > 0;
     const ok = await openDialog({
       title: `Mark ${order.customer_name} as ${STATUS[to].label}?`,
       body: [
-        h('ul', { class: 'effects' }, statusEffect(lines, order.status, to).map((t) => h('li', {}, t))),
+        h('ul', { class: 'effects' },
+          statusEffect(sent ? linesLeft(order) : lines, order.status, to).map((t) => h('li', {}, t)),
+          sent && h('li', {}, 'What was already partly delivered stays out of the yard.')),
         questions.map((q) => q.node),
         deliveryBox && field('Delivery notes (optional)', deliveryBox),
       ],
@@ -904,6 +909,132 @@ export async function orderView(idParam, { scan = false } = {}) {
     }
   }
 
+  // Partially delivered (Tyler, 2026-12-21): when only some of the order goes out. Each
+  // partial delivery is kept as extra lines; the order's lines stay as ordered, and the
+  // "Still to deliver" table shows what's left. Bank boxes delivered leave yard inventory
+  // right away; custom trees left it when the order was Packed. Mark Delivered sends the rest.
+  const lineName = (l) => (l.kind === 'bank' ? `bank boxes of ${fmt(l.box_size)}` : 'custom trees');
+  const sentText = (l) => (l.kind === 'bank' ? boxesOf(l.boxes, l.box_size) : `${fmt(l.trees)} custom trees`);
+  function deliveriesPanel() {
+    const deliveries = order.deliveries || [];
+    if (order.draft_by || !deliveries.length) return null;
+    const rows = deliveryLines(order);
+    const canUndo = (d) => !d.undone_at && canEdit && (d.employee_id === session.employee?.id || session.can('adjust_packing'));
+    const undo = async (d) => {
+      const ok = await openDialog({
+        title: 'Undo this partial delivery?',
+        body: h('p', {}, 'Use this only if it was entered by mistake. Bank boxes it sent out come back into yard inventory. The order history keeps a record of both.'),
+        confirmLabel: 'Undo partial delivery',
+        danger: true,
+        onConfirm: () => api.undoOrderDelivery(order.id, d.id),
+      });
+      if (ok) {
+        toast('Partial delivery undone');
+        render();
+      }
+    };
+    const left = (l) => (l.kind === 'bank' ? l.leftBoxes : l.leftTrees);
+    return h('div', { class: 'card deliveries-card' },
+      h('h3', {}, 'Partial deliveries'),
+      h('ul', { class: 'plain return-list' }, deliveries.map((d) => h('li', { class: d.undone_at ? 'undone' : '' },
+        h('div', { class: 'when' }, `${formatWhen(d.created_at)} · ${d.employee_name}`, d.undone_at ? ` · undone by ${d.undone_by_name || 'someone'} ${formatWhen(d.undone_at)}` : ''),
+        h('ul', { class: 'plain' }, d.lines.map((l) => h('li', {}, chip(session.variety(l.variety_id)), ` ${sentText(l)}`))),
+        d.notes && h('div', { class: 'muted small' }, d.notes),
+        canUndo(d) && h('button', { class: 'btn small ghost', onclick: () => undo(d) }, 'Undo')))),
+      order.status !== 'delivered' && [
+        h('h3', {}, 'Still to deliver'),
+        h('table', { class: 'final-order' },
+          h('thead', {}, h('tr', {}, h('th', {}, 'Variety'), h('th', {}, 'Ordered'), h('th', {}, 'Delivered'), h('th', {}, 'Left'))),
+          h('tbody', {}, rows.map((l) => h('tr', {},
+            h('td', {}, chip(session.variety(l.variety_id)), h('div', { class: 'muted small' }, lineName(l))),
+            h('td', {}, fmt(l.kind === 'bank' ? l.boxes : l.trees)),
+            h('td', {}, fmt(l.kind === 'bank' ? l.sentBoxes : l.sentTrees)),
+            h('td', {}, h('strong', {}, fmt(left(l)))))))),
+        h('p', { class: 'muted small' }, 'When the rest goes out, mark the order Delivered.'),
+      ],
+    );
+  }
+
+  async function enterDelivery() {
+    if (dirty) return toast('Tap Enter change first.', 'error');
+    // Not printed yet: lock in today's bank box mix first (as printing the tag does).
+    const fresh = freshLines();
+    if (fresh) {
+      try {
+        const res = await api.updateOrder(order.id, { version: order.version, lines: toSend(fresh) });
+        order.lines = fresh;
+        order.version = res.version;
+      } catch (err) {
+        toast(err.message, 'error');
+        if (err.status === 409) render();
+        return;
+      }
+    }
+    const packed = order.status === 'packed';
+    const rows = deliveryLines(order).filter((l) => l.leftTrees > 0).map((l) => {
+      const max = l.kind === 'bank' ? l.leftBoxes : l.leftTrees;
+      const disabled = l.kind === 'tote' && !packed;
+      const input = h('input', { type: 'number', min: 0, max, step: 1, inputMode: 'numeric', placeholder: '0', disabled });
+      return { ...l, max, input };
+    });
+    // Quick picks: whole custom totes and bags of the packing plan (only while no custom
+    // trees have gone out yet, so the totes still match).
+    const plan = totePlan(order.lines);
+    const noToteSent = !(order.delivered || []).some((d) => d.kind === 'tote');
+    const groups = packed && noToteSent ? [
+      ...plan.totes.map((items, i) => ({ label: `Custom tote ${i + 1}`, items })),
+      ...(plan.bags.length ? [{ label: 'Bags', items: plan.bags }] : []),
+    ] : [];
+    const ticks = groups.length > 1 ? groups.map((g) => {
+      const box = h('input', { type: 'checkbox' });
+      box.addEventListener('change', () => {
+        for (const it of g.items) {
+          const row = rows.find((r) => r.kind === 'tote' && r.variety_id === it.variety_id);
+          if (!row) continue;
+          const now = (Number(row.input.value) || 0) + (box.checked ? it.trees : -it.trees);
+          row.input.value = now > 0 ? String(Math.min(now, row.max)) : '';
+        }
+      });
+      return h('label', { class: 'check-line' }, box, ` ${g.label}: `, g.items.map((it) => `${fmt(it.trees)} ${session.variety(it.variety_id)?.name || ''}`).join(', '));
+    }) : [];
+    const notes = h('textarea', { rows: 2, maxLength: 1000, placeholder: 'Optional, e.g. rest picked up Friday' });
+    const requestId = newRequestId();
+    const ok = await openDialog({
+      title: `Partially delivered: ${order.customer_name}`,
+      body: [
+        h('p', { class: 'small' }, 'Enter only what went out now. Bank boxes leave yard inventory now; the rest stays on the order until it is marked Delivered.'),
+        ticks.length > 0 && h('div', { class: 'tote-ticks' }, h('div', { class: 'small' }, h('b', {}, 'Whole totes or bags that went out')), ticks),
+        h('table', { class: 'return-entry' },
+          h('thead', {}, h('tr', {}, h('th', {}, 'Variety'), h('th', {}, 'Left'), h('th', {}, 'Delivered now'))),
+          h('tbody', {}, rows.map((r) => h('tr', {},
+            h('td', {}, chip(session.variety(r.variety_id)), h('div', { class: 'muted small' }, lineName(r))),
+            h('td', {}, r.kind === 'bank' ? boxesOf(r.max, r.box_size) : `${fmt(r.max)} trees`),
+            h('td', {}, r.input))))),
+        !packed && rows.some((r) => r.kind === 'tote') && h('p', { class: 'muted small' }, 'Custom trees can be partly delivered once the order is marked Packed.'),
+        field('Notes', notes),
+      ],
+      confirmLabel: 'Save partial delivery',
+      onConfirm: () => {
+        const lines = [];
+        let all = true;
+        for (const r of rows) {
+          const v = r.input.value.trim();
+          const n = v ? Number(v) : 0;
+          const name = session.variety(r.variety_id)?.name;
+          if (!Number.isInteger(n) || n < 0) throw new Error(`${name}: enter a whole number.`);
+          if (n > r.max) throw new Error(r.kind === 'bank' ? `${name}: only ${boxesOf(r.max, r.box_size)} left.` : `${name}: only ${fmt(r.max)} custom trees left.`);
+          if (n < r.max) all = false;
+          if (n) lines.push(r.kind === 'bank' ? { kind: 'bank', variety_id: r.variety_id, box_size: r.box_size, boxes: n } : { kind: 'tote', variety_id: r.variety_id, trees: n });
+        }
+        if (!lines.length) throw new Error('Enter what was delivered.');
+        if (all) throw new Error('That is everything left. Close this and tap Delivered instead.');
+        return api.createOrderDelivery(order.id, { version: order.version, lines, notes: notes.value, request_id: requestId });
+      },
+    });
+    if (ok) toast('Partial delivery saved');
+    render();
+  }
+
   // Opens the tag to print (right away, so the phone allows it), then records that the
   // tag was printed. A draft goes to everyone at that moment.
   function printAndMark() {
@@ -993,7 +1124,7 @@ export async function orderView(idParam, { scan = false } = {}) {
     return h(
       'div',
       { class: 'card status-card' },
-      h('div', { class: 'status-head' }, h('span', {}, 'Status: '), statusBadge(order.status)),
+      h('div', { class: 'status-head' }, h('span', {}, 'Status: '), statusBadge(order.status), partlyDelivered(order) && [' ', partlyDeliveredBadge()]),
       h('div', { class: 'print-row' }, h('button', { class: 'btn print-tag-btn', onclick: printAndMark }, '🖨 Print box tag'), locationPicker()),
       printedToggle(),
       canEdit &&
@@ -1008,6 +1139,7 @@ export async function orderView(idParam, { scan = false } = {}) {
             }, s.label),
           ),
         ),
+      canEdit && order.status !== 'delivered' && h('button', { class: 'btn part-deliver-btn', onclick: enterDelivery }, '🚚 Partially delivered'),
       canEdit && notifiedToggle(),
       canEdit && h('p', { class: 'muted small', id: 'status-note' }),
     );
@@ -1101,7 +1233,7 @@ export async function orderView(idParam, { scan = false } = {}) {
     // Not printed yet: the boxes get picked again from the yard (shortages show there).
     if (isFlexible()) return null;
     const need = new Map();
-    for (const l of order.lines.filter((l) => l.kind === 'bank')) {
+    for (const l of linesLeft(order).filter((l) => l.kind === 'bank')) {
       const key = `${l.variety_id}:${l.box_size}`;
       need.set(key, { variety_id: l.variety_id, size: l.box_size, boxes: (need.get(key)?.boxes || 0) + l.boxes });
     }
@@ -1139,6 +1271,7 @@ export async function orderView(idParam, { scan = false } = {}) {
       h('div', { class: 'scan-buttons' }, big('packed'), big('delivered')),
       !canEdit && h('p', { class: 'warn small' }, 'Only people with Orders permission can change an order’s status.'),
       deliveryPanel(),
+      deliveriesPanel(),
       bankWarning(),
       readOnlyContents(),
       h('a', { class: 'link', href: `#/orders/${order.id}` }, 'Open the full order'),
@@ -1155,7 +1288,7 @@ export async function orderView(idParam, { scan = false } = {}) {
       // without scrolling (Tyler, 2026-12-08: it was out of reach at the bottom).
       h('div', { class: 'order-top' },
         h('a', { href: '#/orders', class: 'link' }, '← All orders'),
-        !isNew && canEdit && order.status === 'not_packed' && h('button', { class: 'btn danger small delete-order', onclick: remove }, '🗑 Delete order')),
+        !isNew && canEdit && order.status === 'not_packed' && !(order.delivered || []).length && h('button', { class: 'btn danger small delete-order', onclick: remove }, '🗑 Delete order')),
       isNew && created && h('div', { class: 'created-banner', role: 'status' },
         h('strong', {}, created.draft ? '✓ Draft saved' : '✓ Order completed'),
         h('span', {}, ` ${created.name} (#${created.id}). `),
@@ -1166,6 +1299,7 @@ export async function orderView(idParam, { scan = false } = {}) {
       !isNew && statusPanel(),
       !isNew && packingPanel(),
       !isNew && deliveryPanel(),
+      !isNew && deliveriesPanel(),
       !isNew && returnsPanel(),
       bankWarning(),
       canEdit ? editForm() : order ? readOnlyContents() : h('p', {}, 'Only office staff can create orders.'),

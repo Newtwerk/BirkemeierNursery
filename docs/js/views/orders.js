@@ -1,10 +1,10 @@
 // Customer Orders: the list.
-import { api } from '../api.js?v=5ffc100f11de';
-import { session } from '../session.js?v=5ffc100f11de';
-import { h, fmt, formatDate, formatPickup, toast } from '../ui.js?v=5ffc100f11de';
-import { matchScore } from '../fuzzy.js?v=5ffc100f11de';
-import { render } from '../app.js?v=5ffc100f11de';
-import { statusBadge, draftBadge, othersDraftBadge, notPrintedBadge, isOthersDraft, varietyTotals, toteLine, pickupBanner, partlyPacked, progressStage } from '../orders-common.js?v=5ffc100f11de';
+import { api } from '../api.js?v=eb2768f16670';
+import { session } from '../session.js?v=eb2768f16670';
+import { h, fmt, formatDate, formatPickup, toast } from '../ui.js?v=eb2768f16670';
+import { matchScore } from '../fuzzy.js?v=eb2768f16670';
+import { render } from '../app.js?v=eb2768f16670';
+import { statusBadge, draftBadge, othersDraftBadge, notPrintedBadge, isOthersDraft, varietyTotals, toteLine, pickupBanner, partlyPacked, progressStage, partlyDelivered, partlyDeliveredBadge } from '../orders-common.js?v=eb2768f16670';
 
 // "Not Printed" / "Printed": not packed yet, by whether the box tag was printed (set on the order).
 // "Showing:" choices, from least done to most done (Tyler, 2026-12-07).
@@ -16,6 +16,7 @@ const FILTERS = [
   ['partial', 'Partially packed', (o) => partlyPacked(o)],
   ['packed', 'Packed', (o) => o.status === 'packed'],
   ['notify', 'Need notified', (o) => o.status === 'packed' && !o.customer_notified_at],
+  ['part_delivered', 'Partially delivered', (o) => partlyDelivered(o)],
   ['delivered', 'Delivered', (o) => o.status === 'delivered'],
 ];
 // Only shown to someone with drafts (Nancy).
@@ -176,7 +177,7 @@ export async function ordersView(params) {
               h(
                 'a',
                 { href: `#/orders/${o.id}` },
-                h('div', { class: 'ol-top' }, h('strong', {}, o.customer_name), o.delivery_notes_unseen ? h('span', { class: 'badge st-alert' }, 'New delivery note') : '', o.draft_by ? (isOthersDraft(o) ? othersDraftBadge(o) : draftBadge()) : h('span', { class: 'ol-badges' }, o.status === 'not_packed' && !o.tag_printed_at && notPrintedBadge(), partlyPacked(o) ? h('span', { class: 'badge partial-badge' }, 'Partially packed') : statusBadge(o.status))),
+                h('div', { class: 'ol-top' }, h('strong', {}, o.customer_name), o.delivery_notes_unseen ? h('span', { class: 'badge st-alert' }, 'New delivery note') : '', o.draft_by ? (isOthersDraft(o) ? othersDraftBadge(o) : draftBadge()) : h('span', { class: 'ol-badges' }, o.status === 'not_packed' && !o.tag_printed_at && notPrintedBadge(), partlyPacked(o) ? h('span', { class: 'badge partial-badge' }, 'Partially packed') : statusBadge(o.status), partlyDelivered(o) && partlyDeliveredBadge())),
                 h('div', { class: 'ol-date muted' }, o.pickup_date ? `Pickup ${formatPickup(o)}` : 'No pickup date', ` · #${o.order_number ?? o.id}`, o.customer_notified_at && o.status !== 'delivered' && h('span', { class: 'notified-tag' }, ' · ✓ Customer notified')),
                 o.pickup_note && h('div', { class: 'small' }, `Pickup note: ${o.pickup_note}`),
                 varietyTotals(o.lines),
